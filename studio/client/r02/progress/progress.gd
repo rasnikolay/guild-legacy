@@ -37,6 +37,7 @@ var _prefer_focus := false
 var _skills := Skills.new()
 var _schools := preload("res://r02/progress/schools.gd").new()
 var _school_origin := ""
+var _full_book := false
 var _lesson := preload("res://r02/progress/lesson.gd").new()
 var _from_lesson := false
 var _restore_drill := false
@@ -100,6 +101,7 @@ func _ready() -> void:
 	_skills.pair_review.connect(_review_pair)
 	_skills.pairs_requested.connect(open_pairs)
 	_skills.closed.connect(_return_to_bonus)
+	_skills.catalog_requested.connect(_open_catalog)
 	_skills.drill_requested.connect(_open_drill)
 	_skills.bonuses_requested.connect(_open_details)
 	_skills.requested.connect(skill_requested.emit)
@@ -116,6 +118,7 @@ func _ready() -> void:
 	$Page.visibility_changed.connect(_track_canvas)
 	_lesson.visibility_changed.connect(_track_canvas)
 	_schools.visibility_changed.connect(_track_canvas)
+	_skills.visibility_changed.connect(_track_canvas)
 	tree_exiting.connect(_release_canvas)
 	_track_canvas()
 	_fit_sections()
@@ -123,13 +126,20 @@ func _ready() -> void:
 
 
 func _track_canvas() -> void:
-	if not ($Page.is_visible_in_tree() or _lesson.is_visible_in_tree() or _schools.is_visible_in_tree()) or get_viewport() != get_window():
+	var study := not _school_origin.is_empty() and not _full_book and is_visible_in_tree() and not _pairs.visible
+	if not (study or $Page.is_visible_in_tree() or _lesson.is_visible_in_tree() or _schools.is_visible_in_tree()) or get_viewport() != get_window():
 		_release_canvas()
 		return
 	if _window == null:
 		_window = get_window()
 		_saved_canvas = _window.content_scale_size
 		set_process(true)
+		# При Esc Godot ещё закрывает всплывающую подсказку книги.
+		# Смена холста в этом же событии обновляла уже удалённое окно.
+		for popup in _window.get_embedded_subwindows():
+			if popup is PopupPanel:
+				_physical = Vector2i.ZERO
+				return
 	_update_canvas()
 
 
@@ -164,6 +174,8 @@ func _fit_sections() -> void:
 	for section in [_path, _targets, _skills]:
 		section.pivot_offset = section.size / 2
 		section.scale = Vector2.ONE * minf(1.0, minf(size.x / 1280, size.y / 720))
+	if _skills.visible:
+		_skills.arrange_study()
 
 
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
@@ -584,6 +596,7 @@ func _open_schools() -> void:
 func _school_card(id: String) -> void:
 	if not _schools.visible or _path_stale or _pending or _closing or id != _schools.selected:
 		return
+	_full_book = false
 	_schools.hide()
 	_prefer_focus = false
 	_skills.selected = id
@@ -606,6 +619,14 @@ func _close_schools() -> void:
 	_schools.hide()
 
 
+func _open_catalog() -> void:
+	if not _skills.visible or _skills._pending or not _skills._offer.is_empty() or _path_stale:
+		return
+	_full_book = true
+	_track_canvas()
+	_open_skills()
+
+
 func _open_skills() -> void:
 	if _pending or _closing or not %Skills.visible:
 		return
@@ -614,7 +635,10 @@ func _open_skills() -> void:
 	if _view.get("focus_enabled", false) and _skills.selected == "training" and _view.get("focus") is Dictionary and not _view.get("skill_offer") is Dictionary and _prefer_focus:
 		_skills.selected = _view.focus.id
 	_prefer_focus = false
-	_skills.present(_view, _account, _skills.selected)
+	var schools := _returns_to_schools()
+	var destination := "К школам" if schools else ("К рубежам" if _from_path and _milestones.visible else "К развитию")
+	_skills.present(_view, _account, _skills.selected, destination, schools and not _full_book)
+	_fit_sections()
 
 
 func _return_to_targets_button() -> void:
@@ -643,8 +667,12 @@ func _return_to_targets_button() -> void:
 	_search.grab_focus()
 
 
+func _returns_to_schools() -> bool:
+	return not _school_origin.is_empty() and _lesson.schools_enabled and not _path_stale
+
+
 func _return_to_bonus() -> void:
-	if not _school_origin.is_empty() and _lesson.schools_enabled and not _path_stale:
+	if _returns_to_schools():
 		_schools.present(_view, _account, _skills.selected)
 		return
 	_school_origin = ""
