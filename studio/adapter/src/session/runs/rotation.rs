@@ -56,7 +56,7 @@ pub(super) fn stop(next: &mut State, id: u64) -> Result<(), String> {
     }
     // После достижения цели остаётся только разрешение на перерыв.
     order.stop(order.halt.unwrap_or(Halt::Manual));
-    next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+    next.finish_batch().map_err(explain)?;
     Ok(())
 }
 
@@ -133,14 +133,10 @@ impl Live {
             preview.focus_run(n).map_err(explain)?;
             let cmd = outcome(&preview, row)?;
             let failed = row.escort_failed()?;
-            let rev = preview.revision;
             preview = preview
-                .apply_with_cycle(rev, cmd, guild_systems::grants::CURRENT, |state, cycle| {
-                    orders::secure(state, n, cycle, failed)
-                })
+                .stage_room(cmd, |state, cycle| orders::secure(state, n, cycle, failed))
                 .map_err(explain)?
                 .ok_or(STALE)?;
-            preview.revision = rev;
         }
         for o in s.trails.company.series.orders.values_mut() {
             if let Some(goal) = o.until_focus
@@ -182,7 +178,6 @@ impl Live {
         let ctx = draft.context(n).ok_or(STALE)?;
         let focused_power = draft.run().is_some_and(|run| run.focused_power);
         let cmd = outcome(draft, row)?;
-        let revision = draft.revision;
         let chosen = orders::choice(draft, n)?;
         if chosen != row.checkpoint.order() {
             return Err(STALE.into());
@@ -221,12 +216,7 @@ impl Live {
         }
         let sample = cycles::Room::take(draft, row, self);
         *draft = draft
-            .apply_with_cycle(
-                revision,
-                cmd,
-                guild_systems::grants::CURRENT,
-                |state, cycle| orders::secure(state, n, cycle, failed),
-            )
+            .stage_room(cmd, |state, cycle| orders::secure(state, n, cycle, failed))
             .map_err(explain)?
             .ok_or(STALE)?;
         if let Some(mut tracked) = draft.trails.company.samples.remove(&row.run_id)
@@ -251,7 +241,6 @@ impl Live {
         if let Some((items, plan)) = bonus {
             crate::session::bonus::begin(draft, n, ctx.playback, items, plan)?;
         }
-        draft.revision = revision;
         if row.member_reports.iter().any(|r| r.shield_bonus > 0)
             && draft.target_departure(n).is_some()
         {

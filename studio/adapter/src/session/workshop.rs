@@ -5,8 +5,7 @@ pub(super) fn pay(mut draft: State, review: Review) -> Result<State, String> {
     let mut wallet = draft.trails.company.workshop;
     review.confirm(&mut draft, &mut wallet)?;
     draft.trails.company.workshop = wallet;
-    draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
-    draft.validate()?;
+    draft.finish_batch().map_err(super::explain)?;
     Ok(draft)
 }
 

@@ -51,7 +51,7 @@ pub(super) fn resume(s: &State, saved: &State) -> Result<Option<State>, String> 
     }
     let mut next = s.clone();
     next.trails.company.storage_hold = false;
-    next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+    next.finish_batch().map_err(super::explain)?;
     // В резерв должна войти именно новая запись, без временной метки
     // остановки, но с возможным дополнительным разрядом ревизии.
     if tight(&next)?

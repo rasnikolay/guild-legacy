@@ -294,8 +294,7 @@ impl Live {
                 tick: arena.tick(),
                 playback: s.context(n).ok_or(STALE)?.playback,
             };
-            if let Some(mut updated) = draft.apply(s.revision, cmd).map_err(explain)? {
-                updated.revision = s.revision;
+            if let Some(updated) = draft.stage_room(cmd, |_, _| Ok(())).map_err(explain)? {
                 draft = updated;
             }
         }
@@ -339,11 +338,11 @@ impl Live {
                 .any(|m| m.budget.is_some_and(|b| b.remaining() > 0))
             {
                 let mut saved = self.snapshot(&draft)?;
-                saved.revision = s.revision.checked_add(1).ok_or(STALE)?;
+                saved.align_guild_level();
+                saved.finish_batch().map_err(explain)?;
                 if saved.sequence() != s.sequence() {
                     rotation::reserve(&mut saved, legacy)?;
                 }
-                saved.align_guild_level();
                 return Ok(saved);
             }
             let observed = self.observed.filter(|_| !self.crossing);
@@ -382,7 +381,7 @@ impl Session {
         let mut draft = self.live.snapshot(&self.state)?;
         away::mark(&mut draft)?;
         if draft != self.state {
-            draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
+            draft.finish_batch().map_err(explain)?;
             self.persist_checkpoint(draft)?;
         }
         Ok(())
@@ -485,7 +484,7 @@ impl Session {
             draft.trails.playback = Some(playback);
         }
         if draft != self.state {
-            draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
+            draft.finish_batch().map_err(explain)?;
             if self
                 .state
                 .playback()
@@ -799,6 +798,29 @@ mod groups {
         }
         s
     }
+    #[test]
+    fn порядок_входных_итогов_не_должен_менять_записанные_байты() {
+        let before = boundary();
+        let expected = results(&before).settle(&before).unwrap();
+        let mut live = results(&before);
+        live.pending.reverse();
+        let actual = live.settle(&before).unwrap();
+        assert_eq!(encode(&expected).unwrap(), encode(&actual).unwrap());
+    }
+    #[test]
+    fn ошибка_второго_итога_не_должна_сохранить_первый() {
+        let before = boundary();
+        let dir = tempfile::tempdir().unwrap();
+        let library = crate::library::Library::open(dir.path()).unwrap();
+        library.insert_next("next-1", &before).unwrap();
+        library.select("next-1").unwrap();
+        let mut game = Session::open(dir.path()).unwrap();
+        game.live = results(&before);
+        game.live.pending[1].run_id = u64::MAX;
+        assert!(game.settle().is_err());
+        assert_eq!(game.store.read().unwrap(), Some(before));
+    }
+
     #[test]
     fn одновременные_выдачи_должны_сохраниться_одной_ревизией_по_номеру() {
         let before = boundary();

@@ -45,3 +45,11 @@ fn ошибка_экрана_после_записи_должна_вернуть
     assert_ne!(key, game.prefix);
     assert_eq!(game.store.read().unwrap().unwrap(), game.state);
 }
+
+#[test]
+fn финализация_не_должна_занять_ревизию_нужную_для_активного_похода() {
+    let (_, mut active) = versions();
+    active.revision = u64::MAX - 1;
+    assert_eq!(active.finish_batch(), Err(Error::Overflow));
+    assert_eq!(active.revision, u64::MAX - 1);
+}

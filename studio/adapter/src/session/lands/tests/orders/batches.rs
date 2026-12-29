@@ -92,8 +92,12 @@ fn отказ_из_за_занятого_резерва_должен_сохра�
         assert_eq!(fresh["orders"], view["orders"]);
         assert_eq!(game.store.read().unwrap(), Some(before));
         assert_eq!(fs::read(&file).unwrap(), different);
+        assert_eq!(denied["code"], "reserve_conflict");
+        assert_eq!(game.request(json!({"op":"cancel_copy"}))["ok"], true);
+        assert_eq!(game.request(json!({"op":"home"}))["page"], "home");
         fs::write(&file, &raw).unwrap();
-        let paid = send(&mut game, fresh, batch(1, 2));
+        let fresh = panel(&mut game);
+        let paid = send(&mut game, &fresh, batch(1, 2));
         assert_eq!(paid["orders"][1]["completed"], "2");
         assert_eq!(fs::read(file).unwrap(), raw);
     }

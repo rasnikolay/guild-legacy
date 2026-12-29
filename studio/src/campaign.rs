@@ -374,6 +374,49 @@ impl State {
             &crate::roster::company::payout::Cycle,
         ) -> Result<(), &'static str>,
     ) -> Result<Option<Self>, Error> {
+        let Some(mut next) = self.transition(revision, command, catalogue, settle)? else {
+            return Ok(None);
+        };
+        next.finalize_in(catalogue)?;
+        Ok(Some(next))
+    }
+
+    /// Применяет только часть общей границы, не назначая номер записи.
+    /// На диске допустим лишь результат finish_batch.
+    pub fn stage_room(
+        &self,
+        command: Command,
+        settle: impl FnOnce(
+            &mut Self,
+            &crate::roster::company::payout::Cycle,
+        ) -> Result<(), &'static str>,
+    ) -> Result<Option<Self>, Error> {
+        if !matches!(
+            command,
+            Command::Report { .. }
+                | Command::TeamReport { .. }
+                | Command::SaveRoom { .. }
+                | Command::Dispatch(..)
+        ) {
+            return Err(Error::StaleResult);
+        }
+        let draft = self.transition(self.revision, command, CURRENT, settle)?;
+        if let Some(ref state) = draft {
+            state.validate().map_err(Error::Invalid)?;
+        }
+        Ok(draft)
+    }
+
+    fn transition(
+        &self,
+        revision: u64,
+        command: Command,
+        catalogue: Catalogue<'_>,
+        settle: impl FnOnce(
+            &mut Self,
+            &crate::roster::company::payout::Cycle,
+        ) -> Result<(), &'static str>,
+    ) -> Result<Option<Self>, Error> {
         if revision != self.revision {
             return Err(Error::StaleRevision);
         }
@@ -428,7 +471,8 @@ impl State {
                 }
                 // Имя проверяется как при создании. Назначения и цели не пересчитываем.
                 next.founder = name.to_owned();
-                return next.checked_revision(revision, catalogue).map(Some);
+                next.refresh_circle();
+                return Ok(Some(next));
             }
             Command::Company(change) => {
                 next.change_company(change)?;
@@ -657,32 +701,36 @@ impl State {
             next.trails.company.tracking = None;
         }
         next.stop_funded();
-        next.checked_revision(revision, catalogue).map(Some)
+        next.refresh_circle();
+        Ok(Some(next))
     }
 
-    fn checked_revision(mut self, revision: u64, catalogue: Catalogue<'_>) -> Result<Self, Error> {
-        self.refresh_circle();
-        self.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
-        self.check_remaining_writes()?;
-        self.validate_in(catalogue).map_err(Error::Invalid)?;
-        Ok(self)
+    fn finalize_in(&mut self, catalogue: Catalogue<'_>) -> Result<(), Error> {
+        let number = self.revision.checked_add(1).ok_or(Error::Overflow)?;
+        self.check_remaining_at(number)?;
+        // Проверка истории и числа действий использует номер новой записи.
+        self.revision = number;
+        self.validate_in(catalogue).map_err(Error::Invalid)
+    }
+
+    pub fn finish_batch(&mut self) -> Result<(), Error> {
+        self.finalize_in(CURRENT)
     }
 
     pub fn finish_road_change(&mut self) -> Result<(), Error> {
         self.refresh_circle();
         self.stop_funded();
-        self.revision = self.revision.checked_add(1).ok_or(Error::Overflow)?;
-        self.check_remaining_writes()?;
-        self.validate().map_err(Error::Invalid)
+        self.finish_batch()
     }
 
     pub(crate) fn check_remaining_writes(&self) -> Result<(), Error> {
+        self.check_remaining_at(self.revision)
+    }
+    fn check_remaining_at(&self, revision: u64) -> Result<(), Error> {
         for id in self.run_ids() {
             let point = self.context(id).ok_or(Error::StaleResult)?.point;
             let remaining = point.remaining_writes().ok_or(Error::StaleResult)?;
-            self.revision
-                .checked_add(remaining)
-                .ok_or(Error::Overflow)?;
+            revision.checked_add(remaining).ok_or(Error::Overflow)?;
         }
         Ok(())
     }

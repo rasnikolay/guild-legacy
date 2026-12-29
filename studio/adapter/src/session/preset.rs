@@ -7,8 +7,7 @@ fn save(mut draft: State, prefix: &str, input: Input) -> Result<Option<State>, S
         return Ok(None);
     }
     draft.trails.company.preset = Some(plan);
-    draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
-    draft.validate()?;
+    draft.finish_batch().map_err(super::explain)?;
     Ok(Some(draft))
 }
 fn confirm(

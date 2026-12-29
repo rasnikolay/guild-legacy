@@ -64,7 +64,7 @@ fn stage(s: &State, commands: [Command; 2]) -> Result<State, String> {
     let mut next = s.clone();
     for (index, cmd) in commands.into_iter().enumerate() {
         next = next
-            .apply(s.revision, cmd)
+            .stage_room(cmd, |_, _| Ok(()))
             .map_err(super::explain)?
             .ok_or(STALE)?;
         room::check_start(&next)?;
@@ -73,9 +73,9 @@ fn stage(s: &State, commands: [Command; 2]) -> Result<State, String> {
             // До смены активного назначения начинаем замер первого. Второй
             // добавит persist до записи. Обе отправки расходуют одну ревизию.
             runs::cycles::start(s, &mut next)?;
-            next.revision = s.revision;
         }
     }
+    next.finish_batch().map_err(super::explain)?;
     Ok(next)
 }
 
@@ -410,7 +410,7 @@ mod tests {
             .unwrap()
             .key;
         let cmd = atlas::depart(&s, "map", &key, None).unwrap();
-        s = s.apply(s.revision, cmd).unwrap().unwrap();
+        s = s.stage_room(cmd, |_, _| Ok(())).unwrap().unwrap();
         for _ in 0..3 {
             s = s
                 .apply(

@@ -14,8 +14,7 @@ pub(super) fn pin(mut s: State, id: &str) -> Result<Option<State>, String> {
     }
     s.trails.company.focus = choice;
     s.trails.company.tracking = None;
-    s.revision = s.revision.checked_add(1).ok_or(STALE)?;
-    s.validate()?;
+    s.finish_batch().map_err(super::explain)?;
     Ok(Some(s))
 }
 impl Session {

@@ -269,7 +269,7 @@ impl Live {
         work.percent = work.percent.max(percent(&draft));
         if flush || work.used >= 32768 || !more(&draft) {
             let mut saved = self.snapshot(&draft)?;
-            saved.revision = s.revision.checked_add(1).ok_or(STALE)?;
+            saved.finish_batch().map_err(explain)?;
             work.used = 0;
             return Ok(Some(saved));
         }
