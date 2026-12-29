@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Только headless с отдельным HOME. Единственный аргумент после -- это новая
+# Отдельный HOME. После -- передаётся новая
 # папка $HOME/gl-studio-* с меткой .gl-test. Данные выдаёт настоящий GuildStudio.
 var _bridge: Object
 var _screen = preload("res://r02/progress/progress.tscn").instantiate()
@@ -9,6 +9,7 @@ var _closed := 0
 var _selection: Array[Dictionary] = []
 var _failed := false
 var _complete := false
+var _frames := ""
 
 
 func _initialize() -> void:
@@ -24,7 +25,7 @@ func _check(ok: bool, clue: String) -> bool:
 
 func _allowed(folder: String) -> bool:
 	var home := OS.get_environment("HOME")
-	if DisplayServer.get_name() != "headless" or not home.is_absolute_path() or folder.get_base_dir() != home:
+	if not home.is_absolute_path() or folder.get_base_dir() != home:
 		return false
 	if not folder.get_file().begins_with("gl-studio-") or folder != folder.simplify_path():
 		return false
@@ -133,16 +134,117 @@ func _geometry() -> void:
 				_check(needed.x <= control.size.x + 1, "Ширина строки " + control.name)
 
 
+func _picture(title: String) -> void:
+	if _frames.is_empty():
+		return
+	await process_frame
+	RenderingServer.force_draw(false)
+	var target := _frames.path_join(title + ".png")
+	var dir := DirAccess.open(_frames)
+	if not _check(dir != null and not dir.is_link(_frames) and not dir.is_link(target)
+			and not FileAccess.file_exists(target), "Нужен новый путь для кадра"):
+		return
+	var image := root.get_texture().get_image()
+	_check(image != null and image.save_png(target) == OK, "Снимок " + title)
+
+
+func _settle() -> void:
+	for frame in 4:
+		await process_frame
+
+
+func _training_geometry() -> void:
+	var visible := root.get_visible_rect().grow(0.5)
+	var boxes := {}
+	var controls := {}
+	var lesson = _screen._lesson
+	for node in lesson.get_children():
+		if not node.is_visible_in_tree() or not (node is Label or node is Button):
+			continue
+		var rect: Rect2 = node.get_global_rect()
+		_check(visible.encloses(rect), "Границы тренировки " + node.name)
+		if node is Label:
+			if node.text.is_empty():
+				continue
+			_check(node.get_visible_line_count() >= node.get_line_count(), "Высота подписи " + node.name)
+		var neighbors := boxes if node is Label else controls
+		for other in neighbors:
+			_check(not rect.grow(-0.2).intersects(neighbors[other]), "Пересечение %s и %s" % [other, node.name])
+		neighbors[node.name] = rect
+	for node in [lesson._cash, lesson._role_line, lesson._note, lesson._cost, lesson._mission]:
+		if not node.visible or node.text.is_empty():
+			continue
+		for button in controls:
+			_check(not controls[button].intersects(node.get_global_rect()), "Перекрыта подпись " + node.name)
+
+
+func _resize(reply: Dictionary, zoom: float) -> void:
+	root.size = Vector2i(1280, 720)
+	root.content_scale_factor = zoom
+	await _settle()
+	_present(reply)
+	await _settle()
+	var lesson = _screen._lesson
+	var tag := str(roundi(100 * zoom))
+	_training_geometry()
+	await _picture("training-wide-" + tag)
+	_click(lesson._other)
+	await _settle()
+	var row: Button = _screen._buttons[0]
+	_click(row)
+	var original := row.get_global_rect()
+	await _picture("hero-" + tag)
+	for width in [740, 1280]:
+		root.size = Vector2i(width, 720)
+		await _settle()
+		print("growth: resize ", width, " @ ", zoom, " canvas ", root.content_scale_size,
+			" row ", row.size, " draft ", row.button_pressed)
+		_check(root.content_scale_size == root.size, "Обзор должен занимать всю ширину после изменения окна")
+		_check(_screen._apply.has_focus() and row.button_pressed and _requests.is_empty(),
+			"При смене ширины остаются фокус и черновик")
+		_geometry()
+		await _picture("resize-%s-%d" % [tag, width])
+	_check(row.get_global_rect().is_equal_approx(original), "Восстановление исходной сетки")
+	_tap(KEY_ESCAPE)
+	_tap(KEY_ESCAPE)
+	await _settle()
+	_check(lesson._other.has_focus(), "Возврат к герою после изменения ширины")
+	root.size = Vector2i(740, 720)
+	await _settle()
+	var unit := minf(740.0 / root.content_scale_size.x, 720.0 / root.content_scale_size.y) * zoom
+	var cost: float = lesson._cost.get_theme_font_size("font_size") * lesson._cost.get_global_transform().get_scale().x * unit
+	var note: float = lesson._note.get_theme_font_size("font_size") * lesson._note.get_global_transform().get_scale().x * unit
+	var hero: Vector2 = lesson._other.get_global_rect().size * unit
+	print("growth: training @ ", zoom, " price %.2f note %.2f " % [cost, note], "hero ", hero, " canvas ", root.content_scale_size)
+	_check(cost >= 16 * zoom - 0.6 and note >= 14 * zoom - 0.6, "Цена и пояснение должны учитывать масштаб")
+	_check(hero.y >= 40 and hero.x >= 96, "Кнопка героя должна быть заметной")
+	_check(root.content_scale_size == root.size, "Тренировка должна использовать всю высоту")
+	_training_geometry()
+	await _picture("lesson-" + tag)
+	if zoom == 1.0:
+		root.content_scale_factor = 1.25
+		await _settle()
+		_training_geometry()
+		_check(lesson._other.has_focus() and lesson._cost.get_theme_font_size("font_size") > cost
+			and lesson._note.get_theme_font_size("font_size") > note, "Живой переход со 100 % на 125 %")
+	_screen.hide()
+	await _settle()
+	_check(root.content_scale_size == Vector2i(1280, 720), "После выхода возвращается исходный холст")
+	_screen.show()
+
+
 func _round(reply: Dictionary, width: int, zoom: float, index: int) -> Dictionary:
 	root.size = Vector2i(width, 720)
 	root.content_scale_factor = zoom
 	await process_frame
-	var previous := root.content_scale_size
 	_present(reply)
-	await process_frame
+	await _settle()
+	var previous := root.content_scale_size
+	_check(previous == root.size, "До перехода должна быть открыта тренировка на весь холст")
 	var lesson = _screen._lesson
 	if not _check(lesson.visible, "Вход через тренировку"):
 		return {}
+	_training_geometry()
 	_click(lesson._other)
 	await process_frame
 	if not _check(_screen.get_node("Page").visible, "Переход из тренировки"):
@@ -230,6 +332,8 @@ func _training(reply: Dictionary) -> void:
 		return
 	_present(preview)
 	await process_frame
+	_training_geometry()
+	await _picture("lesson-offer")
 	var offer: Dictionary = preview.view.skill_offer
 	_check(lesson._cancel.has_focus() and lesson._cost.text.contains("%d золота" % offer.gold)
 		and lesson._cost.text.contains("%d металла" % offer.metal)
@@ -247,6 +351,10 @@ func _training(reply: Dictionary) -> void:
 	if paid.is_empty():
 		return
 	_present(paid)
+	root.size = Vector2i(740, 720)
+	await _settle()
+	_training_geometry()
+	await _picture("lesson-paid")
 	_check(paid.view.skills.training and int(paid.home.gold) == int(reply.home.gold) - int(offer.gold)
 		and int(paid.home.metal) == int(reply.home.metal) - int(offer.metal), "Тренировка оплачена один раз")
 	print("growth: training ", offer.gold, "/", offer.metal)
@@ -339,7 +447,13 @@ func _roster() -> void:
 
 func _exercise() -> void:
 	var args := OS.get_cmdline_user_args()
-	if not _check(args.size() == 1 and _allowed(args[0]), "Ожидается отдельная тестовая папка с меткой"):
+	if args.size() == 2 and args[1] == "frames" and DisplayServer.get_name() != "headless" and AudioServer.get_driver_name() == "Dummy":
+		root.unfocusable = true
+		root.position = Vector2i(24000, 24000)
+		_frames = args[0]
+	elif not _check(args.size() == 1 and DisplayServer.get_name() == "headless", "Нужен headless или режим frames"):
+		return
+	if not _check(_allowed(args[0]), "Ожидается отдельная тестовая папка с меткой"):
 		return
 	if not _check(ClassDB.class_exists(&"GuildStudio"), "Нужна библиотека GuildStudio"):
 		return
@@ -356,6 +470,7 @@ func _exercise() -> void:
 		return
 	_present(first)
 	await process_frame
+	_training_geometry()
 	_screen._lesson._other.grab_focus()
 	_tap(KEY_ENTER)
 	_geometry()
@@ -369,6 +484,8 @@ func _exercise() -> void:
 	if not _check(not reply.is_empty() and reply.view.hero_level == "5" and reply.view.experience == "400"
 			and reply.view.options.size() == 2, "Открытие выбора"):
 		return
+	for zoom in [1.0, 1.25]:
+		await _resize(reply, zoom)
 	for width in [740, 1280]:
 		for zoom in [1.0, 1.25]:
 			reply = await _round(reply, width, zoom, 0 if zoom == 1.0 else 1)

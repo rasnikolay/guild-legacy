@@ -10,8 +10,6 @@ var _portrait := Portrait.new(true, false, true)
 var _picker: OptionButton
 var _targets: Button
 var _milestones: Button
-var _window: Window
-var _saved: Vector2i
 var _zoom := 1.0
 var _compact := false
 var _split := 0.0
@@ -40,9 +38,8 @@ func mount(picker: OptionButton, targets: Button, milestones: Button) -> void:
 		row.mouse_entered.connect(_inspect.bind(row))
 		row.mouse_exited.connect(_restore_preview)
 	get_parent().resized.connect(_arrange)
-	visibility_changed.connect(_canvas)
-	tree_exiting.connect(_detach)
-	_canvas()
+	visibility_changed.connect(_arrange)
+	_arrange()
 
 
 func present(view: Dictionary, account: Dictionary) -> void:
@@ -102,37 +99,6 @@ func _restore_preview() -> void:
 		if row.visible and not row.disabled:
 			_inspect(row)
 			return
-
-
-func _detach() -> void:
-	get_parent().resized.disconnect(_arrange)
-	_release()
-
-
-func _release() -> void:
-	if not is_instance_valid(_window):
-		return
-	var previous := _window
-	_window = null
-	previous.size_changed.disconnect(_canvas)
-	previous.content_scale_size = _saved
-
-
-func _canvas() -> void:
-	if not is_visible_in_tree():
-		_release()
-		return
-	if get_viewport() == get_window():
-		if _window == null:
-			_window = get_window()
-			_saved = _window.content_scale_size
-			_window.size_changed.connect(_canvas)
-		var physical := _window.size
-		if physical.y > 0:
-			var width := clampi(roundi(720.0 * physical.x / physical.y), 740, 1280)
-			if _window.content_scale_size != Vector2i(width, 720):
-				_window.content_scale_size = Vector2i(width, 720)
-	_arrange()
 
 
 func _place(node: Control, x: float, y: float, w: float, h: float, font := 0) -> void:

@@ -20,6 +20,10 @@ var _badges: Array[Control] = []
 var _titles: Array[Label] = []
 var _effects: Array[Label] = []
 var _states: Array[Label] = []
+var _heading: Label
+var _role_line: Label
+var _narrow := false
+var _zoom := 1.0
 var _mission: Label
 var _cash: Label
 var _note: Label
@@ -56,48 +60,135 @@ var _follow_missing := false
 
 
 func _ready() -> void:
-	size = Vector2(1280,720)
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
-	_back = _button("Назад",Rect2(36,24,48,44),leave,"back")
-	_label("Развитие",Rect2(104,22,154,48),"title")
-	heroes.mount(self,Rect2(398,22,400,48),"progress")
+	_back = _button("Назад", leave, "back")
+	_heading = _label("Развитие", "title")
+	heroes.mount(self, Rect2(), "progress")
 	heroes.requested.connect(_send)
-	_cash = _label("",Rect2(810,22,430,48),"body")
-	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_portrait.position = Vector2(36,94)
+	_cash = _label("", "body")
+	_role_line = _label("", "body")
+	_role_line.add_theme_color_override("font_color", Color("efc987"))
 	add_child(_portrait)
-	_mission = _label("",Rect2(536,94,704,84),"title")
+	_mission = _label("", "title")
 	for i in 2:
-		var x := 536 + i*362
-		var b := _button("",Rect2(x,194,342,292),_choose.bind(i))
+		var b := _button("", _choose.bind(i))
 		b.toggle_mode = true
 		b.draw.connect(_card_face.bind(i))
 		_cards.append(b)
 		var badge := Badge.new()
-		badge.position = Vector2(x+16,212)
-		badge.size = Vector2(54,54)
 		add_child(badge)
 		_badges.append(badge)
-		_titles.append(_label("",Rect2(x+80,211,254,58),"title"))
-		_effects.append(_label("",Rect2(x+18,284,306,122),"body"))
+		_titles.append(_label("", "title"))
+		_effects.append(_label("", "body"))
 		_effects[i].vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		_states.append(_label("",Rect2(x+18,421,306,56),"note"))
+		_states.append(_label("", "note"))
 		_states[i].vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_drill.position = Vector2(536,94)
 	add_child(_drill)
 	_drill.inspected.connect(_inspect)
 	_drill.requested.connect(_review_node)
-	_branch_link = _button("Ветвь Размаха",Rect2(36,636,252,54),open_drill)
-	_cost = _label("",Rect2(536,494,704,56),"body")
-	_note = _label("",Rect2(40,553,1200,66),"body")
-	_other = _button("Герой",Rect2(263,24,122,44),details.emit)
+	_branch_link = _button("Ветвь Размаха", open_drill)
+	_cost = _label("", "body")
+	_note = _label("", "body")
+	_other = _button("Герой", details.emit)
+	_other.icon = preload("res://r02/progress/seal.svg")
+	_other.expand_icon = true
+	_other.add_theme_constant_override("icon_max_width", 32)
+	_other.add_theme_color_override("font_color", Color("efc987"))
 	_other.tooltip_text = "Уровень, опыт и личный бонус героя"
-	_guild = _button("Гильдия",Rect2(36,636,252,54),guild_requested.emit)
-	_all = _button("Все умения",Rect2(304,636,208,54),_open_tree)
-	_save = _button("",Rect2(804,636,436,54),_save_second,"primary")
-	_cancel = _button("Отмена · Esc",Rect2(528,636,260,54),leave)
-	_apply = _button("",Rect2(804,636,436,54),_proceed,"primary")
+	_guild = _button("Гильдия", guild_requested.emit)
+	_all = _button("Все умения", _open_tree)
+	_save = _button("", _save_second, "primary")
+	_cancel = _button("Отмена · Esc", leave)
+	_apply = _button("", _proceed, "primary")
 	_apply.gui_input.connect(_protect_confirmation)
+
+
+func _place(node: Control, x: float, y: float, w: float, h: float, px := 0) -> void:
+	if px > 0:
+		var points := roundi(px * _zoom)
+		if node is Button and not node is OptionButton:
+			var face := node.get_theme_font("font")
+			var room := w - 16 - (36 if node.icon != null else 0)
+			while points > 16 and face.get_string_size(node.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > room:
+				points -= 1
+		node.add_theme_font_size_override("font_size", points)
+	node.position = Vector2(x, y)
+	node.size = Vector2(w, h)
+
+
+func arrange() -> void:
+	if not is_visible_in_tree() or not is_node_ready():
+		return
+	var area: Vector2 = get_parent().size
+	if area.x <= 0 or area.y <= 0:
+		return
+	var w := clampf(roundf(720.0 * area.x / area.y), 740, 1280)
+	_narrow = w < 1150
+	size = Vector2(w, 720)
+	scale = Vector2.ONE * minf(area.x / w, area.y / 720)
+	position = (area - size * scale.x) / 2
+	_zoom = clampf(1.0 / scale.x, 1.0, 1.25)
+	var pad := 20 if _narrow else 32
+	_place(_back, pad, 14, 48, 48)
+	_place(_heading, pad + 62, 12, 164, 52, 24)
+	_place(_other, pad + 224, 13, 144, 50, 18)
+	var menu_end := w - pad if _narrow else w - 458
+	_place(heroes, pad + 382, 14, menu_end - pad - 382, 48, 16)
+	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _narrow else HORIZONTAL_ALIGNMENT_RIGHT
+	_portrait.visible = not (_narrow and _studying)
+	_role_line.visible = _narrow and not _studying and not _portrait._role.text.is_empty()
+	_role_line.text = _portrait._current.text + "   ·   " + _portrait._role.text
+	_portrait.size.y = 286 if _narrow else 450
+	_portrait.scale = Vector2.ONE * (0.44 if _narrow else 1.0)
+	_portrait.position = Vector2(pad, 88)
+	_drill.position = Vector2((w - 704) / 2 if _narrow else w - 736, 76)
+	if _narrow:
+		_place(_cash, pad if _studying else 248, 454 if _studying else 78, w - pad - (pad if _studying else 248), 30, 16)
+		_place(_mission, 248, 108, w - 248 - pad, 74, 21)
+		_place(_role_line, 248, 182, w - 248 - pad, 34, 16)
+	else:
+		_place(_cash, menu_end + 10, 12, 416, 52, 16)
+		_place(_mission, 528, 82, w - 560, 82, 23)
+	_cards_layout(w, pad)
+	var cost_left := pad if _narrow else 528
+	_place(_cost, cost_left, 486, w - pad - cost_left, 56, 17)
+	_place(_note, pad, 542, w - 2*pad, 80, 16)
+	_footer(w, pad)
+	queue_redraw()
+
+
+func _cards_layout(w: float, pad: int) -> void:
+	var left := pad if _narrow else 528
+	var row := 222 if _narrow else 168
+	var height := 478 - row
+	var width := floorf((w - left - pad - 16) / 2)
+	var title := 58 if _narrow else 74
+	for i in 2:
+		var x := left + i * (width + 16)
+		_place(_cards[i], x, row, width, height)
+		_place(_badges[i], x + 12, row + 9, title - 16, title - 16)
+		_place(_titles[i], x + title + 6, row + 4, width - title - 16, title - 6, 20)
+		_place(_effects[i], x + 14, row + title + 6, width - 28, height - title - 80, 16)
+		_place(_states[i], x + 14, row + height - 68, width - 28, 64, 14)
+		_cards[i].queue_redraw()
+
+
+func _footer(w: float, pad: int) -> void:
+	var end := w - pad
+	var action := 269 if _narrow else 436
+	for node in [_apply, _save]:
+		_place(node, end - action, 646, action, 54, 18)
+	_place(_cancel, pad, 646, 220, 54, 17)
+	var x := pad
+	for node in [_branch_link, _guild, _all]:
+		if not node.visible:
+			continue
+		var width := 116 if node == _guild else (156 if node == _all else 178)
+		if not _narrow:
+			width += 54
+		if _narrow and _branch_link.visible and node != _branch_link:
+			width -= 26
+		_place(node, x, 646, width, 54, 16)
+		x += width + 10
 
 
 func _protect_confirmation(event: InputEvent) -> void:
@@ -111,42 +202,43 @@ func _card_face(i: int) -> void:
 	var selected: bool = _training and _selected == IDS[i] and not _stale and (_allowed(_actions[_selected]) or _recording())
 	var tone := Color("78dabc") if i == 0 else Color("94ccee")
 	var trim := Portrait.GOLD if selected else tone
-	card.draw_polygon(PackedVector2Array([Vector2(4,12),Vector2(337,4),Vector2(337,81),Vector2(4,81)]),
+	var w := card.size.x
+	var h := card.size.y
+	var top := 58 if _narrow else 74
+	var bottom := h - 72
+	card.draw_polygon(PackedVector2Array([Vector2(4,12),Vector2(w-5,4),Vector2(w-5,top),Vector2(4,top)]),
 		PackedColorArray([Color(trim,0.27),Color(trim,0.04),Color(trim,0.01),Color(trim,0.13)]))
-	card.draw_line(Vector2(15,81),Vector2(327,81),Color(trim,0.55),1)
-	card.draw_line(Vector2(15,214),Vector2(327,214),Color(trim,0.32),1)
+	for y in [top,bottom]:
+		card.draw_line(Vector2(15,y),Vector2(w-15,y),Color(trim,0.55),1)
 	if not _badges[i].visible:
-		card.draw_texture_rect(MOVES[i],Rect2(16,19,52,52),false)
+		card.draw_texture_rect(MOVES[i],Rect2(12,9,top-16,top-16),false)
 	if selected:
-		card.draw_polyline(PackedVector2Array([Vector2(7,28),Vector2(7,13),Vector2(13,7),
-			Vector2(334,7),Vector2(334,278),Vector2(328,284),Vector2(7,284),Vector2(7,28)]),trim,2,true)
+		card.draw_rect(Rect2(6,6,w-12,h-12),trim,false,2)
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0,0,1280,720),Color("091922"))
-	draw_polygon(PackedVector2Array([Vector2(0,80),Vector2(1280,80),Vector2(1280,548),Vector2(0,548)]),
-		PackedColorArray([Color("344a53"),Color("142b33"),Color("0c1c25"),Color("11212c")]))
-	draw_line(Vector2(36,80),Vector2(1240,80),Color("a78a5b"),1)
-	draw_line(Vector2(36,623),Vector2(1240,623),Color("526b71"),1)
+	var w := size.x
+	draw_rect(Rect2(Vector2.ZERO, size), Color("07131d"))
+	draw_polygon(PackedVector2Array([Vector2(0,76),Vector2(w,76),Vector2(w,542),Vector2(0,542)]),
+		PackedColorArray([Color("29414a"),Color("10232e"),Color("081822"),Color("10232e")]))
+	draw_line(Vector2(20,76),Vector2(w-20,76),Color("96794e"),1)
+	draw_line(Vector2(20,629),Vector2(w-20,629),Color("3a5059"),1)
 
 
-func _button(caption: String, box: Rect2, callback: Callable, kind := "secondary") -> Button:
+func _button(caption: String, callback: Callable, kind := "secondary") -> Button:
 	var b := Button.new()
 	b.text = caption
-	b.position = box.position
-	b.size = box.size
 	b.pressed.connect(callback)
 	Interface.button(b,kind)
 	add_child(b)
 	return b
 
 
-func _label(text: String, box: Rect2, kind: String) -> Label:
+func _label(text: String, kind: String) -> Label:
 	var label := Label.new()
-	label.position = box.position
-	label.size = box.size
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.clip_text = true
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	Interface.label(label,kind)
 	label.text = text
@@ -405,8 +497,6 @@ func _render(message: String) -> void:
 	_mission.visible = not _studying
 	_branch_link.visible = not _studying and not reviewing and _has_drill()
 	_branch_link.disabled = locked
-	_guild.position.x = 304 if _branch_link.visible else 36
-	_all.position.x = 572 if _branch_link.visible else 304
 	_mission.text = "Тренировка · Для всей гильдии"
 	if _training:
 		_mission.text = "На время восстановления мощного удара"
@@ -442,12 +532,7 @@ func _render(message: String) -> void:
 	_apply.text = "Примерить приём" if _training else "Проверить стоимость"
 	if reviewing:
 		_apply.text = "Выбрать " + action.title if _training else "Оплатить тренировку"
-	_cost.position = Vector2(40,635) if reviewing else Vector2(536,494)
-	_cost.size = Vector2(470,56) if reviewing else Vector2(704,56)
-	_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if reviewing else HORIZONTAL_ALIGNMENT_LEFT
 	_cost.text = _price(action)
-	_note.position = Vector2(536,490) if reviewing and _studying else Vector2(40,553)
-	_note.size = Vector2(704,126) if reviewing and _studying else Vector2(1200,66)
 	_note.tooltip_text = ""
 	_note.text = message
 	if _note.text.is_empty():
@@ -488,6 +573,7 @@ func _render(message: String) -> void:
 
 
 func _link() -> void:
+	arrange()
 	var chain: Array[Control] = []
 	for b in [_back,_other,heroes,_cards[0],_cards[1],_drill.guild,_drill.mastery,_drill.result,_branch_link,_guild,_all,_save,_cancel,_apply]:
 		if b.get_parent() == _drill and not _drill.visible:

@@ -47,6 +47,9 @@ var _from_sets := false
 var _pair_return := {}
 var _view := {}
 var _account := {}
+var _window: Window
+var _saved_canvas: Vector2i
+var _physical: Vector2i
 
 
 func _ready() -> void:
@@ -104,13 +107,52 @@ func _ready() -> void:
 	_back.pressed.connect(_close)
 	visibility_changed.connect(_visibility_changed)
 	resized.connect(_fit_sections)
+	$Page.visibility_changed.connect(_track_canvas)
+	_lesson.visibility_changed.connect(_track_canvas)
+	tree_exiting.connect(_release_canvas)
+	_track_canvas()
 	_fit_sections()
 	_set_view({})
 
 
+func _track_canvas() -> void:
+	if not ($Page.is_visible_in_tree() or _lesson.is_visible_in_tree()) or get_viewport() != get_window():
+		_release_canvas()
+		return
+	if _window == null:
+		_window = get_window()
+		_saved_canvas = _window.content_scale_size
+		set_process(true)
+	_update_canvas()
+
+
+func _release_canvas() -> void:
+	set_process(false)
+	if is_instance_valid(_window):
+		var previous := _window
+		_window = null
+		previous.content_scale_size = _saved_canvas
+
+
+func _process(_delta: float) -> void:
+	# При расширении окна с полями Godot может не менять размер viewport.
+	# В таком случае size_changed не приходит, хотя окно стало шире.
+	if _window != null and _window.size != _physical:
+		_update_canvas()
+
+
+func _update_canvas() -> void:
+	_physical = _window.size
+	if _physical.y > 0:
+		var width := clampi(roundi(720.0 * _physical.x / _physical.y), 740, 1280)
+		if _window.content_scale_size != Vector2i(width, 720):
+			_window.content_scale_size = Vector2i(width, 720)
+
+
 func _fit_sections() -> void:
-	# При 125 % весь вход в развитие и кнопка возврата остаются в окне.
-	for section in [_lesson, _path, _targets, _skills]:
+	if _lesson.is_visible_in_tree():
+		_lesson.arrange()
+	for section in [_path, _targets, _skills]:
 		section.pivot_offset = section.size / 2
 		section.scale = Vector2.ONE * minf(1.0, minf(size.x / 1280, size.y / 720))
 
@@ -247,9 +289,9 @@ func _open_drill() -> void:
 
 func _open_details() -> void:
 	_restore_drill = _lesson._studying
+	$Page.show()
 	_lesson.clear()
 	_from_lesson = true
-	$Page.show()
 	_focus_first()
 
 
