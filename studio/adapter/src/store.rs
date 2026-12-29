@@ -359,9 +359,13 @@ impl Store {
             })?;
         }
         if current.trails.lands.completed == [0; 4] && next.trails.lands.completed != [0; 4] {
-            self.preserve("studio-before-orders.glstudio", &current, &bytes, |s, _| {
-                s.trails.lands.completed == [0; 4]
-            })?;
+            // После прерванной сдачи могла пройти ещё одна победа в главе.
+            self.preserve(
+                "studio-before-orders.glstudio",
+                &current,
+                &bytes,
+                |_, previous| previous == bytes,
+            )?;
         }
         if current.trails.chapters == Default::default()
             && next.trails.chapters != Default::default()

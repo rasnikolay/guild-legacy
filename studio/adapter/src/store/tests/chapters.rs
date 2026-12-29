@@ -271,3 +271,61 @@ fn сдача_до_победы_должна_оставить_отдельные
 fn победа_до_сдачи_должна_оставить_отдельные_копии_до_и_после_зачёта() {
     boundaries(Change::Battle, Change::Delivery);
 }
+
+// До прерванной записи могла сохраниться совместимая копия. Если игрок
+// сделал другое действие, даже та же кампания в ней уже на шаг позади.
+fn stale_reserve(first: Change, second: Change) {
+    let (dir, store) = legacy();
+    let reserve = store.root.join(second.reserve());
+    fs::write(&reserve, V7).unwrap();
+    assert_eq!(first.perform(&dir)["ok"], true);
+    let current = fs::read(store.root.join(CURRENT)).unwrap();
+    let backup = fs::read(store.root.join(BACKUP)).unwrap();
+    let refused = second.perform(&dir);
+    assert_eq!(refused["ok"], false);
+    assert!(refused["view"]["receipt"].is_null());
+    assert_eq!(fs::read(reserve).unwrap(), V7.as_bytes());
+    assert_eq!(fs::read(store.root.join(CURRENT)).unwrap(), current);
+    assert_eq!(fs::read(store.root.join(BACKUP)).unwrap(), backup);
+    assert_eq!(
+        fs::read(store.root.join(first.reserve())).unwrap(),
+        V7.as_bytes()
+    );
+    check_totals(&store.read().unwrap().unwrap(), &[first]);
+}
+
+#[test]
+fn старый_резерв_после_победы_должен_остановить_сдачу_без_расхода() {
+    stale_reserve(Change::Battle, Change::Delivery);
+}
+
+#[test]
+fn старый_резерв_после_сдачи_должен_остановить_победу_без_зачёта() {
+    stale_reserve(Change::Delivery, Change::Battle);
+}
+
+fn exact_reserve(first: Change, second: Change) {
+    let (dir, store) = legacy();
+    assert_eq!(first.perform(&dir)["ok"], true);
+    let middle = fs::read(store.root.join(CURRENT)).unwrap();
+    let reserve = store.root.join(second.reserve());
+    fs::write(&reserve, &middle).unwrap();
+    assert_eq!(second.perform(&dir)["ok"], true);
+    assert_eq!(fs::read(reserve).unwrap(), middle);
+    assert_eq!(fs::read(store.root.join(BACKUP)).unwrap(), middle);
+    assert_eq!(
+        fs::read(store.root.join(first.reserve())).unwrap(),
+        V7.as_bytes()
+    );
+    check_totals(&store.read().unwrap().unwrap(), &[first, second]);
+}
+
+#[test]
+fn точный_резерв_после_победы_должен_разрешать_повтор_прерванной_сдачи() {
+    exact_reserve(Change::Battle, Change::Delivery);
+}
+
+#[test]
+fn точный_резерв_после_сдачи_должен_разрешать_повтор_прерванной_победы() {
+    exact_reserve(Change::Delivery, Change::Battle);
+}
