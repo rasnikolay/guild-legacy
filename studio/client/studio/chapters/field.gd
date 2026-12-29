@@ -2,6 +2,7 @@ extends Control
 # Воспроизведение полученной последовательности событий. Время камеры
 # можно менять, пропускать и перематывать без новых команд в хранилище.
 const Landscape := preload("land.gd")
+const UI := preload("skin.gd")
 const Beast := preload("beast.gd")
 const Company := preload("res://actors/company.gd")
 const GOLD := Color("ffda8e")
@@ -33,6 +34,7 @@ var overlay := Control.new()
 var glow := 0.0
 var last_time := 0.0
 signal node_picked(index: int)
+signal playback_finished
 
 func _ready() -> void:
 	clip_contents=true
@@ -48,15 +50,16 @@ func _ready() -> void:
 		var b := Button.new()
 		b.name="Stop%d"%i
 		b.flat=true
-		b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
-		b.focus_mode=FOCUS_ALL
 		for style in ["normal","disabled","focus","pressed","hover"]:
 			b.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 		b.draw.connect(_stamp.bind(b,i))
-		b.pressed.connect(node_picked.emit.bind(i))
+		b.pressed.connect(_pick.bind(b,i))
 		b.focus_entered.connect(b.queue_redraw)
 		b.focus_exited.connect(b.queue_redraw)
 		layer.add_child(b)
+
+func _pick(b: Button,i: int) -> void:
+	if not b.disabled and b.is_visible_in_tree(): node_picked.emit(i)
 
 func _clear() -> void:
 	for a in pieces.get_children():
@@ -118,12 +121,12 @@ func _flag(b: Button) -> void:
 # На панорамах дорога видна и без разметки. Пройденное отмечено
 # галочкой, текущий этап — двойным ободом, рубеж — щитом у ворот.
 func _marker(b: Button, p: Vector2, r: float, done: bool, gate: bool, next: bool, chosen: bool) -> void:
-	var rim := Color("9bd8c0") if done else GOLD if gate else Color("afa384")
-	var face := Color("14493f") if done else Color("822e2e") if gate else Color("17242b")
+	var rim := Color("9bd8c0") if done else Color("85939d")
+	var face := Color("14493f") if done else Color("283138")
 	if next:
 		rim=Color("ffdc82")
 		face=Color("88491b")
-	if chosen: rim=Color("fff0b0")
+	elif chosen: rim=Color("d4ffef")
 	if gate:
 		_plate(b,p,r+2,true,DARK,DARK)
 		_plate(b,p,r,true,rim,rim.darkened(0.25))
@@ -134,7 +137,11 @@ func _marker(b: Button, p: Vector2, r: float, done: bool, gate: bool, next: bool
 		b.draw_circle(p,r-1,rim,false,1.8,true)
 	if next or chosen:
 		b.draw_circle(p,r+2,rim,false,2,true)
-	if done:
+	if b.disabled:
+		var foot := p+Vector2(0,r-3)
+		b.draw_circle(foot,7,DARK,true,-1,true)
+		UI.lock_icon(b,foot)
+	elif done:
 		var foot := p+Vector2(0,r-3)
 		b.draw_circle(foot,6,DARK,true,-1,true)
 		b.draw_polyline(PackedVector2Array([foot+Vector2(-3,0),foot+Vector2(-1,2.5),foot+Vector2(3.5,-3)]),
@@ -148,8 +155,8 @@ func _stamp(b: Button,i: int) -> void:
 	var gate := i==9
 	var done := i<land.complete
 	var next := i==goal
-	var chosen := i==target or b.is_hovered()
-	if land.painting!=null:
+	var chosen := not b.disabled and (i==target or b.is_hovered())
+	if land.painting!=null or b.disabled or done:
 		_marker(b,p,r,done,gate,next,chosen)
 	else:
 		var face := Color("244441") if done else Color("532e33") if gate else Color("263340")
@@ -166,8 +173,8 @@ func _stamp(b: Button,i: int) -> void:
 			b.draw_line(p+Vector2(-6,r-5),p+Vector2(6,r-5),GOLD,1.6,true)
 	var font := get_theme_font("font","Button")
 	var number := str((land.place%4)*10+i+1)
-	var base := p+Vector2(-r,4 if done and land.painting!=null else 6)
-	var tone := Color("bed6c8") if done and not chosen else Color("fff5d5")
+	var base := p+Vector2(-r,4 if done or b.disabled else 6)
+	var tone := UI.LOCKED if b.disabled else Color("d7f5e8") if done else Color("fff5d5")
 	b.draw_string_outline(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,3,DARK)
 	b.draw_string(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,tone)
 	if b.has_focus():
@@ -181,7 +188,7 @@ func _stamp(b: Button,i: int) -> void:
 func chart(index: int, cleared: int, current: int, selected: int, start: int, team: Array) -> void:
 	_clear()
 	layer.show()
-	goal=current-1-10*index
+	goal=current-1-10*index if current>0 else -1
 	target=selected-1-10*index
 	land.setup(index,clampi(cleared-index*10,0,10))
 	var stretch := land.stretch()
@@ -198,10 +205,15 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 			center=marks[i]
 		b.size=Vector2.ONE*d
 		b.position=center-b.size*0.5
-		b.tooltip_text="Этап %d%s"%[(index%4)*10+i+1," · пройден" if i<land.complete else " · цель" if goal==i else ""]
+		UI.path_access(b,i<land.complete or i==goal)
+		var state := "закрыт" if b.disabled else "пройден" if i<land.complete else "цель"
+		b.accessibility_name="Этап %d · %s"%[(index%4)*10+i+1,state]
+		b.tooltip_text="" if b.disabled else b.accessibility_name
 		b.queue_redraw()
-	if goal in range(10) or (goal==10 and land.complete==10):
-		_last_stop=mini(goal,9)
+	# После последнего боя главы у отряда есть стоянка, но нет новой цели.
+	var stop := goal if current>0 else cleared-1-10*index
+	if stop in range(10) or (stop==10 and land.complete==10):
+		_last_stop=mini(stop,9)
 		_first_stop=clampi(start-index*10-1,0,_last_stop) if start>0 else _last_stop
 		marching=_first_stop<_last_stop
 		elapsed=0.0
@@ -406,13 +418,14 @@ func _simulate() -> void:
 		a.unit.pose(a.pose,a.phase,Vector2.RIGHT if a.friend else Vector2.LEFT)
 		a.unit.modulate=Color.WHITE.lerp(Color("ffb890"),a.flash*0.61)
 	overlay.queue_redraw()
+	if frame>=replay.ticks+HIT_TICKS: playback_finished.emit()
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or land.ink.is_empty(): return
 	glow+=delta
 	if not replay.is_empty():
-		if not paused and frame<replay.ticks+25:
-			frame=minf(replay.ticks+25,frame+delta*60*speed)
+		if not paused and frame<replay.ticks+HIT_TICKS:
+			frame=minf(replay.ticks+HIT_TICKS,frame+delta*60*speed)
 			_simulate()
 	elif map_hero!=null:
 		elapsed+=delta

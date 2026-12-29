@@ -11,6 +11,7 @@ const BRONZE := UI.BRONZE
 const RULE := UI.RULE
 const GOOD := UI.GOOD
 const WARN := UI.WARN
+const LOCKED := Color("bdc5cc")
 static var face: SystemFont
 
 static func box(fill: Color,stroke: Color,width := 1) -> StyleBoxFlat:
@@ -54,6 +55,26 @@ static func button(parent: Control,id: String,rect: Rect2,caption: String,callba
 
 static func style(b: Button,kind: String) -> void:
 	UI.apply_button(b,kind)
+
+static func path_access(b: Button,available: bool) -> void:
+	b.disabled=not available
+	b.focus_mode=Control.FOCUS_ALL if available else Control.FOCUS_NONE
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if available else Control.CURSOR_ARROW
+
+static func lock_icon(b: Button,p: Vector2) -> void:
+	b.draw_arc(p+Vector2(0,-2),3.3,PI,TAU,12,LOCKED,1.8,true)
+	b.draw_rect(Rect2(p-Vector2(5,1.5),Vector2(10,7)),LOCKED)
+	b.draw_circle(p+Vector2(0,1.5),1.3,DARK,true,-1,true)
+
+static func lock_section(b: Button) -> void:
+	path_access(b,false)
+	b.accessibility_name=b.text+" · закрыто"
+	b.add_theme_font_size_override("font_size",14 if b.size.x<76 else 16)
+	b.add_theme_color_override("font_disabled_color",LOCKED)
+	var plate := box(Color("1d2b34"),Color("50616c"))
+	plate.content_margin_right=19
+	b.add_theme_stylebox_override("disabled",plate)
+	b.draw.connect(lock_icon.bind(b,Vector2(b.size.x-11,b.size.y*0.5)))
 
 static func line(parent: Control,r: Rect2,color := RULE) -> ColorRect:
 	var rect := ColorRect.new()

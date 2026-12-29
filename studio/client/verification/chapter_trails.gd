@@ -202,12 +202,15 @@ func _march(place: int) -> bool:
 
 
 func _run() -> void:
-	if not await _start() or not await _prepare(): return
+	if not await _start(): return
+	game._send({"op":"chapters"})
+	if not await _page("chapters"): return
 	if not _check(ANCHORS.size()==20,"пять глав по четыре панорамы"): return
 	# Обходим окружности в физических пикселях и проверяем два состава
 	# на всех 200 остановках при восьми сочетаниях окна и масштаба.
 	deadline=Time.get_ticks_msec()+60000
 	screen=game.get_node("Chapters")
+	# Номера и нажатия всех путей проверяются только на открытой копии.
 	_all_sections(screen)
 	var before: Dictionary=game.snapshot.duplicate(true)
 	for dims in WINDOWS:

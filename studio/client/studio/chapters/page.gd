@@ -40,6 +40,7 @@ var _notice: Label
 var _paused: Button
 var _time: Label
 var _watching := false
+var _first_playback := false
 var _focus := "Action"
 var _pending := false
 var _compact := false
@@ -66,6 +67,7 @@ func _ready() -> void:
 	board.draw.connect(_frame)
 	board.add_child(field)
 	field.node_picked.connect(_picked)
+	field.playback_finished.connect(_viewed)
 	board.add_child(face)
 	board.add_child(labels)
 	labels.mouse_filter=MOUSE_FILTER_IGNORE
@@ -102,6 +104,7 @@ func _visibility() -> void:
 		modal.close()
 		_pending=false
 		_watching=false
+		_first_playback=false
 		_entry=-1
 
 func _exit_tree() -> void:
@@ -140,7 +143,7 @@ func _resize() -> void:
 	var keep_node := active and active.get_parent()==field.layer
 	if active and active.get_parent()==labels: _focus=active.name
 	_draw_page(true)
-	if keep_node: active.grab_focus()
+	if keep_node and not active.disabled: active.grab_focus()
 	if opener!=&"":
 		modal.origin=labels.get_node_or_null(NodePath(opener))
 
@@ -163,6 +166,8 @@ func _frame() -> void:
 		board.draw_colored_polygon(PackedVector2Array([Vector2(_center-7,y),Vector2(_center,y-4),Vector2(_center+7,y),Vector2(_center,y+4)]),UI.GOLD)
 
 func reset_profile() -> void:
+	modal.close()
+	card.dismiss()
 	world.reset()
 	board.hide()
 	_map_stage=-1
@@ -176,6 +181,10 @@ func reset_profile() -> void:
 	home={}
 	campaign=""
 	_entry=-1
+	_origin=""
+	_focus="Action"
+	_started=0
+	_first_playback=false
 	_watching=false
 	field._clear()
 
@@ -222,6 +231,7 @@ func shortcut_available() -> bool:
 
 func _world_open(n := -1, lands := false) -> void:
 	if _pending or modal.visible or _watching or view.is_empty(): return
+	if n>0 and not _known(n) and not world.can_advance(view,n): return
 	if world.visible and n<0:
 		world.set_layer(false)
 		return
@@ -247,10 +257,18 @@ func _world_stage(n: int) -> void:
 	_draw_page()
 
 func _known(n: int) -> bool:
-	return n>=1 and n<=int(view.chapter)*40 and (n<=cleared or n==int(view.goal))
+	return not view.is_empty() and n>=1 and n<=int(view.chapter)*40 and n<=view.entries.size() \
+			and (n<=int(view.cleared) or n==int(view.goal))
+
+func _can_watch(result: Dictionary) -> bool:
+	var row: Variant=result.get("last")
+	return row is Dictionary and _known(int(row.get("stage",0))) and int(row.get("ticks",0))>0 \
+			and row.get("events") is Array and row.get("heroes") is Array and not row.heroes.is_empty() \
+			and row.get("targets") is Array and not row.targets.is_empty()
 
 func present(data: Dictionary, account: Dictionary, refresh := false, map_first := false, lands := false) -> void:
-	var same := campaign==str(account.get("campaign_id",""))
+	var same := not view.is_empty() and campaign==str(account.get("campaign_id",""))
+	if not same: reset_profile()
 	campaign=str(account.get("campaign_id",""))
 	home=account
 	view=data
@@ -258,18 +276,17 @@ func present(data: Dictionary, account: Dictionary, refresh := false, map_first 
 	cleared=int(view.cleared)
 	target=int(view.goal) if view.goal>0 else cleared
 	_pending=false
+	if not same or not _known(selected): selected=target
+	if not gear_origin.is_empty() and not _known(int(gear_origin.stage)): gear_origin={}
+	if not party_origin.is_empty() and not _known(int(party_origin.stage)): party_origin={}
+	if not receipt.is_empty() and not _can_watch(receipt):
+		receipt={}
+		_reviewable=false
+		_watching=false
+		_first_playback=false
 	if same and refresh and world.visible:
 		world.refresh(view,world.stage,account)
 		return
-	if not same:
-		world.reset()
-		gear_origin={}
-		party_origin={}
-		_reviewable=false
-		receipt={}
-		_entry=-1
-		selected=target
-		_watching=false
 	if map_first:
 		_origin=""
 		_watching=false
@@ -286,16 +303,18 @@ func present(data: Dictionary, account: Dictionary, refresh := false, map_first 
 	if refresh and modal.visible: modal.close()
 	if refresh and _watching: return
 	_watching=false
+	_first_playback=false
 	_started=0
 	var reopen := -1
 	var member := ""
-	if view.receipt is Dictionary:
+	if view.receipt is Dictionary and _can_watch(view.receipt):
 		receipt=view.receipt
 		_reviewable=not receipt.get("loot",[]).is_empty()
 		selected=target if receipt.first else int(receipt.last.stage)
 		_started=int(receipt.from) if receipt.first else 0
-		_watching=receipt.last.status!="win" or (receipt.first and (int(receipt.last.stage)%10==0 or receipt.wins==1))
-		_focus="Done" if _watching else "Action"
+		_watching=receipt.first or receipt.last.status!="win"
+		_first_playback=receipt.first and receipt.last.status=="win"
+		_focus="Pause" if _first_playback else "Done" if _watching else "Action"
 	elif not refresh and not party_origin.is_empty():
 		selected=party_origin.stage
 		member=party_origin.id
@@ -336,6 +355,7 @@ func present(data: Dictionary, account: Dictionary, refresh := false, map_first 
 
 func show_error(message: String) -> void:
 	_pending=false
+	_viewed()
 	_origin=""
 	party_origin={}
 	if world.visible:
@@ -359,6 +379,7 @@ func _index() -> int:
 	return (selected-1)/10
 
 func _picked(i: int) -> void:
+	if i<0 or i>=10 or _watching: return
 	_pick(_index()*10+1+i,"Stop")
 
 func collection_source(stage: int, code: int) -> void:
@@ -370,10 +391,9 @@ func collection_source(stage: int, code: int) -> void:
 			return
 
 func _pick(n: int,focus := "Action") -> void:
-	if _pending or world.visible or not board.visible: return
-	if n<=0 or n>int(view.chapter)*40: return
+	if _pending or _first_playback or modal.visible or world.visible or not board.is_visible_in_tree() or not _known(n): return
 	if (n-1)/40+1!=chapter:
-		if _known(n): _world_open(n)
+		_world_open(n)
 		return
 	var keep_walk := not _watching and field.marching and _entry==(n-1)/10
 	if not keep_walk: _started=0
@@ -383,12 +403,17 @@ func _pick(n: int,focus := "Action") -> void:
 	_draw_page(false,keep_walk)
 
 func _leave() -> void:
-	if not _pending:
+	if not _pending and not _first_playback:
 		_reviewable=false
 		requested.emit({"op":"home"})
 
 func _order(order: Dictionary,again := "") -> void:
-	if _pending: return
+	if _pending or _first_playback or view.is_empty(): return
+	if order.has("stage"):
+		var n := int(order.stage)
+		if not _known(n) or order.kind not in ["fight","repeat"]: return
+		if order.kind=="fight" and n!=int(view.goal): return
+		if order.kind=="repeat" and n>cleared: return
 	_pending=true
 	_origin=again
 	requested.emit({"op":"chapter","key":view.key,"order":order})
@@ -421,7 +446,7 @@ func _button(id: String,r: Rect2,title: String,action: Callable,kind := "normal"
 
 func _draw_page(resizing := false,keep_walk := false) -> void:
 	if world.visible or not board.visible or view.is_empty(): return
-	if selected<1 or selected>int(view.chapter)*40:
+	if not _known(selected):
 		_watching=false
 		_world_open(target)
 		return
@@ -450,7 +475,7 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 		var direction := 1.0 if _entry<place else -1.0
 		_entry=place
 		field.modulate.a=0.25
-		field.position.x+=direction*14
+		field.position.x+=direction*minf(14,_gutter-1)
 		_slide=create_tween().set_parallel()
 		_slide.tween_property(field,"modulate:a",1.0,0.28)
 		_slide.tween_property(field,"position:x",_gutter,0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -480,10 +505,11 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 			field.layer.get_child(field.target).queue_redraw()
 		else:
 			var elapsed := field.elapsed if resizing else 0.0
-			field.chart(place,cleared,target,selected,_started,_line_for(selected))
+			field.chart(place,cleared,int(view.goal),selected,_started,_line_for(selected))
 			field.elapsed=elapsed
 		_chart_controls(place)
 	_details(current,item)
+	if _first_playback: _playback_controls(true)
 	_nav()
 	if not resizing:
 		place_changed.emit(chapter, _watching)
@@ -531,7 +557,8 @@ func _chart_controls(place: int) -> void:
 	for i in 4:
 		var n := (chapter-1)*40+i*10+1
 		var slot := target if target>=n and target<n+10 else n
-		_button("Section%d"%i,Rect2(_gutter+i*(w+6),_b-114,w,44),"%d–%d"%[1+i*10,10+i*10],_pick.bind(slot),"selected" if i==place%4 else "normal")
+		var section := _button("Section%d"%i,Rect2(_gutter+i*(w+6),_b-114,w,44),"%d–%d"%[1+i*10,10+i*10],_pick.bind(slot),"selected" if i==place%4 else "normal")
+		if not _known(slot): UI.lock_section(section)
 	_button("Target",Rect2(_gutter+_w-112,_b-114,112,44),"К цели",_pick.bind(target)).tooltip_text="Вернуться к текущему этапу · Home"
 	var team := int(view.capacity)>1
 	var count := 4 if team else 3
@@ -553,6 +580,19 @@ func _play_controls() -> void:
 	_button("Done",Rect2(_gutter+2*w+16,_b-112,w,46),"К карте",_stop,"primary")
 	_label(Rect2(_gutter,_b-59,_w,55),"Запись боя  ·  итог уже учтён",16,UI.MUTED,true)
 
+func _playback_controls(locked: bool) -> void:
+	for id in ["Back","Done","Loot"]:
+		var b := labels.get_node_or_null(NodePath(id)) as Button
+		if b: UI.path_access(b,not locked)
+
+func _viewed() -> void:
+	if not _first_playback: return
+	_first_playback=false
+	_playback_controls(false)
+	var active := get_viewport().gui_get_focus_owner()
+	if active and active.get_parent()==labels: _focus=active.name
+	_nav()
+
 func _speed() -> void:
 	field.speed=1 if field.speed>=4 else field.speed*2
 	labels.get_node("Speed").text="×%d"%field.speed
@@ -565,10 +605,14 @@ func _pause() -> void:
 		field.paused=not field.paused
 
 func _stop() -> void:
-	_pick(selected)
+	if not _watching or _first_playback or _pending: return
+	_watching=false
+	_focus="Stop"
+	_draw_page()
 
 func _watch() -> void:
-	if world.visible or receipt.is_empty() or (int(receipt.last.stage)-1)/40+1!=chapter: return
+	if _watching or world.visible or not _can_watch(receipt) or (int(receipt.last.stage)-1)/40+1!=chapter: return
+	_started=0
 	_watching=true
 	_focus="Done"
 	_draw_page()
@@ -595,19 +639,19 @@ func _result() -> String:
 	return "%s%s на %.2f с.\n%s  ·  −%d здоровья.\nУсильте защиту."%[previous,fallen,hit.contact_tick/60.0,blow,hit.damage]
 
 func _forecast(n: int) -> void:
-	if _pending: return
+	if _pending or _watching or not board.is_visible_in_tree() or n!=selected or not _known(n) or not labels.has_node("Drops"): return
 	_panel="Drops"
 	Rewards.forecast(modal,view.entries[n-1].drops,labels.get_node("Drops"),board,_number(n),n<=cleared,Rewards.newly_available(view,n))
 
 func _loot() -> void:
-	if _pending or not _reviewable: return
+	if _pending or _first_playback or not _reviewable: return
 	if receipt.loot.size()==1: inspect_reward(0)
 	else:
 		_panel="Loot"
 		Rewards.choices(self,0,true)
 
 func inspect_reward(index: int) -> void:
-	if _pending or not _reviewable or index<0 or index>=receipt.loot.size(): return
+	if _pending or _first_playback or not _reviewable or index<0 or index>=receipt.loot.size(): return
 	var row: Dictionary=receipt.loot[index]
 	if not row.item_id is String or row.item_id.is_empty() or row.stage!=receipt.last.stage:
 		show_error("Не удалось определить вещь из этого боя.")
@@ -631,9 +675,8 @@ func _details(n: int,item: Dictionary) -> void:
 	var kind := "Элитный босс" if n%20==0 else "Мини-босс" if boss else "Встреча"
 	var played := n<=cleared
 	var advance: bool=view.goal==0 and selected==cleared and cleared<200
-	var preview := n>cleared and n!=int(view.goal)
 	var ending := cleared==200 and selected==200
-	var status := "Пройдено" if played else "Обзор" if preview else "Цель"
+	var status := "Пройдено" if played else "Цель"
 	var low := size.y<640
 	_label(Rect2(_x,85 if low else 92,_a,28),"%s   ·   %s   ·   %s"%[_number(n),kind,status],15,UI.GOLD,true)
 	_label(Rect2(_x,109 if low else 120,_a,40),item.name,22 if _compact else 26,UI.TITLE,true,true)
@@ -662,8 +705,6 @@ func _details(n: int,item: Dictionary) -> void:
 	var result_visible := not receipt.is_empty() and (selected==target or int(receipt.last.stage)==selected or _watching)
 	if view.copy:
 		notice="Главы доступны в отдельной копии. Исходная кампания сохранится."
-	elif preview:
-		notice="Сначала пройдите %s."%_number(target) if view.goal!=0 else "Сначала войдите в следующую главу."
 	elif result_visible:
 		notice=_result()
 		tone=UI.GOOD if receipt.last.status=="win" else UI.WARN
@@ -676,8 +717,8 @@ func _details(n: int,item: Dictionary) -> void:
 	elif boss:
 		notice="Проверьте навыки и подготовку.\nОдна попытка за раз."
 	else:
-		notice="До рубежа %d  ·  %d боёв.\nПеред боссом отряд остановится."%[((n-1)%40/10+1)*10,10-n%10]
-	if not preview and not _watching and not view.copy and not advance and not ending:
+		notice="Победа откроет следующий этап."
+	if not _watching and not view.copy and not advance and not ending:
 		for hero in home.heroes:
 			if int(hero.id) in _line_for(n) and not str(hero.busy_reason).is_empty():
 				notice=hero.busy_reason
@@ -705,9 +746,6 @@ func _details(n: int,item: Dictionary) -> void:
 	if view.copy:
 		action="Создать продолжение"
 		cmd=_order.bind({"kind":"continue"})
-	elif preview:
-		action="К текущей цели"
-		cmd=_pick.bind(target)
 	elif advance:
 		action="К главе %s  ·  Карта"%ROMAN[int(view.chapter)]
 		cmd=_world_open.bind(cleared+1)
@@ -718,24 +756,19 @@ func _details(n: int,item: Dictionary) -> void:
 		cmd=_repeat.bind(n,1)
 		extra="Ещё 5 боёв"
 		extra_cmd=_repeat.bind(n,5)
-	elif boss:
+	else:
 		action="В бой  ·  "+_number(n)
 		cmd=_order.bind({"kind":"fight","stage":n})
-		if view.income is Dictionary:
+		if boss and view.income is Dictionary:
 			extra="Где добыть"
 			extra_cmd=_open.bind("Lessons","Single")
-	else:
-		action="До рубежа  ·  %d боёв"%(10-n%10)
-		cmd=_order.bind({"kind":"march","stage":n})
-		extra="Один бой"
-		extra_cmd=_order.bind({"kind":"fight","stage":n})
-	var has_replay := not receipt.is_empty() and not preview and (int(receipt.last.stage)-1)/40+1==chapter
+	var has_replay := not receipt.is_empty() and (int(receipt.last.stage)-1)/40+1==chapter
 	var width := (_a-10)/2 if has_replay and extra!="" else _a
 	var replay_width := width
 	if loot_count>0:
 		width=78.0 if advance else 62.0
 		if extra!="":
-			extra="Повтор" if advance else "×5" if played else "1 бой" if not boss else "Доход"
+			extra="Повтор" if advance else "×5" if played else "Доход"
 		var inset := width+6 if extra!="" else 0.0
 		replay_width=80
 		if loot_count==1: inset+=_single_icon(Vector2(_x+inset,_b-124))
@@ -755,6 +788,11 @@ func _line_for(n: int) -> Array:
 	return view.lines[(n-1)/40].map(func(id): return int(id))
 
 func _repeat(n: int,count: int) -> void:
+	if _first_playback or not _known(n) or n>cleared: return
+	if (n-1)/40+1!=chapter:
+		modal.close()
+		_world_open(n)
+		return
 	var line := _line_for(n)
 	if line.size()<view.line.size():
 		var origin: Button=modal.origin if modal.visible else labels.get_node("Action" if count==1 else "Single")

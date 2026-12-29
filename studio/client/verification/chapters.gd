@@ -270,6 +270,12 @@ func _advance() -> bool:
 
 func _sections() -> bool:
 	if not _check(not screen.labels.has_node("Chapter2"),"у этапа нет перехода к закрытой главе"): return false
+	# Обмеряем все панорамы только на копии с пройденной главой.
+	var original_view: Dictionary=screen.view
+	var completed := original_view.duplicate()
+	completed.cleared=40
+	completed.goal=0
+	screen.present(completed,screen.home)
 	for j in 4:
 		if not _press("Section%d"%j): return false
 		await process_frame
@@ -278,7 +284,8 @@ func _sections() -> bool:
 		if not _click(screen.field.layer.get_child(9)): return false
 		await process_frame
 		if not _check(screen.selected==j*10+10,"последний этап участка") or not _box(): return false
-	return _press("Target") and _check(screen.selected==1 and screen.view.cleared==0,"возврат")
+	screen.present(original_view,screen.home)
+	return _check(screen.selected==1 and screen.view.cleared==0,"возврат к данным кампании")
 
 func _dialogs() -> bool:
 	if not _press("Lessons"): return false
@@ -471,15 +478,16 @@ func _run() -> void:
 	if not _check(not screen.view.copy and screen.view.goal==1,"начало"): return
 	screen.field.land.draw.connect(func(): drawn[screen.field.land.place]=true)
 	if not await _windows(): return
-	if not _check(drawn.size()==4 and drawn.keys().all(func(i): return i in range(4)),"до открытия доступны только участки первой главы"): return
+	if not _check(drawn.size()==4 and drawn.keys().all(func(i): return i in range(4)),"четыре панорамы на подготовленных данных"): return
+	if not await _first_fights(): return
+	if not await _to_gate(10): return
 	if not _click(screen.field.layer.get_child(0)) or not _check(screen.selected==1,"нажатие этапа"): return
 	for i in 6: _key(KEY_TAB)
 	if not await _resize_window(WINDOWS[1]): return
 	if not _check(root.gui_get_focus_owner()==screen.field.layer.get_child(6) and screen.selected==1,"фокус этапа"): return
 	_key(KEY_RIGHT)
 	if not _check(screen.selected==8,"следующий этап от фокуса"): return
-	if not _press("Target") or not _press("Action") or not await _page("chapters"): return
-	if not _check(screen.view.goal==10 and screen.receipt.wins==9,"первая остановка"): return
+	if not _press("Target") or not _check(screen.view.goal==10 and screen.selected==10,"первая остановка"): return
 	if not _press("Action") or not await _page("chapters"): return
 	if not _check(screen._watching and screen.receipt.last.status=="timeout","время"): return
 	if not _press("Pause"): return
@@ -510,7 +518,7 @@ func _run() -> void:
 	if not _check(screen.view.goal==10 and screen.receipt.wins==5,"повтор"): return
 	if not _press("Target") or not _press("Action") or not await _page("chapters"): return
 	if not _check(screen.view.goal==11 and screen._watching,"продолжение"): return
-	if not _press("Done"): return
+	if not _finish_view(): return
 	for dims in [WINDOWS[1],WINDOWS[0]]:
 		for zoom in [1.25,1.0]:
 			if not await _resize_window(dims,zoom) or not await _preparation("Gear"): return
@@ -529,6 +537,48 @@ func _run() -> void:
 	print("GL_CHAPTERS_OK")
 	quit()
 
+func _finish_view() -> bool:
+	if not _check(screen._watching,"ожидается показ боя"): return false
+	screen.field.frame=screen.receipt.last.ticks+25
+	screen.field._simulate()
+	return _press("Done")
+
+func _first_fights() -> bool:
+	var orders := []
+	var track := func(command): orders.append(command.order)
+	screen.requested.connect(track)
+	for n in [1,2]:
+		if not _check(screen.selected==n and screen.labels.get_node("Action").text=="В бой  ·  I–%d"%n
+				and not screen.labels.has_node("Single"),"единственная кнопка первого боя"): return false
+		if not _press("Action") or not await _page("chapters"): return false
+		if not _check(screen._watching and screen.receipt.wins==1 and screen.cleared==n and screen.target==n+1
+				and orders.size()==n and orders.back()=={"kind":"fight","stage":n},"один приказ и одна победа"): return false
+		if not _press("Pause"): return false
+		_key(KEY_ESCAPE)
+		screen._pick(n+1)
+		if not _check(screen._watching and screen.field.paused and screen.labels.get_node("Done").disabled
+				and screen.labels.get_node("Back").disabled,"первый показ победы нельзя пропустить"): return false
+		if not _press("Pause") or not _press("Speed"): return false
+		if not _check(not screen.field.paused,"показ продолжается"): return false
+		if not _press("Speed") or not _press("Speed"): return false
+		if not _finish_view(): return false
+		for i in 2: _key(KEY_ENTER)
+		if not _check(not screen._watching and screen.selected==n+1 and orders.size()==n
+				and game.pending=="","возврат и повторный Enter не начинают следующий бой"): return false
+		if not _press("Replay"): return false
+		_key(KEY_ESCAPE)
+		if not _check(not screen._watching,"повторный просмотр можно закрыть сразу"): return false
+	screen.requested.disconnect(track)
+	return true
+
+func _to_gate(n: int) -> bool:
+	for stage in range(int(screen.view.goal),n):
+		if not _check(screen.selected==stage and screen.view.goal==stage,"по одному открытому этапу"): return false
+		if not _press("Action") or not await _page("chapters"): return false
+		if not _check(screen.receipt.wins==1 and screen.view.goal==stage+1,"один бой до рубежа"): return false
+		if not _finish_view(): return false
+	return _check(screen.selected==n and screen.view.goal==n,"доступен рубеж %d"%n)
+
 func _train(index: int, level: int) -> bool:
 	for attempt in 8:
 		if int(screen.view.lessons[index])>=level: return true
@@ -546,8 +596,7 @@ func _fight() -> bool:
 	screen.field.frame=92.0
 	screen.field._simulate()
 	await process_frame
-	if not _press("Done"): return false
-	return true
+	return _finish_view()
 
 func _confirmation(ids: Array) -> bool:
 	await process_frame
@@ -603,8 +652,7 @@ func _journey() -> bool:
 			if not _check(screen.receipt.last.heroes.size()==1 and screen.view.line.size()==screen.view.capacity,"возврат состава"): return false
 			if not _press("Target") or not _enter_stage(): return false
 			if n==170 and not await _shorter_party(): return false
-		if not _press("Action") or not await _page("chapters"): return false
-		if not _check(screen.view.goal==n and screen.receipt.wins==9,"граница автопохода"): return false
+		if not await _to_gate(n): return false
 		if not await _train(0,n/10): return false
 		# На 20 хватает двух уроков атаки. На 80 сравниваем одного героя до и после защиты.
 		var attack: int=screen.view.attack
