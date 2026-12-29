@@ -7,7 +7,8 @@ const Art := preload("res://r02/gear/art.gd")
 const Collection := preload("collection.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Caption := preload("res://r02/gear/find_review.gd").Caption
-const TONES := {"gain": Color("80e8bf"), "loss": Color("ff9c89")}
+const Finish := preload("finish.gd")
+const TONES := {"gain": Finish.MINT, "loss": Finish.CORAL}
 const UI := preload("res://studio/design/ui.gd")
 const WIDTH := 228
 const GAP := 14
@@ -15,7 +16,6 @@ const RIGHT := WIDTH + GAP
 const MID := HORIZONTAL_ALIGNMENT_CENTER
 const END := HORIZONTAL_ALIGNMENT_RIGHT
 const START := HORIZONTAL_ALIGNMENT_LEFT
-const PersonalArt := preload("res://r02/progress/personal_art.gd")
 
 @onready var _art := Art.new(self)
 var _labels := {}
@@ -32,28 +32,12 @@ var _properties: Array[Dictionary] = []
 var _rows_y := 0
 var _pitch := 0
 var _footnote := false
-var _tiles: Array[StyleBoxFlat] = []
 var _score := {}
 var _show_score := false
-var _plates: Array[StyleBoxFlat] = []
 
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for right in [false,true]:
-		var plate := StyleBoxFlat.new()
-		plate.bg_color = Color("252920" if right else "0f282e")
-		plate.border_color = UI.BRONZE if right else UI.RULE
-		plate.set_corner_radius_all(5)
-		plate.corner_radius_top_left = 16
-		plate.corner_radius_bottom_right = 16
-		plate.set_border_width_all(1)
-		_plates.append(plate)
-		var tile := plate.duplicate() as StyleBoxFlat
-		tile.bg_color = Color("07131f")
-		tile.shadow_color = Color("00000055")
-		tile.shadow_size = 3
-		_tiles.append(tile)
 
 
 static func rating(item: Dictionary) -> Dictionary:
@@ -138,25 +122,10 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 		var title_score := "С учётом комплекта" if affected else "Оценка с бонусами"
 		var ink: Color = TONES.get(_score.tone,Art.PAPER)
 		_text("Before",Rect2(0,_bottom,112,40),_score.before,24,Art.PAPER,MID,true,hint)
-		_text("Score",Rect2(112,_bottom,246,24),title_score,17,Art.SOFT,MID,false,hint)
-		_text("Delta",Rect2(112,_bottom+24,246,26),_score.delta,19,ink,MID,true,hint)
+		_text("Score",Rect2(112,_bottom,246,24),title_score,17,Art.PAPER,MID,true,hint)
+		_text("Delta",Rect2(112,_bottom+24,246,26),_score.delta,22,ink,MID,true,hint)
 		_text("After",Rect2(358,_bottom,112,40),_score.after,24,ink,MID,true,hint)
 	queue_redraw()
-
-
-# Общая шкала только для этой пары. Более длинная полоска показывает
-# большую из двух оценок, обе длины берутся из того же ответа адаптера.
-func _score_bars() -> void:
-	if not _score.before.is_valid_int() or not _score.after.is_valid_int(): return
-	var scores := [int(_score.before),int(_score.after)]
-	var peak := maxi(scores[0],scores[1])
-	if peak <= 0 or mini(scores[0],scores[1]) < 0: return
-	for i in 2:
-		var left := Vector2(8 if i == 0 else 366,_bottom+43)
-		var ink: Color = Art.GOLD if i == 0 else TONES.get(_score.tone,Art.PAPER)
-		draw_line(left,left+Vector2.RIGHT*96,UI.RULE,4,true)
-		if scores[i] > 0:
-			draw_line(left,left+Vector2.RIGHT*96*scores[i]/peak,ink,4,true)
 
 
 # Условие входит в ключ. Например, прибавки урона по щиту и по группе
@@ -191,7 +160,7 @@ func _arrange_cards() -> void:
 	var front := room-rows-(34 if _footnote else 8)
 	_stacked = front >= 172
 	if _stacked:
-		_radius = mini(76,(front-108)/2)
+		_radius = mini(58,(front-108)/2)
 		_icons_y = _top+39+_radius
 		_rows_y = _icons_y+_radius+69
 	else:
@@ -249,7 +218,7 @@ func _on_cards(row: Dictionary) -> bool:
 
 # Один итог только для разных условий одной и той же характеристики.
 # Не сворачиваем урон и здоровье комплекта даже при совпадении чисел.
-static func _same_result(lines: Array) -> bool:
+static func same_result(lines: Array) -> bool:
 	if lines.size() < 2: return false
 	for row: Dictionary in lines:
 		for key in ["before","after","delta","tone"]:
@@ -258,9 +227,9 @@ static func _same_result(lines: Array) -> bool:
 
 
 func _effects(metric: String, lines: Array, stock: bool, affected: bool) -> void:
-	_cards_end = mini(_top+360,_bottom-12)
+	_cards_end = _bottom-10
 	if lines.is_empty(): return
-	var same := not affected and not metric.is_empty() and _same_result(lines)
+	var same := not affected and not metric.is_empty() and same_result(lines)
 	if not affected and (same or lines.size() == 1) and _on_cards(lines[0]): return
 	var count := 1 if same else mini(lines.size(),3)
 	var header := not same and not metric.is_empty()
@@ -306,9 +275,15 @@ func _card(index: int) -> void:
 		short_id = "№…" + number.right(7)
 		while short_id.length() > 3 and _art.width(short_id,15) > 96:
 			short_id = "№…" + short_id.substr(3)
-	_text(key+"Title",Rect2(x+13,_top+4,102,24),"В сумке" if right else "Надето",16,
-			Art.GOLD if right else Art.SOFT,START)
-	_text(key+"Id",Rect2(x+120,_top+4,96,24),short_id,15,Art.SOFT,END,false,number if short_id != number else "")
+	var long_id := _art.width(short_id, 15) > 58
+	var id_width := 96 if long_id else 58
+	# Даже при коротком номере оставляем между подписями свободный зазор.
+	var padding := 12 if long_id else 9 + id_width + 4
+	var label := 102 if long_id else WIDTH - 2 * padding
+	_text(key+"Title",Rect2(x+padding,_top+4,label,24),"В сумке" if right else "Надето",16,
+			Finish.GOLD if right else Art.SOFT,START if long_id else MID)
+	_text(key+"Id",Rect2(x + WIDTH - 9 - id_width, _top + 4, id_width, 24),
+			short_id,15,Art.SOFT,END,false,number if short_id != number else "")
 	var width := WIDTH-24
 	var start := 12 if _stacked else 18+2*_radius
 	var text_width := width if _stacked else WIDTH-start-8
@@ -327,14 +302,14 @@ func _card(index: int) -> void:
 		if item.get("pinned",false): hint += "\nЗакреплено"
 		var protection := Art.set_protection(item,true)
 		if not protection.is_empty(): hint += "\n" + protection
-		_text(key+"Name",Rect2(x+start,name_y,text_width,name_height),title,24,_art.tint(item) if item.has("color") else UI.TITLE,align,true,hint)
+		_text(key+"Name",Rect2(x+start,name_y,text_width,name_height),title,27,_art.tint(item) if item.has("color") else UI.TITLE,align,true,hint)
 		var tag := Collection.tag(item)
 		if tag.is_empty() and _items[1-index].has("part"): tag = "Без комплекта"
 		if not tag.is_empty(): hint += "\n" + item.get("quality","")
 		_text(key+"Quality",Rect2(x+start,name_y+name_height,text_width,24),item.get("quality","") if tag.is_empty() else tag,
-				16,Art.GOLD if item.has("part") else _art.tint(item),align,false,hint if not tag.is_empty() else "")
+				16,Art.GOLD if item.has("part") else Art.SOFT,align,false,hint if not tag.is_empty() else "")
 		if not _footnote: return
-		var info := Rect2(x+12,_rows_y+_properties.size()*_pitch+3,width,23)
+		var info := Rect2(x+12,maxi(_cards_end-30,_rows_y+_properties.size()*_pitch+3),width,23)
 		var extra := ""
 		if item.has("part"):
 			var place := Collection.repeat_stage(item.part)
@@ -343,22 +318,23 @@ func _card(index: int) -> void:
 		if extra.is_empty():
 			extra = protection
 			if extra.is_empty(): extra = item.get("source","")
-		_text(key+"Extra",info,extra,15,Art.SOFT,align)
+		_text(key+"Extra",info,extra,15,Art.PAPER,MID)
 		if not extra.is_empty(): _labels[key+"Extra"].accessibility_name = extra
 
 
 func _draw() -> void:
-	if _show_score: _score_bars()
+	if _show_score:
+		Finish.score_base(self,Rect2(0,_bottom,size.x,54),_score,TONES.get(_score.tone,Art.PAPER),112)
 	for i in _items.size():
 		var x := RIGHT if i == 1 else 0
-		draw_style_box(_plates[i],Rect2(x,_top,WIDTH,_cards_end-_top))
+		Finish.plate(self,Rect2(x,_top,WIDTH,_cards_end-_top),i == 1 and not _items[i].is_empty())
 		var center := x+WIDTH/2 if _stacked else x+10+_radius
 		var at := Vector2(center,_icons_y)
 		if _stacked:
-			var tile := _tiles[i]
-			tile.border_color = _art.tint(_items[i]) if not _items[i].is_empty() else UI.RULE
-			draw_style_box(tile,Rect2(at-Vector2.ONE*_radius,Vector2.ONE*_radius*2))
-			PersonalArt.glow(self,at,_radius,Color(tile.border_color,0.22))
+			var tint := _art.tint(_items[i]) if not _items[i].is_empty() else UI.RULE
+			Finish.socket(self,at,_radius,tint,_items[i].is_empty())
+		if _footnote and _cards_end-36 > _rows_y+_properties.size()*_pitch:
+			draw_line(Vector2(x+12,_cards_end-36),Vector2(x+WIDTH-12,_cards_end-36),UI.RULE)
 		if _stacked or _footnote:
 			draw_line(Vector2(x+12,_rows_y-4),Vector2(x+WIDTH-12,_rows_y-4),UI.RULE)
 		_art.showpiece(at,_slot,_items[i],_radius-4 if _stacked else _radius)

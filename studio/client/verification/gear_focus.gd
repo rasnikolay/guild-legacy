@@ -1,6 +1,6 @@
 extends "res://verification/wardrobe.gd"
 
-# Одна и та же кнопка рисует разные экземпляры на страницах по 18 и 30.
+# Одна и та же кнопка рисует разные экземпляры на страницах по 18 и 16.
 func _stock_view() -> Dictionary:
 	var view := _view(12)
 	for key in ["focus_id","focus_slot","find_compare","ring_find_compare"]:
@@ -16,7 +16,7 @@ func _hold_third(width: int, zoom: float) -> bool:
 	gear.present(_stock_view())
 	for key in [KEY_HOME,KEY_PAGEDOWN,KEY_RIGHT,KEY_RIGHT]: _key(key)
 	if not _tap(gear._rows[2]): return false
-	var id := "295" if width == 1280 else "307"
+	var id := "309" if width == 1280 else "307"
 	if width == 740:
 		if not _check(gear._board.pair.visible and gear._compare_tab.has_focus() and not gear._rows[2].is_visible_in_tree()
 				and gear._chosen().id == id,"Выбор должен сразу открыть сравнение той же вещи"): return false
@@ -30,7 +30,7 @@ func _keep_focus(width: int, zoom: float) -> bool:
 	if not await _hold_third(width,zoom): return false
 	var id: String = gear.selected_item_id()
 	await _resize(740 if width == 1280 else 1280,zoom)
-	if not _check(gear._catalog.count == (18 if width == 1280 else 30),"новая вместимость страницы"): return false
+	if not _check(gear._catalog.count == (18 if width == 1280 else 16),"новая вместимость страницы"): return false
 	if not _check(gear._active_row().has_focus() and gear._active_row()._item.id == id,
 			"после смены ширины фокус должен остаться на №"+id): return false
 	_key(KEY_ENTER)
@@ -44,7 +44,7 @@ func _keep_focus(width: int, zoom: float) -> bool:
 func _removed() -> bool:
 	if not await _hold_third(1280,1.25): return false
 	var view := _stock_view()
-	view.rows = view.rows.filter(func(row): return row.id != "295")
+	view.rows = view.rows.filter(func(row): return row.id != "309")
 	gear.present(view)
 	await _resize(740,1.25)
 	_key(KEY_ENTER)
@@ -68,7 +68,7 @@ func _grid_geometry() -> bool:
 			var room: float = button.size.x-button.get_theme_stylebox("normal").get_minimum_size().x
 			var width: float = button.get_theme_font("font").get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 			if not _check(width <= room,"Надпись должна помещаться · "+button.text): return false
-	return _check(gear._rows[0].size.x >= (68 if gear._board.narrow else 50) and _visible(gear._rows[0])
+	return _check(gear._rows[0].size.x >= (68 if gear._board.narrow else 78) and _visible(gear._rows[0])
 			and gear._board.inventory_tab != gear._board.pair.visible,"Сетка и сравнение должны занимать свои области")
 
 

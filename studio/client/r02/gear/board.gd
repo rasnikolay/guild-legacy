@@ -2,6 +2,8 @@ extends Control
 
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Art := preload("res://r02/gear/art.gd")
+const Emblems := preload("emblems.gd")
+const Finish := preload("finish.gd")
 const Comparison := preload("res://r02/gear/comparison.gd")
 const SLOTS := ItemUI.SLOTS
 const Collection := preload("collection.gd")
@@ -28,18 +30,18 @@ class DressingRoom extends "res://r02/progress/portrait.gd":
 
 	func arrange(small: bool, zoom: float) -> void:
 		position = Vector2(0,70)
-		size = Vector2(331,700) if small else Vector2(470,650)
-		face.position = Vector2(50,9) if small else Vector2(74,5)
-		face.size = Vector2(231,344) if small else Vector2(322,434)
+		size = Vector2(331,700) if small else Vector2(400,650)
+		face.position = Vector2(13,2) if small else Vector2(4,0)
+		face.size = Vector2(281,411) if small else Vector2(360,500)
 		var frame: Control = _figure.get_parent()
 		frame.position = Vector2.ZERO
 		frame.size = size
-		_figure.position = Vector2(145,311) if small else Vector2(220,350)
-		_figure.scale = Vector2.ONE * (1.85 if small else 3.05)
-		_name.position = Vector2(71,351) if small else Vector2(80,433)
-		_name.size = Vector2(189,35) if small else Vector2(310,44)
+		_figure.position = Vector2(145,339) if small else Vector2(175,395)
+		_figure.scale = Vector2.ONE * (1.85 if small else 2.64)
+		_name.position = Vector2(74,409) if small else Vector2(86,487)
+		_name.size = Vector2(183,35) if small else Vector2(228,44)
 		_name.add_theme_font_size_override("font_size",roundi((23 if small else 32)*zoom))
-		_rank.position = Vector2(face.position.x,_name.position.y+_name.size.y)
+		_rank.position = Vector2(_name.position.x,_name.position.y+_name.size.y)
 		_rank.size = Vector2(_name.size.x,28)
 		_rank.add_theme_font_size_override("font_size",roundi(17*zoom))
 		queue_redraw()
@@ -222,30 +224,35 @@ func _heading(x: int, y: int, title: String, px: int, limit: int) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),UI.DARK)
-	draw_rect(Rect2(0,0,size.x,70),UI.PANEL)
+	Finish.wash(self,Rect2(Vector2.ZERO,size),Color("172f39"),Color("061820"))
+	Finish.wash(self,Rect2(0,0,size.x,70),Color("17323e"),Color("071a23"))
+	var edge := 331 if narrow else 400
 	if not narrow or inventory_tab:
-		draw_rect(Rect2(331,70,489,700) if narrow else Rect2(470,70,294,650),Color("0e252c"))
+		Finish.wash(self,Rect2(edge,70,489,700) if narrow else Rect2(edge,70,370,650),Color("153039"),Color("081c24"))
+		if not narrow: draw_line(Vector2(770,70),Vector2(770,size.y),UI.RULE)
+	draw_line(Vector2(edge,70),Vector2(edge,size.y),UI.RULE)
 	if narrow and solo:
 		_heading(76,45,"Снаряжение",25,186)
 	if not narrow:
-		_heading(82,46,"Снаряжение",31,204)
-		_heading(482,107,"Сумка" if has_retry else "Сумка · %d" % inventory_size,24,66 if has_retry else 148)
+		draw_texture(Emblems.icon("gear",28),Vector2(86,21))
+		_heading(121,46,"Снаряжение",32,238 if solo else 165)
+		draw_texture(Emblems.icon("bag",24),Vector2(414,84))
+		_heading(445,107,"Сумка" if has_retry else "Сумка · %d" % inventory_size,26,101 if has_retry else 158)
 	draw_line(Vector2(0,70),Vector2(size.x,70),UI.BRONZE)
 	if inventory_tab:
 		_heading(345,158,"Вещи · %d" % inventory_size,24,222)
 	if not narrow or inventory_tab:
-		var center := 574 if narrow else 617
+		var center := 574 if narrow else 585
 		if inventory_size == 0:
 			_caption(center,462 if narrow else 397,"Нет подходящих вещей",17,Art.SOFT,MID)
 		elif paged:
-			_caption(center,667 if narrow else 599,page_label,16,Art.SOFT,MID)
+			_caption(center,667 if narrow else 614,page_label,16,Art.SOFT,MID)
 		if inventory_tab and inventory_size > 0:
 			_caption(center,725,"Выберите вещь для сравнения",17,Art.SOFT,MID)
 		elif not paged and not hint.is_empty():
-			_caption(center,599,hint,15,Art.SOFT,MID)
+			_caption(center,614,hint,15,Art.SOFT,MID)
 	if not result.is_empty() and not details.visible and not inventory_tab:
-		var x := 339 if narrow else 778
+		var x := 339 if narrow else 790
 		_caption(x,241,"Подбор применён",20,SHINE)
 		_caption(x,278,_fit(result,466,17),17,Art.PAPER)
 		_caption(x,318,"Выберите вещь для нового сравнения.",16,Art.SOFT)

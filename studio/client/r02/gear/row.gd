@@ -12,11 +12,44 @@ var _title: String
 var _item: Dictionary
 var _marked: bool
 var _numbered := false
+var _halo := StyleBoxFlat.new()
+var _heat := 0.0
+var reduced_motion := false:
+	set(value):
+		reduced_motion = value
+		if value:
+			_refresh_hover()
 
 
 func _init() -> void:
 	for state in UI.STATES: add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	add_theme_stylebox_override("focus",UI.ring())
+	_halo.set_corner_radius_all(4)
+	_halo.corner_radius_top_left = 12
+	_halo.corner_radius_bottom_right = 12
+	_halo.set_border_width_all(2)
+	_halo.draw_center = false
+	set_process(false)
+	mouse_entered.connect(_refresh_hover)
+	mouse_exited.connect(_refresh_hover)
+	visibility_changed.connect(_refresh_hover)
+
+
+func _refresh_hover() -> void:
+	if not is_visible_in_tree() or disabled or reduced_motion:
+		_heat = 1.0 if is_visible_in_tree() and is_hovered() and not disabled else 0.0
+		set_process(false)
+		queue_redraw()
+	else:
+		set_process(true)
+
+
+func _process(delta: float) -> void:
+	var target := 1.0 if is_hovered() and not disabled else 0.0
+	_heat = move_toward(_heat,target,delta/0.14)
+	if _heat == target:
+		set_process(false)
+	queue_redraw()
 
 
 static func item_name(item: Dictionary) -> String:
@@ -64,23 +97,42 @@ func _draw() -> void:
 	var art := Art.new(self)
 	var worn := not _title.is_empty()
 	var labeled := size.y >= 60
-	var side := (48.0 if size.y >= 76 else 40.0) if worn else minf(size.x,size.y)
-	var center := Vector2(size.x/2,side/2+3 if labeled else size.y/2)
-	var hot := is_hovered() and not disabled
-	_frame.bg_color = Color("24404d") if hot else (Color("343129") if _marked else Color("091b27"))
-	_frame.border_color = UI.FOCUS if hot else UI.GOLD if _marked else (
-		Color("35505c") if _item.is_empty() else art.tint(_item))
-	_frame.set_border_width_all(2 if _marked else 1)
-	_frame.set_corner_radius_all(4)
-	_frame.corner_radius_top_left = 12
-	_frame.corner_radius_bottom_right = 12
-	draw_style_box(_frame,Rect2(center-Vector2.ONE*side/2,Vector2.ONE*side))
+	# На обод, название и усиление зарезервированы разные места.
+	var side := minf(size.x-8, size.y-24) if labeled else minf(size.x,size.y)
+	if worn: side = minf(side,50)
+	var center := Vector2(roundf(size.x/2),side/2+4 if labeled else size.y/2)
+	var hot := smoothstep(0.0,1.0,_heat) if not disabled else 0.0
+	var rect := Rect2(center-Vector2.ONE*side/2,Vector2.ONE*side)
+	var tone := Color("35505c") if _item.is_empty() else art.tint(_item)
+	var fill := Color("0d202b") if _item.is_empty() else Color("09131f")
+	_frame.bg_color = fill.lerp(Color("273d47"),0.48*hot)
+	_frame.border_color = tone.lerp(UI.FOCUS,hot*0.6)
+	_frame.set_border_width_all(1 if _item.is_empty() else 2)
+	_frame.set_corner_radius_all(3)
+	_frame.corner_radius_top_left = 4
+	_frame.corner_radius_bottom_right = 10
+	_frame.shadow_color = Color("02090f8a")
+	_frame.shadow_size = 0 if _item.is_empty() else 3
+	if _marked or hot > 0.0:
+		var strength := 1.0 if _marked else hot*0.67
+		_halo.border_color = Color(UI.GOLD,strength)
+		_halo.shadow_size = 5
+		_halo.shadow_color = Color(UI.GOLD,strength*0.2)
+		draw_style_box(_halo,rect.grow(3))
+	draw_style_box(_frame,rect)
+	if not _item.is_empty():
+		preload("res://r02/progress/personal_art.gd").glow(self,center,side*0.49,Color(tone,0.18+0.07*hot))
 	art.tile(center,_slot,_item,side/2-2)
 	if labeled:
 		var title := caption(art)
-		var px := 14 if worn else 15
+		var px := 14 if worn or _numbered else 15
 		while px > 12 and art.width(title,px) > size.x-(5 if worn else 0): px -= 1
-		art.caption(center.x,size.y-5,title,px,UI.GOLD if _marked else UI.INK,HORIZONTAL_ALIGNMENT_CENTER)
+		var font := get_theme_font("font","Button")
+		while px > 12 and font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > size.x-2: px -= 1
+		var ink := UI.GOLD if _marked else UI.TITLE
+		var at := Vector2(0,size.y-4)
+		draw_string_outline(font,at,title,HORIZONTAL_ALIGNMENT_CENTER,size.x,px,3,UI.DARK)
+		draw_string(font,at,title,HORIZONTAL_ALIGNMENT_CENTER,size.x,px,ink)
 	elif _numbered and not art._guarded(_item) and Art.set_protection(_item).is_empty():
 		# В квадратной ячейке свободный угол остаётся за значком защиты.
 		var number := ItemUI.number(_item)

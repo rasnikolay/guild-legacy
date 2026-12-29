@@ -2,6 +2,7 @@ extends RefCounted
 
 # Две сетки на одном наборе кнопок. При смене ширины остаются фокус,
 # удерживаемая вещь и открытая панель, меняется только геометрия.
+const Stock := preload("stock.gd")
 const Row := preload("res://r02/gear/row.gd")
 var host: Control
 var window: Window
@@ -82,7 +83,7 @@ func size_actions() -> void:
 	var factor: float = g._board.text_scale
 	var narrow: bool = g._board.narrow
 	if g._board.solo:
-		place(g.heroes,Rect2(270,12,212,46) if narrow else Rect2(478,10,300,50))
+		place(g.heroes,Rect2(270,12,212,46) if narrow else Rect2(414,12,342,46))
 	else:
 		place(g.heroes,Rect2(336,12,151,46) if narrow else Rect2(708,12,192,46))
 	g.heroes.add_theme_constant_override("icon_max_width",32 if narrow else 40)
@@ -90,11 +91,11 @@ func size_actions() -> void:
 	var shift := 0 if g._undo.visible else (116 if narrow else 122)
 	place(g._collections,Rect2(493+shift,12,98,46) if narrow else Rect2(916+shift,12,106,46))
 	place(g._open_sets,Rect2(598+shift,12,98,46) if narrow else Rect2(1030+shift,12,108,46))
-	place(g._retry,Rect2(515,126,108,44) if narrow else Rect2(654,78,106,40))
+	place(g._retry,Rect2(515,126,108,44) if narrow else Rect2(650,78,106,40))
 	if narrow:
 		place(g._hold,Rect2(670,126,138,44) if g._board.inventory_tab else Rect2(515,126,108,44))
 	else:
-		place(g._hold,Rect2(550,78,98,40) if g._retry.visible else Rect2(638,78,118,40))
+		place(g._hold,Rect2(540,78,104,40) if g._retry.visible else Rect2(632,78,124,40))
 	for button: Button in [g._inventory_tab,g._compare_tab,g._equip,g._trial,g._forge,g._fit_menu,g._goal,g._fit,g._others,g._hold,g._retry,g._pin,
 			g._more,g._undo,g._collections,g._open_sets,g._filter,g._quality,g._sort,g._reset,g.heroes] + g._rings + g._party:
 		if not button.visible or button.size.x <= 0: continue
@@ -127,7 +128,7 @@ func arrange() -> void:
 		var left: bool = i in b.LEFT
 		var row: int = (b.LEFT if left else b.RIGHT).find(i)
 		place(g._slots[i], Rect2(4 if left else 259,82+row*85,68,76) if narrow
-			else Rect2(4 if left else 390,86+row*78,76,68))
+			else Rect2(2 if left else 316,81+row*79,82,76))
 	place(g._back,Rect2(12 if narrow else 20,13,48,44))
 	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1146,12,114,46))
 	for i in 3:
@@ -135,18 +136,18 @@ func arrange() -> void:
 		place(g._party[i],Rect2(67+i*90,12,84,46) if narrow else Rect2(296+i*136,9,128,52))
 	place(g._inventory_tab,Rect2(339,77,228,43))
 	place(g._compare_tab,Rect2(581,77,228,43))
-	place(g._filter,Rect2(339,178,228,48) if narrow else Rect2(480,124,134,40))
-	place(g._quality,Rect2(581,178,228,48) if narrow else Rect2(622,124,132,40))
-	place(g._sort,Rect2(339,236,228,48) if narrow else Rect2(480,172,134,40))
-	place(g._reset,Rect2(581,236,228,48) if narrow else Rect2(622,172,132,40))
-	place(g._prev,Rect2(339,634,66,50) if narrow else Rect2(480,572,46,41))
-	place(g._next,Rect2(743,634,66,50) if narrow else Rect2(708,572,46,41))
-	place(g._fit_menu,Rect2(78,500,175,50) if narrow else Rect2(116,585,238,54))
-	place(g._pin,Rect2(765,126,44,44) if narrow else Rect2(957,76,153,44))
-	place(g._more,Rect2(628,126,132,44) if narrow else Rect2(1118,76,130,44))
-	place(g._trial,Rect2(78,566,175,50) if narrow else Rect2(480,640,133,54))
-	place(g._forge,Rect2(78,632,175,50) if narrow else Rect2(621,640,133,54))
-	var x := 339 if narrow else 778
+	place(g._filter,Rect2(339,178,228,48) if narrow else Rect2(414,124,166,40))
+	place(g._quality,Rect2(581,178,228,48) if narrow else Rect2(590,124,166,40))
+	place(g._sort,Rect2(339,236,228,48) if narrow else Rect2(414,172,166,40))
+	place(g._reset,Rect2(581,236,228,48) if narrow else Rect2(590,172,166,40))
+	place(g._prev,Rect2(339,634,66,50) if narrow else Rect2(414,588,48,42))
+	place(g._next,Rect2(743,634,66,50) if narrow else Rect2(708,588,48,42))
+	place(g._fit_menu,Rect2(78,556,175,50) if narrow else Rect2(92,640,216,54))
+	place(g._pin,Rect2(765,126,44,44) if narrow else Rect2(967,76,150,44))
+	place(g._more,Rect2(628,126,132,44) if narrow else Rect2(1124,76,136,44))
+	place(g._trial,Rect2(78,620,175,50) if narrow else Rect2(414,640,166,54))
+	place(g._forge,Rect2(78,684,175,50) if narrow else Rect2(590,640,166,54))
+	var x := 339 if narrow else 790
 	var bottom := 698 if narrow else 640
 	place(g._equip,Rect2(x,bottom,470,56))
 	for i in 2:
@@ -155,15 +156,15 @@ func arrange() -> void:
 	place(b.get_node("Notice"),Rect2(x,bottom-64,470,56))
 	place(g._stroke,Rect2(x,bottom-4,470,2))
 	place(b.details,Rect2(x,224 if narrow else 174,470,bottom-(294 if narrow else 244)))
-	place(g._bar,Rect2(802,300,14,316) if narrow else Rect2(732,224,14,335))
+	place(g._bar,Rect2(802,300,14,316) if narrow else Rect2(755,224,12,350))
 	var stock = g._catalog
-	stock.columns = 6 if narrow else 5
-	stock.count = 18 if narrow else 30
+	stock.columns = Stock.NARROW_COLUMNS if narrow else Stock.WIDE_COLUMNS
+	stock.count = Stock.NARROW_COUNT if narrow else Stock.WIDE_COUNT
 	for i in g._rows.size():
 		var col: int = i%stock.columns
 		var row: int = i/stock.columns
 		place(g._rows[i],Rect2(342+col*79,300+row*109,70,98) if narrow
-			else Rect2(480+col*56,224+row*57,50,50))
+			else Rect2(414+col*87,224+row*91,81,86))
 	if stock.full:
 		# При смене размера страницы прежняя кнопка получит новый ID.
 		var id: String = g._selected_id

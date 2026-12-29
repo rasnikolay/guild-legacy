@@ -17,8 +17,14 @@ var quality := 0
 var sort := 0
 var goal := 0
 var start := 0
-var columns := 5
-var count := 30
+# В узкой вкладке шире сама сетка, обе раскладки используют один набор кнопок.
+const WIDE_COLUMNS := 4
+const NARROW_COLUMNS := 6
+const WIDE_COUNT := WIDE_COLUMNS * 4
+const NARROW_COUNT := NARROW_COLUMNS * 3
+
+var columns := WIDE_COLUMNS
+var count := WIDE_COUNT
 var held := ""
 var ring := 12
 var explicit_ring := false

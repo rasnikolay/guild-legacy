@@ -10,6 +10,12 @@ signal close_requested()
 signal requested(request: Dictionary)
 
 const Automatic := preload("res://r02/bag/automatic.gd")
+const Pair := preload("pair.gd")
+const Score := preload("score.gd")
+const Comparison := preload("res://r02/gear/comparison.gd")
+const Grid := preload("grid.gd")
+const Finish := preload("res://r02/gear/finish.gd")
+const Emblems := preload("res://r02/gear/emblems.gd")
 const BagMenu := preload("res://r02/bag/menu.gd")
 const Art := preload("res://r02/gear/art.gd")
 const Collection := preload("res://r02/gear/collection.gd")
@@ -49,7 +55,10 @@ var _refresh_find := false
 var _sort := OptionButton.new()
 var _filters := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
-var _list := VBoxContainer.new()
+var _list := GridContainer.new()
+var _pair := Pair.new()
+var _score := Score.new()
+var _reduced_motion := false
 var _details := RichTextLabel.new()
 var _estimate: Label
 var _prices := {}
@@ -130,6 +139,8 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_stage)
 	_stage.theme = UI.theme_for()
+	_stage.draw.connect(_backdrop)
+	_stage.resized.connect(_stage.queue_redraw)
 	_stage.set_anchors_and_offsets_preset(PRESET_CENTER)
 	_stage.offset_left = -640
 	_stage.offset_top = -360
@@ -187,10 +198,12 @@ func _ready() -> void:
 	_scroll.follow_focus = true
 	_scroll.add_child(_list)
 	_list.size_flags_horizontal = SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 8)
+	_list.columns = 1
 	_panel.add_theme_stylebox_override("panel", _box(UI.PANEL, Color.TRANSPARENT))
 	_stage.add_child(_panel)
 	_panel.add_child(_goal_art)
+	_panel.add_child(_pair)
+	_panel.add_child(_score)
 	_panel.add_child(_details)
 	_details.add_theme_color_override("default_color", LIGHT)
 	_details.add_theme_font_override("normal_font", UI.face("text"))
@@ -248,6 +261,16 @@ func _ready() -> void:
 	for menu in [heroes, _fresh, _sort, _reserve, _links]:
 		BagMenu.attach(menu,menu.get_popup())
 	_layout.attach(self)
+
+
+func _backdrop() -> void:
+	var size_now := _stage.size
+	Finish.wash(_stage,Rect2(Vector2.ZERO,size_now),Color("17323d"),Color("061820"))
+	var h := 56 if _layout.compact else 70
+	Finish.wash(_stage,Rect2(0,0,size_now.x,h),Color("1a3641"),Color("091a23"))
+	_stage.draw_line(Vector2(0,h),Vector2(size_now.x,h),Color("98794c"),1)
+	if not _layout.compact and _title.text == "Сумка":
+		_stage.draw_texture(Emblems.icon("bag",26),Vector2(98,24))
 
 
 func _place(parent: Control, child: Control, area: Rect2) -> void:
@@ -617,6 +640,8 @@ func return_from_forge() -> void:
 
 
 func present(view: Dictionary, home: Dictionary = {}) -> void:
+	_reduced_motion = home.get("reduced_motion",view.get("reduced_motion",false)) == true
+	BagMenu.set_reduced_motion(self, _reduced_motion)
 	var saved_filter: Dictionary = _resume_filter
 	_resume_filter = {}
 	_prices = view.get("sharpen_prices", {})
@@ -996,11 +1021,16 @@ func _turn(step: int) -> void:
 		_list.get_child(0).get_node("Inspect").grab_focus()
 
 
+func _tiles() -> bool:
+	return not _batch and not _held and not _picking and _offer.is_empty()
+
+
 func _draw_page() -> void:
 	_layout.clear_scroll()
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
+	Grid.prepare(self,int(_scroll.size.x),int(_scroll.size.y))
 	var count := _filtered.size()
 	var pages := maxi(1, ceili(float(count) / PAGE))
 	_page = clampi(_page, 0, pages - 1)
@@ -1060,6 +1090,7 @@ func _add_row(row: Dictionary) -> void:
 		inspect.accessibility_name += " · " + reason
 	inspect.tooltip_text = inspect.accessibility_name
 	inspect.set_meta("item", row.id)
+	inspect.set_meta("row", row)
 	inspect.draw.connect(_icon.bind(inspect, row))
 	var color := Color.from_string(row.color, LIGHT)
 	var title := _label(inspect, Rect2(), 17, color)
@@ -1127,6 +1158,9 @@ func _add_row(row: Dictionary) -> void:
 
 
 func _icon(button: Button, row: Dictionary) -> void:
+	if _tiles():
+		Grid.icon(self,button,row)
+		return
 	var art := Art.new(button)
 	var radius := 28.0 if _layout.compact else 36.0
 	var center := Vector2(radius + 12, floorf(button.size.y * 0.5))
@@ -1147,6 +1181,33 @@ func _wallet(gold: String, metal: String) -> void:
 	_layout.balance()
 
 
+func _restrictions(row: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var protection := Art.set_protection(row)
+	if not protection.is_empty():
+		lines.append(protection)
+	elif not row.can_salvage and not (row.reason == "Надето" and not row.owner.is_empty()) and not row.reason.is_empty():
+		lines.append(row.reason)
+	var busy := str(row.get("busy_reason", ""))
+	if not busy.is_empty() and not busy in lines: lines.append(busy)
+	return lines
+
+
+func _prepare_links(row: Dictionary) -> void:
+	if _held or not _offer.is_empty() or _picking or _hero_id.is_empty() or Art.set_protection(row).is_empty():
+		return
+	if row.get("protected_links", []).size() != row.protected_by.size(): return
+	var menu := _links.get_popup()
+	menu.clear()
+	for i in row.protected_links.size():
+		var link: Dictionary = row.protected_links[i]
+		if link.item_id == row.id and link.preset in ["first", "second"]:
+			menu.add_item(row.protected_by[i], i)
+	if menu.item_count > 0:
+		_links.text = "Проверить набор · " + str(menu.item_count)
+		_links.show()
+
+
 func _show_estimate(row: Dictionary) -> void:
 	_estimate.hide()
 	if _held or not _offer.is_empty() or _prices.is_empty():
@@ -1160,7 +1221,7 @@ func _show_estimate(row: Dictionary) -> void:
 		reason = LOCKED
 	var step: Dictionary = _prices.get("by_rank", {}).get(row.rank, {})
 	if not reason.is_empty():
-		if reason in _details.get_parsed_text(): return
+		if reason in _restrictions(row): return
 		_estimate.text = reason
 	elif step.is_empty() or _gold.is_empty() or _metal.is_empty():
 		return
@@ -1180,6 +1241,21 @@ func _show_estimate(row: Dictionary) -> void:
 		_estimate.text = "Заточка %s → %s   ·   %s +1\nЦена · золото %d, металл %d\n%s" % [row.rank, step.next, stat, gold, metal, status]
 	_estimate.tooltip_text = _estimate.text
 	_estimate.show()
+
+
+# Берём надетое из полного снимка. Предмет не исчезает из сравнения при отборе сумки.
+func _preview(row: Dictionary) -> void:
+	var hero: String = _hero_names.get(_hero_id,heroes.current.get("name",""))
+	var worn := {}
+	if not _hero_id.is_empty() and row.owner.is_empty():
+		for candidate: Dictionary in _rows.values():
+			if candidate.get("owner_id","") == _hero_id and candidate.slot == row.slot:
+				worn = candidate
+				break
+	var shown := row.duplicate()
+	shown.owner = _hero_names.get(row.get("owner_id"),row.owner) if not row.owner.is_empty() else ""
+	_pair.present(worn,shown,hero)
+	if not hero.is_empty() and row.owner.is_empty(): _score.present(row)
 
 
 func _inspect(id: String) -> void:
@@ -1203,6 +1279,8 @@ func _inspect(id: String) -> void:
 	_links.hide()
 	_estimate.hide()
 	_details.clear()
+	_pair.clear()
+	_score.present({})
 	_gear_actions()
 	if id.is_empty():
 		_details.accessibility_name = "Результат поиска"
@@ -1210,18 +1288,36 @@ func _inspect(id: String) -> void:
 		_details.add_text("Нет вещей по этому фильтру. Измените поиск или выберите «Все вещи».")
 		return
 	var row: Dictionary = _rows[id]
+	if _tiles(): _preview(row)
+	# Ссылки и смета занимают место ещё до выбора между подписью на карточке
+	# и текстом под ней. Учитываем их и при первом открытии.
+	_prepare_links(row)
+	_show_estimate(row)
 	_details.accessibility_name = "Свойства · %s · №%s" % [row.name, id]
 	_details.scroll_to_line(0)
 	var place: String = SLOTS[int(row.slot)]
 	if int(row.slot) in [12,13] and row.owner.is_empty(): place = "Кольцо"
-	_heading("%s · %s" % [place, row.stat], Color.from_string(row.color, LIGHT))
-	_details.push_color(SOFT)
-	_details.add_text("№%s   %s   ·   %s" % [id, row.rank, row.quality])
-	if row.owner.is_empty():
-		_details.add_text("   ·   На складе\n")
+	_layout.card()
+	var paired := _pair.shows_stat()
+	if paired:
+		_details.push_color(SOFT)
+		_details.add_text("%s   ·   №%s" % [place,id])
+		if row.has("source") and not row.has("part") and not row.source.is_empty():
+			_details.add_text("   ·   " + row.source)
+		_details.add_text("\n")
+		_details.pop()
 	else:
-		_details.add_text("\nВладелец · " + _hero_names.get(row.get("owner_id"), row.owner) + "\n")
-	_details.pop()
+		var short_panel := _pair.visible and _pair.size.y <= 0
+		_heading("%s · %s" % [row.name if short_panel else place, row.stat], Color.from_string(row.color, LIGHT))
+		_details.push_color(SOFT)
+		if short_panel: _details.add_text(place + " · ")
+		_details.add_text("№%s" % id)
+		if not _pair.visible or short_panel: _details.add_text("   %s   ·   %s" % [row.rank,row.quality])
+		if row.owner.is_empty():
+			_details.add_text("   ·   На складе\n")
+		else:
+			_details.add_text("   ·   Владелец · " + _hero_names.get(row.get("owner_id"),row.owner) + "\n")
+		_details.pop()
 	if not row.effect.is_empty():
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
 	var compare: bool = row.owner.is_empty() and not _held and _offer.is_empty()
@@ -1231,55 +1327,49 @@ func _inspect(id: String) -> void:
 		_details.add_text(Collection.source(row) + "\n")
 		_details.pop()
 		if change.is_empty(): _details.add_text(Collection.condition(row) + "\n")
-	elif not row.get("source","").is_empty():
+	elif not paired and not row.get("source","").is_empty():
 		_details.add_text(row.source + "\n")
 	if not change.is_empty():
 		_heading("\nЕсли надеть", GOLD)
 		_details.add_text(change + "\n" + Collection.totals(row) + "\n")
 	if row.pinned and row.reason != "Закреплено":
 		_details.add_text("Закреплено\n")
-	var protection := Art.set_protection(row)
-	if not protection.is_empty():
-		_details.add_text(protection + "\n")
-		if not _held and _offer.is_empty() and not _picking and not _hero_id.is_empty() and row.get("protected_links", []).size() == row.protected_by.size():
-			_links.get_popup().clear()
-			for i in row.protected_links.size():
-				var link: Dictionary = row.protected_links[i]
-				if link.item_id == id and link.preset in ["first", "second"]:
-					_links.get_popup().add_item(row.protected_by[i], i)
-			if _links.get_popup().item_count > 0:
-				_links.text = "Проверить набор · " + str(_links.get_popup().item_count)
-				_links.show()
-	elif not row.can_salvage and not (row.reason == "Надето" and not row.owner.is_empty()):
-		_details.add_text(row.reason + "\n")
-	if not str(row.get("busy_reason", "")).is_empty() and row.busy_reason != row.reason:
-		_details.add_text(row.busy_reason + "\n")
+	for line in _restrictions(row):
+		_details.add_text(line + "\n")
 	if compare and change.is_empty():
-		_heading("\nСравнение с надетым  ·  %s" % _hero_names.get(_hero_id, heroes.current.get("name", "Герой")), GOLD)
+		if not paired:
+			_heading("\nСравнение с надетым  ·  %s" % _hero_names.get(_hero_id, heroes.current.get("name","Герой")),GOLD)
 		var hands: Array = row.get("ring_comparisons",[])
 		for part in (hands if not hands.is_empty() else [row]):
 			if not hands.is_empty():
 				_details.add_text(SLOTS[int(part.slot)] + " · " + ("Свободно" if part.worn_id.is_empty() else "№"+part.worn_id) + "\n")
 			if part.comparison.is_empty():
 				_details.add_text(part.note+"\n")
-			for stat in part.comparison:
+			var metric: String = part.get("metric","")
+			var single := not metric.is_empty() and Comparison.same_result(part.comparison)
+			var values: Array = part.comparison.slice(0,1) if single else part.comparison
+			for stat in values:
+				var caption: String = metric if single else stat.label
+				if single:
+					var conditions := PackedStringArray()
+					for line: Dictionary in part.comparison: conditions.append(line.label)
+					_details.push_hint("\n".join(conditions))
 				_details.push_color(SOFT)
-				_details.add_text(stat.label + ("\n" if _layout.compact else "     "))
+				_details.add_text(caption + ("\n" if _layout.compact and caption.length()>20 else "   "))
 				_details.pop()
 				_details.push_font(UI.face("control"))
 				_details.add_text("%s → %s  " % [stat.before, stat.after])
 				var delta := str(stat.delta)
-				_details.push_color(UI.GOOD if delta.begins_with("+") else UI.WARN if delta.begins_with("-") or delta.begins_with("−") else LIGHT)
+				_details.push_color(Finish.MINT if delta.begins_with("+") else Finish.CORAL if delta.begins_with("-") or delta.begins_with("−") else LIGHT)
 				_details.add_text("(%s)\n" % delta)
 				_details.pop()
 				_details.pop()
-	_show_estimate(row)
+				if single: _details.pop()
 	if _layout.compact and _estimate.visible:
 		_estimate.hide()
 		_details.push_color(GOLD)
 		_details.add_text("\n" + _estimate.text)
 		_details.pop()
-	_layout.card()
 	_navigation()
 
 
@@ -1305,8 +1395,13 @@ func _navigation() -> void:
 	var rows := [[_back, heroes, _rules_button], [_search, _slot, _quality, _fresh, _sort]]
 	if not _offer.is_empty():
 		rows.append([_hidden, _narrow, _review])
-	for line in _list.get_children():
-		rows.append(line.get_children())
+	var cols := _list.columns
+	var nodes := _list.get_children()
+	for first in range(0,nodes.size(),cols):
+		var band := []
+		for line in nodes.slice(first,first+cols):
+			band.append_array(line.get_children())
+		rows.append(band)
 	rows.append([_details])
 	rows.append([_links])
 	rows.append([_gear,_forge, _pin])
@@ -1314,12 +1409,25 @@ func _navigation() -> void:
 	if _offer.is_empty():
 		rows.append([_mode, _extras, _reserve, _surplus, _filtered_surplus, _all, _clear, _review])
 	Nav.link(rows)
-	# Из любой строки можно перейти к её карточке, сохранив выбранный номер.
-	for line in _list.get_children():
+	# На правом краю ряда открываем свойства. По вертикали сохраняем столбец.
+	for i in nodes.size():
+		var line: Panel = nodes[i]
 		var inspect: Button = line.get_node("Inspect")
 		var action := line.get_node_or_null("Action") as BaseButton
 		var last: BaseButton = action if action != null and action.visible and not action.disabled else inspect
-		last.focus_neighbor_right = last.get_path_to(_details)
+		if cols > 1:
+			var end := (i+1)%cols==0 or i==nodes.size()-1
+			var to: Control = _details if end else nodes[i+1].get_node("Inspect")
+			inspect.focus_neighbor_right = inspect.get_path_to(to)
+			if i%cols>0: inspect.focus_neighbor_left = inspect.get_path_to(nodes[i-1].get_node("Inspect"))
+			last.focus_neighbor_right = last.get_path_to(to)
+		else:
+			last.focus_neighbor_right = last.get_path_to(_details)
+		for button: Control in line.get_children():
+			if i>=cols:
+				button.focus_neighbor_top = button.get_path_to(nodes[i-cols].get_node("Inspect"))
+			if (i/cols+1)*cols<nodes.size():
+				button.focus_neighbor_bottom = button.get_path_to(nodes[mini(i+cols,nodes.size()-1)].get_node("Inspect"))
 		if inspect.get_meta("item") == _selected:
 			_details.focus_neighbor_left = _details.get_path_to(inspect)
 
@@ -1341,6 +1449,7 @@ func _summary() -> void:
 			_fresh.tooltip_text += "\n" + _update_source.text
 	elif not _sorting.is_empty():
 		_rules_button.text = "Авторазбор · вкл." if _sorting.rules.automatic else "Авторазбор · выкл."
+	_stage.queue_redraw()
 	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
 	var back_caption := "Отмена   Esc" if reviewing else "Назад   Esc"
 	if _source >= 0 and not reviewing and not _picking:

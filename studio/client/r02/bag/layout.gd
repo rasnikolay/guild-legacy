@@ -2,6 +2,9 @@ extends RefCounted
 
 # Один холст у списка и авторазбора. При уходе к наборам или на другие
 # экраны возвращаем исходный размер.
+const Grid := preload("grid.gd")
+const UI := preload("res://studio/design/ui.gd")
+const Emblems := preload("res://r02/gear/emblems.gd")
 var _window: Window
 var _canvas: Vector2i
 var _changing := false
@@ -110,18 +113,14 @@ func fit() -> void:
 		_detail_y = bag._details.get_v_scroll_bar().value
 	_width = clampi(width, 740, 1280)
 	_height = clampi(roundi(area.y), 416, 720)
-	_split = floori(_width * 0.52) if compact else 736
 	_fit_stage(bag._stage, Vector2(_width,_height))
 	_header()
-	footer()
+	footer(was_compact == compact)
 	for line in bag._list.get_children():
 		row(line)
 	if was_compact != compact and not bag._rows.is_empty():
-		var bar: VScrollBar = bag._details.get_v_scroll_bar()
-		var scroll := bar.value
-		bag._inspect(bag._selected)
+		_refresh_details()
 		bag._summary()
-		bar.set_deferred("value", scroll)
 	if compact and not was_compact and not _saved_id.is_empty() and _saved_id == bag._selected:
 		bag._scroll.set_deferred("scroll_vertical", _list_y)
 		_restore_scroll = true
@@ -150,6 +149,7 @@ func _filters(small: bool) -> void:
 		var menu: OptionButton = menus[i]
 		menu.custom_minimum_size.x = widths[i]
 		_font(menu, mini(points, 17) if small else 17)
+	bag._search.right_icon = null if small else Emblems.icon("search",18)
 	_font(bag._search, points if small else 17)
 	bag._search.add_theme_constant_override("minimum_character_width",3 if small else 4)
 	bag._search.placeholder_text = "Поиск" if small else "Название, № или свойство"
@@ -181,8 +181,18 @@ func balance() -> void:
 
 # Обычная сумка занимает одну нижнюю строку. Вторая появляется только для
 # отметок, запаса копий и сводки проверяемой партии.
-func footer() -> void:
+func _refresh_details() -> void:
+	var bar: VScrollBar = bag._details.get_v_scroll_bar()
+	var scroll := bar.value
+	bag._inspect(bag._selected)
+	bar.set_deferred("value", scroll)
+
+
+func footer(refresh_details := true) -> void:
+	var had_stat: bool = bag._pair.shows_stat()
+	var had_picture: bool = bag._pair.size.y > 0
 	var reviewing: bool = not bag._offer.is_empty()
+	_split = floori(_width * 0.515) if compact else (636 if bag._tiles() else 736)
 	var extra: bool = bag._reserve.visible or bag._all.visible or bag._breakdown.visible
 	_notice = not bag._message.text.is_empty()
 	bag._message.visible = _notice
@@ -196,8 +206,9 @@ func footer() -> void:
 	var top := 120 if compact else 146
 	var bottom := y - gap
 	_place(bag._title, Rect2(62,10,80 if bag.heroes.visible else 296,42) if compact else
-			Rect2(98,12,126 if bag._rules_button.visible else 570,56))
+			Rect2(132 if bag._title.text == "Сумка" else 98,8,98 if bag._rules_button.visible else 570,56))
 	_place(bag._scroll, Rect2(pad,top,_split-pad-gap,bottom-top))
+	Grid.prepare(bag,int(bag._scroll.size.x),int(bag._scroll.size.y))
 	_place(bag._panel, Rect2(_split,top,_width-_split-pad,bottom-top))
 	_place(bag._message, Rect2(pad,_height-46,full,42))
 	var pages: bool = bag._prev.visible
@@ -244,11 +255,36 @@ func footer() -> void:
 		_place(bag._filtered_surplus, Rect2(416,second,_width-424,h) if compact else Rect2(736,second,512,h))
 		_place(bag._scope, bag._filtered_surplus.get_rect())
 	card()
+	# Высота карточки меняется и без смены ширины, например при показе уведомления.
+	if refresh_details and bag._pair.visible and bag._rows.has(bag._selected) and (
+			had_stat != bag._pair.shows_stat() or had_picture != (bag._pair.size.y > 0)):
+		_refresh_details()
+
+
+# Значок и слово образуют одну группу. Если кнопка стала узкой, тексту
+# возвращается вся ширина, в том числе при переходе из окна 1280 в 740.
+static func _action_icon(button: Button, key: String, width: float) -> void:
+	var px := button.get_theme_font_size("font_size")
+	var text_width := button.get_theme_font("font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var inset := floori((width - text_width - 20 - 8) * 0.5)
+	if width < 160 or inset < 8: inset = 0
+	var layout := [inset, button.theme_type_variation]
+	if button.get_meta("icon_layout", []) == layout: return
+	button.set_meta("icon_layout", layout)
+	button.icon = Emblems.icon(key, 20) if inset else null
+	button.add_theme_constant_override("h_separation", 8)
+	for state in UI.STATES:
+		button.remove_theme_stylebox_override(state)
+		if inset:
+			var box: StyleBox = button.get_theme_stylebox(state).duplicate()
+			box.content_margin_left = inset
+			box.content_margin_right = inset
+			button.add_theme_stylebox_override(state, box)
 
 
 func card() -> void:
 	var panel: Control = bag._panel
-	var pad := 14 if compact else 22
+	var pad := 10 if compact else 16
 	var gap := 6 if compact else 10
 	var h := 42 if compact else 50
 	var w := panel.size.x - 2*pad
@@ -262,6 +298,9 @@ func card() -> void:
 		for i in controls.size():
 			var button: Button = controls[i]
 			_font(button, (points if i == 0 else 16) if compact else 18)
+			if button in [bag._gear,bag._forge,bag._pin]:
+				var key := "pin" if button == bag._pin else ("forge" if button == bag._forge else "compare")
+				_action_icon(button, key, width)
 			_place(button, Rect2(pad + i * (width + gap),bottom,width,h))
 		bottom -= gap
 	if bag._links.visible:
@@ -278,7 +317,20 @@ func card() -> void:
 		bag._goal_art.position = Vector2(floorf((panel.size.x-378*factor)*0.5),pad)
 		bag._goal_art.scale = Vector2.ONE * factor
 		top += factor * 146
-	_place(bag._details, Rect2(pad,top,w,bottom-top))
+	if bag._pair.visible:
+		var strip: int = bag.Score.HEIGHT + gap if bag._score.visible else 0
+		# При небольшой высоте оставляем место для свойств и условий действия.
+		var max_height: int = floori(bottom-top)-strip-92
+		var height := mini(210 if compact else 248, max_height)
+		if height>=126:
+			_place(bag._pair,Rect2(pad,top,w,height))
+			top += height + gap
+		else:
+			_place(bag._pair,Rect2(pad,top,0,0))
+		if strip:
+			_place(bag._score,Rect2(pad,top,w,bag.Score.HEIGHT))
+			top += strip
+	_place(bag._details, Rect2(pad,top,w,maxf(bottom-top,1)))
 
 
 func hover(line: Panel, over: bool) -> void:
@@ -296,6 +348,9 @@ func highlight(line: Panel, active: bool) -> void:
 
 
 func _paint(line: Panel, active: bool, over: bool) -> void:
+	if bag._tiles():
+		Grid.paint(bag,line,active,over)
+		return
 	var fill := Color("23404a") if active else Color("193541") if over else Color("10232e")
 	var style: StyleBoxFlat = bag._box(fill, Color.TRANSPARENT)
 	if active:
@@ -309,6 +364,9 @@ func _paint(line: Panel, active: bool, over: bool) -> void:
 # Рамка охватывает всю карточку. Пока действие скрыто, щелчок и подсказка
 # работают до правого края, в том числе после появления полосы прокрутки.
 func targets(line: Control) -> void:
+	if bag._tiles():
+		Grid.targets(bag,line)
+		return
 	var inspect: Button = line.get_node("Inspect")
 	var width := line.size.x
 	var action := line.get_node_or_null("Action") as Control
@@ -324,6 +382,9 @@ static func _text_height(label: Label) -> int:
 
 
 func row(line: Control) -> void:
+	if bag._tiles():
+		Grid.row(bag,line)
+		return
 	var inspect: Button = line.get_node("Inspect")
 	var action := line.get_node_or_null("Action") as Button
 	var title: Label = inspect.get_node("Title")

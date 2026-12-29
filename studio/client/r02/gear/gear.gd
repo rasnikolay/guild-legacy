@@ -161,7 +161,7 @@ func _ready() -> void:
 		var place := Row.new()
 		_setup(place, Rect2(0,0,89,63), _select_slot.bind(i))
 		_slots.append(place)
-	for i in 30:
+	for i in maxi(Stock.NARROW_COUNT,Stock.WIDE_COUNT):
 		var row := Row.new()
 		_setup(row, Rect2(0,0,50,50), _select_visible.bind(i))
 		_rows.append(row)
@@ -559,6 +559,10 @@ func present(view: Dictionary, origin := {}) -> void:
 	var first: bool = fresh
 	_data = view.get("slots", [])
 	_reduced_motion = view.get("reduced_motion", false)
+	_choice.reduced_motion = _reduced_motion
+	_fitting.reduced_motion = _reduced_motion
+	for tile: Row in _slots + _rows:
+		tile.reduced_motion = _reduced_motion
 	if first:
 		_slot = 0
 		_indices.fill(0)
@@ -1176,7 +1180,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		_reset_effect()
 		if _board.narrow and not _board.inventory_tab: return
-		var bag := Rect2(331,292,489,334) if _board.narrow else Rect2(470,218,294,348)
+		var bag := Rect2(331,292,489,334) if _board.narrow else Rect2(400,218,370,370)
 		if _catalog.full and bag.has_point(_board.get_local_mouse_position()) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			get_viewport().set_input_as_handled()
 			var next: bool = event.button_index == MOUSE_BUTTON_WHEEL_DOWN
