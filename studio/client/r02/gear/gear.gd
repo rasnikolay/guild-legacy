@@ -559,6 +559,7 @@ func present(view: Dictionary, origin := {}) -> void:
 	var first: bool = fresh
 	_data = view.get("slots", [])
 	_reduced_motion = view.get("reduced_motion", false)
+	_board.pair.reduced_motion = _reduced_motion
 	_choice.reduced_motion = _reduced_motion
 	_fitting.reduced_motion = _reduced_motion
 	for tile: Row in _slots + _rows:

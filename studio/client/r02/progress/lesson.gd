@@ -7,6 +7,8 @@ signal closed()
 signal details()
 signal schools_requested()
 signal guild_requested()
+signal battle_requested()
+signal circle_requested()
 signal tree(id: String)
 signal save_requested(hero: String, action: String, row: Dictionary)
 
@@ -38,6 +40,8 @@ var _other: Button
 var _schools: Button
 var schools_enabled := false
 var _guild: Button
+var _battle: Button
+var _circle: Button
 var _back: Button
 var _save: Button
 var _hero := ""
@@ -102,6 +106,8 @@ func _ready() -> void:
 	_schools = _button("Школы", schools_requested.emit)
 	_schools.tooltip_text = "Условия открытия и умения героя"
 	_guild = _button("Гильдия", guild_requested.emit)
+	_battle = _button("Боевой набор", battle_requested.emit, "selected")
+	_circle = _button("Круг гильдии", circle_requested.emit, "selected")
 	_all = _button("Все умения", _open_tree)
 	_save = _button("", _save_second, "primary")
 	_cancel = _button("Отмена · Esc", leave)
@@ -142,10 +148,13 @@ func arrange() -> void:
 	_place(_back, pad, 14, 48, 48)
 	_place(_heading, pad + 62, 12, 164, 52, 24)
 	_place(_other, pad + 224, 13, 144, 50, 18)
-	var menu_end := w - pad if _narrow else w - 458
+	var menu_end := w - pad if _narrow else w - (254 if _circle.visible else 458)
 	_place(_schools, pad + 380, 13, 110, 50, 18)
 	var picker_left := pad + (502 if _schools.visible else 382)
-	_place(heroes, picker_left, 14, menu_end - picker_left, 48, 16)
+	var circle_space := 180 if _circle.visible else 0
+	_place(heroes, picker_left, 14, menu_end - picker_left - circle_space, 48, 16)
+	if _circle.visible:
+		_place(_circle, menu_end - 168, 13, 168, 50, 17)
 	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _narrow else HORIZONTAL_ALIGNMENT_RIGHT
 	_portrait.visible = not (_narrow and _studying)
 	_role_line.visible = _narrow and not _studying and not _portrait._role.text.is_empty()
@@ -155,7 +164,7 @@ func arrange() -> void:
 	_portrait.position = Vector2(pad, 88)
 	_drill.position = Vector2((w - 704) / 2 if _narrow else w - 736, 76)
 	var cash_left := pad if _studying else 248
-	var cash_width := w - pad - cash_left if _narrow else 416.0
+	var cash_width := w - pad - cash_left if _narrow else w - pad - menu_end - 10
 	var two_lines := _balance(cash_width)
 	if _narrow:
 		_place(_cash, cash_left, 454 if _studying else 78, cash_width, 52 if two_lines else 30, 16)
@@ -209,14 +218,20 @@ func _footer(w: float, pad: int) -> void:
 		_place(node, end - action, 646, action, 54, 18)
 	_place(_cancel, pad, 646, 220, 54, 17)
 	var x := pad
-	for node in [_branch_link, _guild, _all]:
+	var links := [_branch_link, _guild, _all, _battle]
+	var space := w - 2 * pad - action
+	var remaining := links.filter(func(node): return node.visible).size()
+	for node in links:
 		if not node.visible:
 			continue
 		var width := 116 if node == _guild else (156 if node == _all else 178)
-		if not _narrow:
-			width += 54
-		if _narrow and _branch_link.visible and node != _branch_link:
-			width -= 26
+		var available := space - (x - pad) - 10 * remaining
+		var preferred := 0
+		for other in links.slice(links.find(node)):
+			if other.visible:
+				preferred += 116 if other == _guild else (156 if other == _all else 178)
+		width += mini(54, floori((available - preferred) / remaining))
+		remaining -= 1
 		_place(node, x, 646, width, 54, 16)
 		x += width + 10
 
@@ -449,13 +464,11 @@ static func _remaining(amount: String, cost: int) -> String:
 
 func _comparison() -> String:
 	if not _training:
-		return "Откроются два приёма и два пассивных умения.\nОплата один раз для всей гильдии. Каждый герой бесплатно\nвыбирает один приём и одно пассивное умение."
+		return "Откроются два приёма и два пассивных умения.\nОплата один раз для всей гильдии. Для каждого героя\nможно бесплатно составить свой набор из пяти умений."
 	var before: Dictionary = _actions.get(_saved_move,{})
-	var change := "Вторая активная ячейка"
+	var change := "Займёт место в боевом наборе"
 	if before.get("selected") == true and before.get("category") == "secondary":
 		change = "Заменит приём «%s»" % before.title
-	elif _saved_move.is_empty() and heroes.current.get("role") is Dictionary and heroes.current.role.get("id") == "swordsman":
-		change = "Займёт свободную вторую ячейку"
 	return change + ". Запись в набор — отдельное действие."
 
 
@@ -602,6 +615,12 @@ func _render(message: String) -> void:
 	_other.visible = not reviewing
 	_schools.visible = schools_enabled and not reviewing and not _studying
 	_schools.disabled = locked
+	_battle.visible = not reviewing and not _studying and _view.get("battle_set") is Dictionary \
+			and _view.battle_set.get("hero") == _view.get("hero_id")
+	_battle.disabled = locked
+	_circle.visible = not reviewing and not _studying and _view.get("circle_enabled", false)
+	_circle.disabled = locked
+	_circle.tooltip_text = "Усиления для гильдии · Очков %d" % int(_view.get("circle_points",0))
 	_guild.visible = not reviewing and _view.get("focus_enabled",false)
 	_all.visible = not reviewing
 	_apply.disabled = _pending or (not _stale and not _allowed(action))
@@ -628,7 +647,7 @@ func _render(message: String) -> void:
 func _link() -> void:
 	arrange()
 	var chain: Array[Control] = []
-	for b in [_back,_other,_schools,heroes,_cards[0],_cards[1],_drill.guild,_drill.mastery,_drill.result,_branch_link,_guild,_all,_save,_cancel,_apply]:
+	for b in [_back,_other,_schools,heroes,_circle,_cards[0],_cards[1],_drill.guild,_drill.mastery,_drill.result,_branch_link,_guild,_all,_battle,_save,_cancel,_apply]:
 		if b.get_parent() == _drill and not _drill.visible:
 			continue
 		if b.visible and not b.disabled:

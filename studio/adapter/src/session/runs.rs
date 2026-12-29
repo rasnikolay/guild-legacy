@@ -343,6 +343,7 @@ impl Live {
                 if saved.sequence() != s.sequence() {
                     rotation::reserve(&mut saved, legacy)?;
                 }
+                saved.align_guild_level();
                 return Ok(saved);
             }
             let observed = self.observed.filter(|_| !self.crossing);

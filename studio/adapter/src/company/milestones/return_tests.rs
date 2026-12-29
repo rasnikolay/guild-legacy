@@ -37,6 +37,7 @@ fn два_получателя_должны_оставить_один_зачёт
     s.skills.support.infirmary = true;
     s.progress.gain_experience(400).unwrap();
     let medic = Selection {
+        belt: None,
         secondary: Some(Secondary::Mend),
         branch: Some(Branch::Medic),
         passive: None,

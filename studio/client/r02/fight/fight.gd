@@ -55,6 +55,7 @@ var _shown_rate := -1
 var _shown_resume := -1
 var _observed_actor := -1
 var _names := {}
+var _reduced_motion := false
 
 
 func _ready() -> void:
@@ -69,6 +70,16 @@ func _ready() -> void:
 	_mute.toggled.connect(_set_muted)
 	visibility_changed.connect(_sync_activity)
 	stop()
+
+
+func set_reduced_motion(value: bool) -> void:
+	_reduced_motion = value
+	_sync_ready_effect()
+
+
+func _sync_ready_effect() -> void:
+	_party_hud.set_ready_effect(not _reduced_motion and _phase == Phase.ACTIVE
+			and _speed > 0 and is_visible_in_tree())
 
 
 func _inspect(actor: int) -> void:
@@ -178,6 +189,8 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	if not _valid_view(view, []):
 		_fail(str(view.get("error", INVALID_VIEW)))
 		return
+	# При повторном входе те же герой и набор могут быть уже в другом зале.
+	_party_hud.set_ready_effect(false)
 	# При подключении к начатой встрече Field.start восстановит замахи из windups.
 	var run: Dictionary = view.get("run", {})
 	var same_run := _run_id == str(run.get("id", ""))
@@ -266,6 +279,7 @@ func stop() -> void:
 
 
 func _sync_activity() -> void:
+	_sync_ready_effect()
 	var visible_fight := _phase != Phase.OFF and is_visible_in_tree()
 	var active := _controls_enabled()
 	process_mode = PROCESS_MODE_INHERIT if visible_fight else PROCESS_MODE_DISABLED
@@ -321,6 +335,7 @@ func _advance_crossing() -> void:
 		_field.cross_at(_cross_steps)
 	if _cross_steps == CROSS_TICKS:
 		_phase = Phase.ACTIVE
+		_sync_ready_effect()
 		_present(_view)
 
 
@@ -393,7 +408,9 @@ func _apply_frame(view: Dictionary, rate: int) -> void:
 	# Обратный отсчёт следует за боевыми шагами, включая ускорение.
 	if rate != 0 and not view.finished and view.get("events", []).is_empty():
 		_view = view
-		if view.has("heroes"):
+		if PartyHUD.uses_rows(view) != _party_hud.visible:
+			_show_hud()
+		elif _party_hud.visible:
 			_party_hud.present(view, _field._contacts)
 		else:
 			_hud.cooldown(int(view.get("cooldown_ticks", 0)), int(view.get("cooldown_total", 0)))
@@ -650,6 +667,7 @@ func _watch_caption() -> void:
 	var status: Label = $HUD/Bottom/Status
 	var info: Label = $HUD/Bottom/Message
 	status.tooltip_text = ""
+	info.accessibility_description = ""
 	info.tooltip_text = info.text
 	if _phase != Phase.ACTIVE or _view.get("heroes", []).size() < 2:
 		return
@@ -667,8 +685,11 @@ func _watch_caption() -> void:
 		status.tooltip_text = status.text
 		var line := _party_hud.paused_line(hero, _field._contacts, _view.get("windups", []))
 		info.text = line + "\n← → герой   ·   Esc обзор   ·   Пробел ×%d" % _resume
+		info.accessibility_description = _party_hud.skill_text(_observed_actor)
 		break
 	info.tooltip_text = info.text
+	if not info.accessibility_description.is_empty():
+		info.tooltip_text += "\n" + info.accessibility_description
 
 
 func _controls_enabled() -> bool:

@@ -1,5 +1,4 @@
-//! Удар по всем занимает первую активную ячейку, базовая атака всегда доступна.
-//! Вторая активная ячейка и пассивный эффект выбираются независимо друг от друга.
+//! Герой выбирает до пяти приёмов и пассивных умений. Обычная атака всегда доступна.
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Secondary {
@@ -32,6 +31,8 @@ pub struct Selection {
     pub secondary: Option<Secondary>,
     pub passive: Option<Passive>,
     pub branch: Option<Branch>,
+    /// Общие места. У прежних наборов порядок восстанавливается из первых двух полей.
+    pub belt: Option<[u8; 5]>,
 }
 
 use super::{Loadouts, Preset};
@@ -41,6 +42,21 @@ use crate::{
     treasury::Amount,
 };
 use std::collections::BTreeMap;
+
+/// Избыточные зачёты возможны, только если в одном зале применялись
+/// разные приёмы. Ни один из них сам по себе не может выйти за предел.
+pub(crate) fn valid_combined(counts: [u64; 5], extra: u64, max: u128, reserve: u128) -> bool {
+    let extra = u128::from(extra);
+    let sum = counts.into_iter().map(u128::from).sum::<u128>();
+    counts
+        .into_iter()
+        .map(u128::from)
+        .all(|n| n <= max && n + extra <= sum)
+        && extra <= 4 * max
+        && sum <= max + extra + reserve
+}
+#[path = "skills/belt.rs"]
+mod belt;
 #[path = "skills/chapters.rs"]
 mod chapters;
 #[path = "skills/milestones.rs"]
@@ -86,6 +102,8 @@ impl Schools {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Book {
+    /// Зачёты сверх трёх в одном зале за несколько разных поставленных приёмов.
+    pub extra_mastery: BTreeMap<HeroId, u64>,
     /// Только победы глав с личным вкладом. Старые победы не расширяют лимит.
     pub chapter_battles: BTreeMap<HeroId, u64>,
     pub pair_study: bool,
@@ -123,6 +141,7 @@ impl Selection {
                 .ok_or(STALE)
         }
         Ok(Self {
+            belt: None,
             secondary: read(
                 active,
                 &[
@@ -156,7 +175,7 @@ impl Selection {
     }
 
     pub fn health_bonus(self) -> u32 {
-        if self.passive == Some(Passive::Vigor) {
+        if self.has_passive(Passive::Vigor) {
             5
         } else {
             0
@@ -166,7 +185,7 @@ impl Selection {
     /// Предпросмотр одной цели без ограничения остатком здоровья.
     /// Дополнительный урон по щиту не переходит в здоровье.
     pub fn single_damage(self, ordinary: u32) -> u32 {
-        ordinary.saturating_add(if self.passive == Some(Passive::Focus) {
+        ordinary.saturating_add(if self.has_passive(Passive::Focus) {
             2
         } else {
             0
@@ -196,7 +215,7 @@ impl Selection {
     pub fn sweep_damage(self, stats: &crate::stats::Stats) -> (u32, u32) {
         let damage = stats
             .basic(2, false)
-            .saturating_add(u32::from(self.passive == Some(Passive::Momentum)));
+            .saturating_add(u32::from(self.has_passive(Passive::Momentum)));
         let second = if self.branch == Some(Branch::Assault) {
             damage
         } else {
@@ -207,6 +226,16 @@ impl Selection {
 }
 
 impl Book {
+    /// Предлагаем только навыки, которые герой уже может поставить.
+    /// Занятость отряда проверяется отдельно при подтверждении.
+    pub fn available(&self, hero: HeroId, id: u8) -> bool {
+        id != 0
+            && Selection::default()
+                .with_slots([id, 0, 0, 0, 0])
+                .and_then(|choice| self.check(hero, 0, choice))
+                .is_ok()
+    }
+
     pub fn record(&self, hero: HeroId) -> Record {
         self.heroes.get(&hero).copied().unwrap_or_default()
     }
@@ -303,17 +332,20 @@ impl Book {
         reserve: Option<Secondary>,
     ) -> Result<&mut Record, &'static str> {
         let mut record = self.record(hero);
-        if !options::compatible(selection.secondary, reserve) {
+        if !options::compatible(selection.secondary, reserve)
+            || reserve.is_some_and(|skill| !selection.fits_reserve(skill))
+            || uses[1] > 0 && !selection.slots().contains(&1)
+        {
             return Err(STALE);
         }
         for (skill, n) in [(Secondary::Sweep, uses[2]), (Secondary::BraceHit, uses[3])] {
-            if n > 0 && selection.secondary != Some(skill) && (reserve != Some(skill) || n > 1) {
+            if n > 0 && !selection.has_secondary(skill) && (reserve != Some(skill) || n > 1) {
                 return Err(STALE);
             }
         }
         self.check(hero, u64::MAX, selection)?;
         if healing != [0; 4] && !self.support.infirmary
-            || healing[0] > 0 && selection.secondary != Some(Secondary::Mend)
+            || healing[0] > 0 && !selection.has_secondary(Secondary::Mend)
         {
             return Err(STALE);
         }
@@ -327,13 +359,26 @@ impl Book {
         let actions = [Secondary::Cover, Secondary::Sunder];
         for (index, count) in school_uses.into_iter().enumerate() {
             if count != 0
-                && (!self.schools.nodes[index] || selection.secondary != Some(actions[index]))
+                && (!self.schools.nodes[index] || !selection.has_secondary(actions[index]))
             {
                 return Err(STALE);
             }
             totals[index] = totals[index]
                 .checked_add(u64::from(count.min(3)))
                 .ok_or("Достигнут предел владения.")?;
+        }
+        // Резерв по-прежнему даёт не более одного отдельного зачёта.
+        // Сверх прежнего лимита учитываются только приёмы из пяти мест.
+        let combined = [uses[2], uses[3], school_uses[0], school_uses[1], healing[3]]
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| selection.slots().contains(&(*index as u8 + 2)))
+            .map(|(_, n)| u64::from(n.min(3)))
+            .sum::<u64>();
+        if combined > 3 {
+            let previous = self.extra_mastery.get(&hero).copied().unwrap_or_default();
+            self.extra_mastery
+                .insert(hero, previous.checked_add(combined - 3).ok_or(STALE)?);
         }
         if totals != [0; 2] {
             self.schools.uses_by_hero.insert(hero, totals);
@@ -357,26 +402,28 @@ impl Book {
     }
 
     fn check(&self, hero: HeroId, level: u64, selection: Selection) -> Result<(), &'static str> {
-        if selection != Selection::default() && !self.training {
+        if selection.with_slots(selection.slots())? != selection {
+            return Err(STALE);
+        }
+        if !self.training && selection.ids() != [0; 3] {
             return Err("Сначала откройте тренировку.");
         }
         let [watch, breach] = self.schools.nodes;
         if !self.support.infirmary
-            && (selection.secondary == Some(Secondary::Mend)
-                || selection.branch == Some(Branch::Medic))
+            && (selection.has_secondary(Secondary::Mend) || selection.branch == Some(Branch::Medic))
         {
             return Err("Сначала откройте лазарет.");
         }
         if !watch
-            && (selection.secondary == Some(Secondary::Cover)
-                || selection.passive == Some(Passive::FormationGuard)
+            && (selection.has_secondary(Secondary::Cover)
+                || selection.has_passive(Passive::FormationGuard)
                 || selection.branch == Some(Branch::Warden))
         {
             return Err("Сначала откройте школу Стража.");
         }
         if !breach
-            && (selection.secondary == Some(Secondary::Sunder)
-                || selection.passive == Some(Passive::Focus)
+            && (selection.has_secondary(Secondary::Sunder)
+                || selection.has_passive(Passive::Focus)
                 || selection.branch == Some(Branch::Breaker))
         {
             return Err("Сначала откройте школу Пробойника.");
@@ -422,6 +469,13 @@ impl Book {
             return Err(STALE);
         }
         self.check_chapter_counts()?;
+        if self
+            .extra_mastery
+            .iter()
+            .any(|(hero, &n)| n == 0 || !self.heroes.contains_key(hero))
+        {
+            return Err(STALE);
+        }
         self.support.validate(self)?;
         for node in [Study::Rescue, Study::Finish, Study::Joint] {
             if self.studies[node as usize] {
@@ -446,22 +500,22 @@ impl Book {
             }
             let battles = self.battle_limit(hero)?;
             let max = battles * 3;
-            // Дополнительный зачёт возможен только для пары разных приёмов,
-            // максимум раз за зал. Старые одиночные лимиты остаются прежними.
-            let extra = if level_for(hero)? >= 2 {
+            let reserve = if level_for(hero)? >= 2 {
                 battles.min(u128::from(record.mastery[2].min(record.mastery[3])))
             } else {
                 0
             };
+            let [watch, breach] = self.schools.uses(hero);
+            let counts = [
+                record.mastery[2],
+                record.mastery[3],
+                watch,
+                breach,
+                self.support.healing(hero).mastery,
+            ];
+            let extra = self.extra_mastery.get(&hero).copied().unwrap_or_default();
             if record.mastery.iter().any(|&count| u128::from(count) > max)
-                || record.mastery[2..]
-                    .iter()
-                    .copied()
-                    .chain(self.schools.uses(hero))
-                    .chain([self.support.healing(hero).mastery])
-                    .map(u128::from)
-                    .sum::<u128>()
-                    > max + extra
+                || !valid_combined(counts, extra, max, reserve)
             {
                 return Err(STALE);
             }
@@ -491,6 +545,7 @@ impl Book {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
+    Belt([u8; 5]),
     Reserve(Option<Secondary>),
     Reaction(Option<Branch>),
     PairStudy,
@@ -556,18 +611,27 @@ impl Plan {
         let node = action.research();
         let status = node.map(|r| r.assess(state, book));
         let cost = status.map(|st| st.cost).unwrap_or_default();
+        let mut full = None;
         let selected = match action {
             Action::Reserve(r) => pair.reserve() == r,
             Action::Reaction(r) => pair.reaction() == r,
             Action::ChoosePair(p, c) => pair.pair(p) == c,
             Action::Specialize(preset, mode) => pair.mode(preset) == mode,
-            Action::Secondary(value) => {
-                after.secondary = Some(value);
+            Action::Belt(slots) => {
+                after = before.with_slots(slots)?;
                 after == before
             }
-            Action::Passive(value) => {
-                after.passive = Some(value);
-                after == before
+            Action::Secondary(_) | Action::Passive(_) => {
+                let id = match action {
+                    Action::Secondary(value) => value as u8 + 2,
+                    Action::Passive(value) => value as u8 + 7,
+                    _ => unreachable!(),
+                };
+                match before.replace_first(id) {
+                    Ok(next) => after = next,
+                    Err(message) => full = Some(message),
+                }
+                full.is_none() && after == before
             }
             Action::Branch(value) => {
                 after.branch = Some(value);
@@ -617,7 +681,7 @@ impl Plan {
                 .and_then(|_| pair.allowed(book, level, &state.inventory, preset, mode))
                 .err()
         } else {
-            book.check(hero, level, after).err()
+            book.check(hero, level, after).err().or(full)
         };
         let reason = if selected {
             Some("Уже выбрано.")

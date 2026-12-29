@@ -24,6 +24,7 @@ const BACKUP: &str = "studio-backup.bin";
 const BEFORE_ATLAS: &str = "studio-before-atlas.glstudio";
 const BEFORE_TEMPO: &str = "studio-before-tempo.glstudio";
 const BEFORE_LOADOUTS: &str = "studio-before-loadouts.glstudio";
+const BEFORE_BATTLE_SETS: &str = "studio-before-battle-sets.glstudio";
 const BEFORE_CATALOGUE: &str = "studio-before-catalogue.glstudio";
 const BEFORE_EQUIPMENT: &str = "studio-before-equipment.glstudio";
 const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
@@ -353,6 +354,16 @@ impl Store {
                     crate::wire::version(previous),
                     Some(4 | 6 | crate::wire::FORMAT)
                 )
+            })?;
+        }
+        if current.circle.is_empty() && !next.circle.is_empty() {
+            self.preserve("studio-before-circle.glstudio", &current, &bytes, |s, _| {
+                s.circle.is_empty()
+            })?;
+        }
+        if !crate::wire::extended_skills(&current) && crate::wire::extended_skills(next) {
+            self.preserve(BEFORE_BATTLE_SETS, &current, &bytes, |s, _| {
+                !crate::wire::extended_skills(s)
             })?;
         }
         if current.trails.lands == Default::default() && next.trails.lands != Default::default() {

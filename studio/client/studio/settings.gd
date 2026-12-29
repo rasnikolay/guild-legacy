@@ -22,6 +22,9 @@ var _panel := Panel.new()
 var _back := Button.new()
 var _screen := Button.new()
 var _motion: Button
+var _parallax := Button.new()
+var parallax: bool:
+	get: return _parallax.button_pressed
 var _unmute := Button.new()
 var _campaigns := Button.new()
 var _exit := Button.new()
@@ -120,6 +123,9 @@ func _ready() -> void:
 	_motion.tooltip_text = "Двор и меню"
 	_motion.accessibility_description = _motion.tooltip_text
 	_motion.toggled.connect(_motion_changed)
+	_button(_parallax,"Parallax","Параллакс")
+	_parallax.toggle_mode = true
+	_parallax.toggled.connect(_parallax_changed)
 	_button(_campaigns,"Campaigns","Сменить кампанию",6)
 	_button(_exit,"Quit","Выйти из игры",7)
 	_campaigns.pressed.connect(campaigns_requested.emit)
@@ -226,6 +232,8 @@ func setup(config: ConfigFile, ambience: Node, silent: bool) -> void:
 	_config = config
 	var reduced: Variant = config.get_value("window","reduced_motion",false)
 	_motion.set_pressed_no_signal(reduced is bool and reduced)
+	var parallax_value: Variant = config.get_value("window","parallax",true)
+	_parallax.set_pressed_no_signal(parallax_value is bool and parallax_value)
 	_motion_caption()
 	_ambience = ambience
 	_silent_launch = silent
@@ -294,10 +302,27 @@ func _mode_changed(enabled: bool) -> void:
 	fullscreen_requested.emit(enabled)
 
 
+func _parallax_changed(enabled: bool) -> void:
+	_config.set_value("window","parallax",enabled)
+	_motion_caption()
+	changed.emit()
+
+
 func _motion_caption() -> void:
 	var enabled := _motion.button_pressed
 	_motion.text = MOTION_LABEL + ("  ·  Вкл." if enabled else "  ·  Выкл.")
 	_motion.accessibility_name = MOTION_LABEL + (" · Включено" if enabled else " · Выключено")
+	_parallax.disabled = enabled
+	var status := "Вкл." if parallax else "Выкл."
+	if enabled and parallax:
+		status = "Пауза"
+	_parallax.text = "Параллакс  ·  " + status
+	_parallax.accessibility_name = _parallax.text
+	_parallax.tooltip_text = ("Параллакс приостановлен, пока включено «Меньше движения»." if enabled
+			else "Дальние и ближние планы двора смещаются с разной скоростью.")
+	_parallax.accessibility_description = _parallax.tooltip_text
+	if is_node_ready():
+		_navigate()
 
 
 func _motion_changed(enabled: bool) -> void:
@@ -345,6 +370,7 @@ func _select(section: int) -> void:
 	_resolution.visible = _view.visible
 	_screen.visible = _view.visible
 	_motion.visible = _view.visible
+	_parallax.visible = _view.visible
 	_message()
 
 
@@ -416,9 +442,11 @@ func _layout() -> void:
 		var mode := "Во весь экран" if _screen.button_pressed else "В окне"
 		_resolution.text = "%s   ·   %d × %d" % [mode,resolution.x,resolution.y]
 		_place(_resolution,x,y+view_height+30,width,30)
-		var button_width := minf(256,floorf((width-12)*0.5))
-		_place(_screen,x+width*0.5-6-button_width,end-72-banner,button_width,48)
-		_place(_motion,x+width*0.5+6,end-72-banner,button_width,48)
+		var flank := floorf((width - 20) * 0.30)
+		var baseline := end-72-banner
+		_place(_screen,x,baseline,flank,48)
+		_place(_motion,x+flank+10,baseline,width-2*flank-20,48)
+		_place(_parallax,x+width-flank,baseline,flank,48)
 	_navigate()
 
 
@@ -437,7 +465,7 @@ func _layout_audio(width: float,height: float) -> void:
 
 
 func _navigate() -> void:
-	Navigation.link([[_back],[_sound,_controls,_display],[_help.search],[_help],[_screen,_motion],
+	Navigation.link([[_back],[_sound,_controls,_display],[_help.search],[_help],[_screen,_motion,_parallax],
 			[_levels.music,_switches.music],[_levels.effects,_switches.effects],[_unmute],[_campaigns,_exit]])
 
 

@@ -33,6 +33,8 @@ pub struct BattleCheckpoint {
     attack: u32,
     health_bonus: u32,
     basic: [u32; 4],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    guild_timing: Option<(u8, bool)>,
     tick: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     build: Option<Build>,
@@ -106,6 +108,7 @@ impl Plan {
         build: Build,
     ) -> Result<Self, String> {
         let mut plan = Self::new(route, room, stats, seed, GROUP_RULES)?;
+        build.validate()?;
         plan.rules_version = BUILD_RULES;
         plan.build = Some(build);
         Ok(plan)
@@ -124,6 +127,7 @@ impl Plan {
             attack: self.stats.attack(),
             health_bonus: self.stats.health_bonus(),
             basic: party::basic_values(&self.stats),
+            guild_timing: self.stats.guild_timing(),
             first_slot: self.first_slot,
             allies: self.allies.iter().map(party::Ally::stamp).collect(),
             scenario: self.scenario.clone(),
@@ -147,7 +151,8 @@ impl Plan {
             .iter()
             .map(|f| u64::from(f.base.hp))
             .sum();
-        // Встреча с поддержкой гарантирует урон как минимум при каждом усилении.
+        // Между двумя лечениями есть время как минимум для одной атаки,
+        // даже если усиление снято. Оставляем запас на ускорения и замены целей.
         let stride = WINDUP_TICKS + RECOVERY_TICKS + 8;
         let max_steps = health
             * if self.rules_version == SUPPORT_RULES {

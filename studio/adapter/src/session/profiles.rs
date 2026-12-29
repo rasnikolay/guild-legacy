@@ -29,6 +29,8 @@ fn needs_current(s: &State) -> Result<bool, String> {
     let t = &s.trails;
     let c = &t.company;
     Ok(s.inventory.extended()
+        || wire::extended_skills(s)
+        || !s.circle.is_empty()
         || t.lands != Default::default()
         || t.chapters != Default::default()
         || t.history.started.is_some_and(|k| k.version > 6)
@@ -178,7 +180,7 @@ fn meta(s: &State, dates: Dates) -> Value {
         "created_at": dates.created_at,
         "last_played_at": dates.last_played_at,
         "founder_level": s.progress.level(),
-        "guild_level": s.treasury.progress().level(),
+        "guild_level": guild_systems::circle::level(s.treasury.wins()),
         "founder": s.founder,
     })
 }

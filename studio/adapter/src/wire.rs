@@ -31,6 +31,7 @@ mod runs;
 mod samples;
 mod series;
 mod skills;
+pub(crate) use skills::extended_skills;
 mod sorting;
 mod specialties;
 mod targets;
@@ -94,6 +95,7 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
         treasury: Treasury::from_validated_v3(route.gold()).map_err(|_| "Ошибка переноса казны")?,
         progress: PersonalProgress::from_legacy(founder.total_experience()),
         skills: Default::default(),
+        circle: Default::default(),
         sort_rules: Default::default(),
         sort_history: Default::default(),
         loadouts: outfits::restore(Vec::new(), &inventory)?,
@@ -290,6 +292,30 @@ struct Body {
     reserves: Option<options::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reactions: Option<options::Saved>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    battle_sets: Vec<(u64, u64, [u8; 5])>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_circle"
+    )]
+    circle: Option<SavedCircle>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedCircle {
+    ranks: Vec<(u16, u8)>,
+    level: u8,
+    metal: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    payouts: Vec<(u64, u64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    series: Vec<(u64, u64)>,
+}
+
+fn present_circle<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<SavedCircle>, D::Error> {
+    SavedCircle::deserialize(d).map(Some)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -700,6 +726,13 @@ impl Body {
             storage_hold: state.trails.company.storage_hold,
             reserves: options::Kind::Reserve.capture(state),
             reactions: options::Kind::Reaction.capture(state),
+            battle_sets: state
+                .trails
+                .company
+                .belts
+                .iter()
+                .map(|(&(n, hero), &slots)| (n, hero.get(), slots))
+                .collect(),
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
             decisions: decisions::capture(state)?,
@@ -773,6 +806,13 @@ impl Body {
             school_uses: state.trails.company.school_uses.clone(),
             schools: skills::capture_schools(&state.skills),
             skills: skills::capture(&state.skills, &state.loadouts),
+            circle: (!state.circle.is_empty()).then(|| SavedCircle {
+                ranks: state.circle.ranks().collect(),
+                level: state.circle.attuned(),
+                metal: state.circle.metal_parts(),
+                payouts: state.circle.payouts().collect(),
+                series: state.circle.series().collect(),
+            }),
             room: room::capture(&state.trails),
             battle: state.trails.last_battle.map(Into::into),
             loadouts: if outfits::extended(state) {
@@ -818,6 +858,18 @@ impl Body {
             progress: PersonalProgress::restore(xp, choice.map(|c| c.0))
                 .map_err(|_| "Некорректные данные развития")?,
             skills: Default::default(),
+            circle: match self.circle {
+                Some(SavedCircle {
+                    ranks,
+                    level,
+                    metal,
+                    payouts,
+                    series,
+                }) => guild_systems::circle::Circle::restore_with_receipts(
+                    &ranks, level, metal, wins, &payouts, &series,
+                )?,
+                None => Default::default(),
+            },
             sort_rules: Default::default(),
             sort_history: Default::default(),
             loadouts: outfits::restore(self.loadouts, &inventory)?,
@@ -917,6 +969,7 @@ impl Body {
         targets::restore(&mut state, self.targets)?;
         specialties::restore(&mut state, self.specialties)?;
         pairs::restore(&mut state, self.pairs)?;
+        options::restore_sets(&mut state, self.battle_sets)?;
         options::Kind::Reserve.restore(&mut state, self.reserves)?;
         options::Kind::Reaction.restore(&mut state, self.reactions)?;
         if self.support_runs != support_runs(&state) {
@@ -1089,6 +1142,11 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     outfits::check_width(&envelope.body.loadouts, extended)?;
     if envelope.format < FORMAT
         && (envelope.body.lands.is_some()
+            || envelope
+                .body
+                .skills
+                .as_ref()
+                .is_some_and(skills::SavedBook::has_extension)
             || envelope.body.chapters.is_some()
             || !envelope.body.chapter_battles.is_empty()
             || envelope.body.storage_hold
@@ -1112,6 +1170,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || envelope.body.pairs.is_some()
             || !envelope.body.samples.is_empty()
             || envelope.body.reserves.is_some()
+            || !envelope.body.battle_sets.is_empty()
+            || envelope.body.circle.is_some()
             || envelope.body.reactions.is_some()
             || !envelope.body.targets.is_empty()
             || !envelope.body.breaks.is_empty()

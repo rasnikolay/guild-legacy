@@ -48,6 +48,84 @@ fn pair() -> (Inventory, ItemId, ItemId) {
     (inventory, green, blue)
 }
 
+fn guild() -> Bonuses {
+    Bonuses {
+        attack: 2,
+        health: 3,
+        single: 5,
+        group: 7,
+        shield: 11,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn круг_должен_сложить_прибавки_по_цели_со_свойством_вещи() {
+    let (inventory, _, _) = pair();
+    let base = current(&inventory);
+    let s = base.clone().with_guild(guild());
+    assert_eq!(s.attack(), 10);
+    assert_eq!(s.start_hp(30), base.start_hp(30) + 3);
+    assert_eq!(s.basic(1, false), 15);
+    assert_eq!(s.basic(2, false), 20);
+    assert_eq!(s.basic(1, true), 26);
+    assert_eq!(s.basic(5, true), 31);
+}
+
+#[test]
+fn круг_должен_перестать_усиливать_удар_по_щиту_сразу_после_пробития() {
+    let (inventory, _, blue) = pair();
+    let s = current(&inventory)
+        .compare_item(inventory.item(blue).unwrap())
+        .unwrap()
+        .after
+        .with_guild(guild());
+    let mut target = Target { hp: 50, shield: 30 };
+    assert_eq!(s.basic_contact(1, &mut target).shield_loss, 30);
+    assert_eq!(s.basic_contact(1, &mut target).hp_loss, 15);
+}
+
+#[test]
+fn круг_должен_сохраниться_при_примерке_вещи_в_главе() {
+    let (mut inventory, _, blue) = pair();
+    let s = current(&inventory)
+        .with_guild(guild())
+        .for_chapter(4, [2, 1], true);
+    let view = s.compare_item(inventory.item(blue).unwrap()).unwrap();
+    inventory.equip(hero(), blue).unwrap();
+    let equipped = current(&inventory)
+        .for_chapter(4, [2, 1], true)
+        .with_guild(guild());
+    assert_eq!(view.after, equipped);
+    assert_eq!(view.attack().after, 13);
+    assert_eq!(view.basic(1, true).after, 33);
+}
+
+#[test]
+fn круг_должен_учитываться_на_обеих_ступенях_прогноза_заточки() {
+    let (inventory, _, blue) = pair();
+    let base = current(&inventory);
+    let item = inventory.item(blue).unwrap();
+    let plain = base.preview_sharpen(item).unwrap();
+    let preview = base.with_guild(guild()).preview_sharpen(item).unwrap();
+    assert_eq!(preview.before, plain.before.with_guild(guild()));
+    assert_eq!(preview.after, plain.after.with_guild(guild()));
+}
+
+#[test]
+fn круг_не_должен_накапливать_прежние_прибавки_при_смене_после_насыщения() {
+    let (inventory, _, _) = pair();
+    let plain = current(&inventory);
+    let capped = plain.clone().with_guild(Bonuses {
+        attack: u32::MAX,
+        health: u32::MAX,
+        ..guild()
+    });
+    assert_eq!(capped.basic(2, true), u32::MAX);
+    assert_eq!(capped.start_hp(30), u32::MAX);
+    assert_eq!(capped.with_guild(Bonuses::default()), plain);
+}
+
 #[test]
 fn атака_должна_учесть_клинок_перчатки_и_личный_выбор_один_раз() {
     let mut inventory = Inventory::new(hero());

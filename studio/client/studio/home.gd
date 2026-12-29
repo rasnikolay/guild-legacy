@@ -96,7 +96,7 @@ func _ready() -> void:
 	add_child(_entrances)
 	_entrances.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_buttons.merge(_entrances.actions)
-	_entrances.entered.connect(_request)
+	_entrances.entered.connect(_request.bind(true))
 	_panorama.changed.connect(_entrances.frame_yard)
 	_yard = get_node_or_null("../Outdoors") as Outdoors
 	if _yard:
@@ -723,7 +723,13 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _request(op: String) -> void:
+func lands_entry() -> Button:
+	if _focus_name == "world_lands" and _entrances.tower.is_visible_in_tree():
+		return _entrances.tower
+	return _ledger.lands
+
+
+func _request(op: String, from_entrance := false) -> void:
 	if _busy:
 		return
 	if _storage_hold:
@@ -732,7 +738,8 @@ func _request(op: String) -> void:
 		if op == "begin":
 			requested.emit("resume_storage")
 			return
-	_focus_name=op
+	# Обе кнопки открывают один слой. Источник нужен только для возврата фокуса.
+	_focus_name = "ledger_lands" if op == "world_lands" and not from_entrance else op
 	if op == "receipt" and reports.has_rows():
 		reports.toggle()
 		return
@@ -1087,7 +1094,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	if _ledger.visible:
 		return
 	var focus: Button = _about if _focus_name == "about" else _buttons.get(_focus_name,_buttons.begin)
-	if _focus_name == "world_lands": focus = _ledger.lands
+	if _focus_name in ["world_lands", "ledger_lands"]: focus = lands_entry()
 	if focus_entry and is_visible_in_tree():
 		if _sheet.visible and not _sheet.is_ancestor_of(focus):
 			focus = heroes if heroes.visible else _close

@@ -8,6 +8,8 @@ var _frame := Art.new()
 var _picker: OptionButton
 var _targets: Button
 var _milestones: Button
+var _battle: Button
+var _circle: Button
 var _weapon_title := UI.label("Оружие", "text", UI.MUTED)
 var _role_effect := UI.paragraph("", "text", UI.MUTED)
 var _zoom := 1.0
@@ -20,10 +22,12 @@ var _xp_box := Rect2()
 var _emblem := Vector2.ZERO
 
 
-func mount(picker: OptionButton, targets: Button, milestones: Button) -> void:
+func mount(picker: OptionButton, targets: Button, milestones: Button, battle: Button, circle: Button) -> void:
 	_picker = picker
 	_targets = targets
 	_milestones = milestones
+	_battle = battle
+	_circle = circle
 	theme = UI.theme_for()
 	add_child(_frame)
 	move_child(_frame, 0)
@@ -197,8 +201,17 @@ func _arrange() -> void:
 	var pad := UI.padding(w)
 	_place(%Back, Rect2(pad, 16, 104, 48), 16)
 	var x: float = 316 if _compact else w / 2 - 182
-	_place(%Title, Rect2(pad + 124, 9, x - pad - 136, 60), 26 if _compact else 32)
-	_place(_picker, Rect2(x, 16, w - 502 if _compact else 364, 48), 17)
+	if _circle.visible:
+		x = pad + 323
+	_place(%Title, Rect2(pad + 124, 9, x - pad - 136, 60), 26 if _compact or _circle.visible else 32)
+	var picker_width := w - 502 if _compact else 364.0
+	if _circle.visible:
+		picker_width = w - x - 536
+	_place(_picker, Rect2(x, 16, picker_width, 48), 17)
+	var battle_left := _picker.get_rect().end.x + 12
+	_place(_battle, Rect2(battle_left, 16, 170 if _circle.visible else minf(196, w - 196 - battle_left), 48), 16)
+	if _circle.visible:
+		_place(_circle, Rect2(battle_left+182,16,164,48),16)
 	_place(%Treasury, Rect2(w - 156, 12, 156 - pad, 54), 20)
 	%Help.visible = not _picker.visible and %Treasury.text.is_empty()
 	_place(%Help, Rect2(w - 422, 12, 390, 56), 15)
@@ -232,7 +245,12 @@ func _identity(w: float, pad: int) -> void:
 		_place(%Role, Rect2(12, 412, _left - 24, 30), 18)
 		_place(%HeroLevel, Rect2(12, 442, _left - 24, 30), 16)
 		for i in nav.size():
-			_place(nav[i], Rect2(pad, 504 + i * 64, _left - 2 * pad, 54), 18)
+			var button := nav[i]
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			for mode in UI.STATES + ["focus"]:
+				var skin := button.get_theme_stylebox(mode)
+				skin.content_margin_left = 54
+			_place(button, Rect2(pad, 504 + i * 64, _left - 2 * pad, 54), 18)
 
 
 func _attributes(pad: int) -> void:
@@ -335,7 +353,7 @@ func _option_symbol(row: Button) -> void:
 func _symbol(button: Button) -> void:
 	if _compact:
 		return
-	var origin := Vector2(32, button.size.y / 2)
+	var origin := Vector2(26, button.size.y / 2)
 	var tone := UI.MUTED if button.disabled else UI.GOLD
 	button.draw_set_transform(origin, 0)
 	if button == _targets:

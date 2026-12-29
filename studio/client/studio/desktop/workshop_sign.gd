@@ -43,7 +43,7 @@ func advance(button: Button) -> bool:
 	button.caption = "Стройка"
 	button.always_label = seconds > 0
 	if seconds > 0:
-		button.caption += " · " + ("%d с" % (seconds - elapsed) if elapsed < seconds else "…")
+		button.caption = "%d с" % (seconds - elapsed) if elapsed < seconds else "…"
 	button.accessibility_name = "Стройка"
 	button.accessibility_description = "\n".join(lines)
 	button.queue_redraw()

@@ -37,6 +37,8 @@ pub struct Snapshot {
 pub struct Mastery {
     pub before: [u64; 6],
     pub gained: [u64; 6],
+    /// Избыток зачётов нескольких приёмов до отправки и за эту серию.
+    pub extra: [u64; 2],
 }
 
 fn counts(state: &State, hero: HeroId) -> [u64; 6] {
@@ -67,6 +69,15 @@ impl Income {
                     .map(|hero| Mastery {
                         before: counts(state, hero),
                         gained: [0; 6],
+                        extra: [
+                            state
+                                .skills
+                                .extra_mastery
+                                .get(&hero)
+                                .copied()
+                                .unwrap_or_default(),
+                            0,
+                        ],
                     })
                     .collect(),
             ),
@@ -144,15 +155,17 @@ impl Income {
             let max = u128::from(cycles) * u128::from(ENCOUNTERS) * 3;
             if rows.len() != heroes.len()
                 || rows.iter().enumerate().any(|(i, row)| {
-                    // Только два базовых сменных приёма могут делить один зал.
+                    // Резерв даёт до одного зачёта, сверх этого учитывается сам боевой набор.
                     let reserves = (max / 3).min(u128::from(row.gained[2].min(row.gained[3])));
-                    row.gained[2..]
-                        .iter()
-                        .copied()
-                        .chain([s.healing.as_ref().map_or(0, |h| h[i][1].mastery)])
-                        .map(u128::from)
-                        .sum::<u128>()
-                        > max + reserves
+                    let [_, _, sweep, brace, cover, sunder] = row.gained;
+                    let healing = s.healing.as_ref().map_or(0, |h| h[i][1].mastery);
+                    row.extra[0].checked_add(row.extra[1]).is_none()
+                        || !crate::skills::valid_combined(
+                            [sweep, brace, cover, sunder, healing],
+                            row.extra[1],
+                            max,
+                            reserves,
+                        )
                         || row
                             .before
                             .iter()
@@ -207,6 +220,15 @@ impl Income {
             }
             if let Some(rows) = &s.mastery {
                 let row = &rows[i];
+                let available = state
+                    .skills
+                    .extra_mastery
+                    .get(&id)
+                    .copied()
+                    .unwrap_or_default();
+                if add(row.extra[0], row.extra[1])? > available {
+                    return Err(BAD);
+                }
                 for (j, current) in counts(state, id).into_iter().enumerate() {
                     if add(row.before[j], row.gained[j])? > current {
                         return Err(BAD);
@@ -244,6 +266,14 @@ impl Income {
         }
         if let Some(rows) = &mut next.mastery {
             for (row, hero) in rows.iter_mut().zip(formation.participants()) {
+                row.extra[1] = state
+                    .skills
+                    .extra_mastery
+                    .get(&hero)
+                    .copied()
+                    .unwrap_or_default()
+                    .checked_sub(row.extra[0])
+                    .ok_or(BAD)?;
                 for (i, current) in counts(state, hero).into_iter().enumerate() {
                     row.gained[i] = current.checked_sub(row.before[i]).ok_or(BAD)?;
                 }

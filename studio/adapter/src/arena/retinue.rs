@@ -81,7 +81,10 @@ pub(super) fn opening(
             base,
         })
         .collect::<Vec<_>>();
-    for (i, (stats, _)) in members.iter().enumerate() {
+    for (i, (stats, build)) in members.iter().enumerate() {
+        if !build.opens_with_power(true) {
+            continue;
+        }
         for f in foes
             .iter_mut()
             .filter(|f| aims[i].is_none_or(|id| id == f.base.id))

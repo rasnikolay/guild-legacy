@@ -16,6 +16,7 @@ const WRIST := Vector2(156, 388)
 const FAR_SHOULDER := Vector2(274, 298)
 const FAR_ELBOW := Vector2(320, 407)
 const FAR_WRIST := Vector2(346, 493)
+const KNUCKLE := Vector2(347, 520)
 
 var _body := Transform2D.IDENTITY
 var _head := Transform2D.IDENTITY
@@ -31,6 +32,7 @@ var _sleeve := Transform2D.IDENTITY
 var _bracer := Transform2D.IDENTITY
 var _palm := Transform2D.IDENTITY
 var _fingers := Transform2D.IDENTITY
+var _hand_in_front := false
 var _eyes := 1.0
 var _light := Color.WHITE
 var _last_time := -1.0
@@ -51,7 +53,7 @@ func sample(seconds: float, sky: Vector3, reduced: bool) -> void:
 	# кромка от жаровен остаётся на лице и металле.
 	var day := sky.x * (1.0 - 0.54 * sky.y)
 	_light = Color("99a4c0").lerp(Color.WHITE, day)
-	_pose(fposmod(time, CYCLE), 0.0 if reduced else sky.z)
+	_pose(fposmod(time, CYCLE), 0.0 if reduced else sky.z, 0.0 if reduced else sky.y)
 	queue_redraw()
 
 
@@ -64,7 +66,7 @@ static func _at(pin: Vector2, target: Vector2, angle: float) -> Transform2D:
 	return Transform2D(angle, target - pin.rotated(angle))
 
 
-func _pose(t: float, wind: float) -> void:
+func _pose(t: float, wind: float, rain: float) -> void:
 	var phase := TAU * t / CYCLE
 	var breath := sin(6.0 * phase) + 0.13 * sin(12.0 * phase)
 	var breeze := wind * (0.68 * sin(9.0 * phase) + 0.32 * sin(17.0 * phase))
@@ -79,12 +81,22 @@ func _pose(t: float, wind: float) -> void:
 	var step := Vector2(7.0 * reach - 9.0 * load_side - 3.0 * look,
 			-3.1 * breath + 4.5 * load_side + 1.7 * curl)
 	var lean := 0.035 * reach - 0.031 * load_side - 0.032 * look + 0.007 * breath
+	# Щит уже снова стоит на камнях. Сначала ветер подхватывает плащ,
+	# затем Веста подаётся навстречу порыву и стирает воду со лба.
+	var wet := smoothstep(0.2, 0.7, rain)
+	var pressure := smoothstep(0.25, 0.9, wind)
+	var gust := wet * pressure * _hold(t, 20.95, 21.96, 23.26, 25.18)
+	gust *= 0.92 + 0.08 * sin(14.0 * phase)
+	var duck := wet * (0.85 + 0.15 * pressure) * _hold(t, 21.02, 22.38, 24.26, 25.24)
+	var cover := wet * _hold(t, 21.30, 22.70, 24.20, 25.50)
+	step += Vector2(5, 14) * duck
+	lean += 0.14 * duck
 	_body = _at(HIP, HIP + step, lean)
 	_skirt = _at(HIP, HIP + step, -0.015 * breeze - 0.3 * lean)
-	_cape = _at(NECK, _body * NECK, 0.031 * breeze - 0.44 * lean)
+	_cape = _at(NECK, _body * NECK, 0.031 * breeze - 0.44 * lean + 0.49 * gust)
 	_carry(lift, shift)
-	_signal(reach, curl, breath)
-	_watch(t, look, reach, breath, breeze)
+	_signal(reach, curl, breath, cover, smoothstep(23.38, 24.06, t))
+	_watch(t, look, reach, breath, breeze, duck, gust)
 
 
 func _carry(lift: float, shift: float) -> void:
@@ -103,28 +115,39 @@ func _carry(lift: float, shift: float) -> void:
 	_forearm = _at(ELBOW, joint, fore.angle_to(wrist - joint))
 
 
-func _signal(reach: float, curl: float, breath: float) -> void:
-	_sleeve = _at(FAR_SHOULDER, _body * FAR_SHOULDER, -0.84 * reach + 0.013 * breath)
-	_bracer = _at(FAR_ELBOW, _sleeve * FAR_ELBOW, -1.39 * reach - 0.37 * curl)
-	_palm = _at(FAR_WRIST, _bracer * FAR_WRIST, -1.75 * reach - 0.52 * curl)
-	var knuckle := Vector2(347, 520)
-	_fingers = _at(knuckle, _palm * knuckle, 0.22 - 2.04 * reach - 1.47 * curl)
+func _signal(reach: float, curl: float, breath: float, cover: float, wipe: float) -> void:
+	# Локоть сгибается раньше, чем поднимается плечо. При обратном
+	# движении кисть отходит от щеки и лишь затем распрямляется рука.
+	var swing := cover * (0.4 + 0.6 * cover)
+	var bend := cover * (1.55 - 0.55 * cover)
+	var upper := -0.84 * reach + 0.013 * breath - (1.87 - 0.42 * wipe) * swing
+	var fore := -1.39 * reach - 0.37 * curl - (3.93 - 0.25 * wipe) * bend
+	var palm := -1.75 * reach - 0.52 * curl - (4.23 - 0.13 * wipe) * bend
+	var fingers := 0.22 - 2.04 * reach - 1.47 * curl - (4.64 - 0.04 * wipe) * bend
+	_sleeve = _at(FAR_SHOULDER, _body * FAR_SHOULDER, upper)
+	_bracer = _at(FAR_ELBOW, _sleeve * FAR_ELBOW, fore)
+	_palm = _at(FAR_WRIST, _bracer * FAR_WRIST, palm)
+	_fingers = _at(KNUCKLE, _palm * KNUCKLE, fingers)
+	# Меняем порядок рисования, когда предплечье целиком за силуэтом сбоку.
+	_hand_in_front = cover > 0.55
 
 
-func _watch(t: float, look: float, reach: float, breath: float, breeze: float) -> void:
+func _watch(t: float, look: float, reach: float, breath: float, breeze: float,
+		duck: float, gust: float) -> void:
 	# Взгляд уходит к площади. При повороте нос и линия глаз смещаются
 	# по лицу, а серьга качается относительно мочки уха.
 	var turn := look + 0.52 * reach
-	var nod := -0.105 * turn + 0.063 * reach + 0.018 * breath
+	var nod := -0.105 * turn + 0.063 * reach + 0.018 * breath + 0.39 * duck
 	_head = _at(NECK, _body * NECK + Vector2(-5.0 * turn, 0.0), nod)
 	_face = _head * Transform2D(0.0, Vector2(-10.0 * turn, 2.8 * turn))
 	var pin := Vector2(180, 192)
-	_earring = _at(pin, _head * pin, 0.17 * breeze - 0.7 * nod)
+	_earring = _at(pin, _head * pin, 0.17 * breeze - 0.7 * nod + 0.46 * gust)
 	pin = Vector2(158, 166)
-	_ribbon = _at(pin, _head * pin, 0.28 * breeze + 0.4 * nod)
+	_ribbon = _at(pin, _head * pin, 0.28 * breeze + 0.4 * nod + 0.65 * gust)
 	_eyes = 1.0
 	for blink in [2.95, 5.02, 11.63, 16.61, 19.1, 23.73]:
 		_eyes -= _hold(t - blink, 0.0, 0.054, 0.088, 0.17)
+	_eyes *= 1.0 - 0.57 * duck
 
 
 # region — прямоугольник атласа, corner — его левый верхний угол в стойке.
@@ -139,6 +162,12 @@ func _shadow(center: Vector2, radius: Vector2, strength: float) -> void:
 			Rect2(0, 900, 480, 118), Color(Color.WHITE, strength))
 
 
+func _draw_free_hand() -> void:
+	_part(Rect2(1112, 208, 156, 132), Vector2(266, 380), _bracer)
+	_part(Rect2(1112, 452, 112, 112), Vector2(304, 468), _fingers)
+	_part(Rect2(1112, 340, 112, 112), Vector2(304, 468), _palm)
+
+
 func _draw() -> void:
 	var tip := _shield * SHIELD_TIP
 	_shadow(Vector2(201, 856), Vector2(220, 37), 0.66)
@@ -151,9 +180,8 @@ func _draw() -> void:
 	_part(Rect2(320, 400, 156, 224), Vector2(78, 532), Transform2D.IDENTITY)
 	_part(Rect2(320, 624, 156, 180), Vector2(64, 700), Transform2D.IDENTITY)
 	_part(Rect2(1112, 0, 168, 208), Vector2(236, 250), _sleeve)
-	_part(Rect2(1112, 208, 156, 132), Vector2(266, 380), _bracer)
-	_part(Rect2(1112, 452, 112, 112), Vector2(304, 468), _fingers)
-	_part(Rect2(1112, 340, 112, 112), Vector2(304, 468), _palm)
+	if not _hand_in_front:
+		_draw_free_hand()
 	_part(Rect2(320, 0, 300, 400), Vector2(80, 352), _skirt)
 	_part(Rect2(620, 0, 300, 300), Vector2(60, 170), _body)
 	_part(Rect2(704, 736, 112, 112), Vector2(68, 126), _ribbon)
@@ -164,6 +192,8 @@ func _draw() -> void:
 	_part(Rect2(640, 512, 274, 210), Vector2(96, 190), _body)
 	_part(Rect2(0, 600, 192, 204), Vector2(34, 198), _upper)
 	_part(Rect2(192, 600, 128, 120), Vector2(35, 310), _forearm)
+	if _hand_in_front:
+		_draw_free_hand()
 	_part(Rect2(920, 0, 192, 520), Vector2(8, 370), _shield)
 	# Пальцы лежат поверх обода, поэтому у кисти и щита одна привязка.
 	_part(Rect2(192, 720, 112, 90), Vector2(119, 362), _shield)

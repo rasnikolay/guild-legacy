@@ -55,6 +55,8 @@ pub struct Company {
     pub shield_bonus: BTreeMap<u64, Vec<u32>>,
     pub reactions: BTreeMap<(u64, HeroId), crate::skills::Branch>,
     pub reserves: BTreeMap<(u64, HeroId), crate::skills::Secondary>,
+    /// Явные места на старте вылазки. Хранятся до удаления её отчёта.
+    pub belts: BTreeMap<(u64, HeroId), [u8; 5]>,
     pub pairs: BTreeMap<u64, Vec<super::pairs::Choice>>,
     pub pair_results: BTreeMap<(u64, HeroId), super::pairs::Effect>,
     pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,
@@ -258,7 +260,7 @@ impl State {
                 paid_cycle: 0,
             },
         );
-        Ok(())
+        self.freeze_options(attempt).map_err(Error::Invalid)
     }
 
     pub(super) fn modes(
@@ -286,7 +288,7 @@ impl State {
                 self.loadouts.iter().any(|pair| {
                     let s = pair.selection();
                     pair.owner() == id
-                        && (s.secondary == Some(Secondary::Mend) || s.branch == Some(Branch::Medic))
+                        && (s.has_secondary(Secondary::Mend) || s.branch == Some(Branch::Medic))
                 })
             })
         })
@@ -441,12 +443,8 @@ impl State {
             if company.school_uses.len() != reports.len() || company.threats.is_empty() {
                 return Err(BAD);
             }
-            for (hero, counts) in formation.participants().zip(&company.school_uses) {
-                for (&n, total) in counts.iter().zip(self.skills.schools.uses(hero)) {
-                    if u64::from(n) > last.steps || u64::from(n.min(3)) > total {
-                        return Err(BAD);
-                    }
-                }
+            for (hero, &counts) in formation.participants().zip(&company.school_uses) {
+                self.validate_school_uses(hero, counts, last.steps)?;
             }
         }
         if !company.threats.is_empty() {
@@ -470,6 +468,20 @@ impl State {
             for (id, report) in formation.participants().zip(reports) {
                 roster.hero(id).map_err(|_| BAD)?;
                 report.validate(report.hero_hp > 0, last.steps)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn validate_school_uses(
+        &self,
+        hero: HeroId,
+        counts: [u32; 2],
+        steps: u64,
+    ) -> Result<(), &'static str> {
+        for (n, total) in counts.into_iter().zip(self.skills.schools.uses(hero)) {
+            if u64::from(n) > steps || u64::from(n.min(3)) > total {
+                return Err(BAD);
             }
         }
         Ok(())

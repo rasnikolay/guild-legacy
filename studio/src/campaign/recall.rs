@@ -111,6 +111,7 @@ impl State {
         for attempt in attempts {
             draft.recall_expedition(attempt)?;
         }
+        draft.refresh_circle();
         draft.validate()?;
         *self = draft;
         Ok(())
@@ -178,8 +179,7 @@ impl Company {
         self.shield_bonus.remove(&attempt);
         self.pairs.remove(&attempt);
         self.specializations.remove(&attempt);
-        self.reactions.retain(|(n, _), _| *n != attempt);
-        self.reserves.retain(|(n, _), _| *n != attempt);
+        self.clear_options(attempt);
     }
 
     fn stop_recalled_series(

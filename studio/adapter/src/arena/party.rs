@@ -26,6 +26,8 @@ pub(super) struct AllyStamp {
     attack: u32,
     health_bonus: u32,
     basic: [u32; 4],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    guild_timing: Option<(u8, bool)>,
 }
 
 impl Ally {
@@ -36,6 +38,7 @@ impl Ally {
             attack: self.stats.attack(),
             health_bonus: self.stats.health_bonus(),
             basic: basic_values(&self.stats),
+            guild_timing: self.stats.guild_timing(),
         }
     }
 }
@@ -72,6 +75,7 @@ impl Plan {
                 .position(|(_, build)| build.hero_id == id)
                 .ok_or("Состав и наборы героев не совпадают.")?;
             let (stats, build) = members.swap_remove(pos);
+            build.validate()?;
             if stats.attack() == 0 {
                 return Err("Недопустимые параметры героя.".into());
             }
@@ -125,11 +129,12 @@ impl Member {
             "role":if self.slot<2 {"front"} else {"back"},
             "hp":self.hero.hp,"max_hp":self.hero_max,"selected":self.selected,
             "equipment":equipment,"build":build,"cooldown_ticks":self.cooldown_until.saturating_sub(tick),
-            "secondary_ticks":self.secondary_until.saturating_sub(tick),
+            "secondary_ticks":self.secondary_ticks(tick),
             "brace_remaining":self.brace.remaining,"brace_blocked":self.brace_blocked,
             "blocked":self.blocked,"interrupted":self.interrupted,
             "useful_actions":self.useful,"mastery":mastery
         });
+        self.describe_slots(&mut view, tick);
         self.effects.describe(&mut view);
         self.pair.describe(&mut view);
         self.options.describe(&mut view);

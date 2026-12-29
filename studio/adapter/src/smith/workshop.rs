@@ -325,7 +325,8 @@ fn offer(
     };
     let roster = s.roster()?;
     let person = roster.hero(owner).map_err(|_| STALE)?;
-    let current = stats(s.inventory.equipped(owner).ok_or(STALE)?, &person.progress);
+    let current = stats(s.inventory.equipped(owner).ok_or(STALE)?, &person.progress)
+        .with_guild(s.circle.bonuses(owner));
     let selection = s
         .loadouts
         .iter()

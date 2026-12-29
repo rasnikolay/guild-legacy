@@ -32,6 +32,7 @@ fn team(ids: &[u64]) -> Vec<(Stats, Build)> {
             let gear = s.inventory.equipped(FOUNDER).unwrap();
             let build = Build {
                 hero_id: id(n),
+                belt: None,
                 secondary: match n {
                     1 => Some(Secondary::Sweep),
                     2 => Some(Secondary::BraceHit),

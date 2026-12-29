@@ -3,6 +3,7 @@ extends Control
 signal inspect_requested(actor: int)
 
 const Role := preload("res://r02/insignia/role.gd")
+const SkillStrip := preload("res://r02/fight/skill_strip.gd")
 const Impacts := preload("res://r02/field/impacts.gd")
 const PartyIntent := preload("res://r02/insignia/party_intent.gd")
 const Contact := preload("res://r02/field/contact.gd")
@@ -15,7 +16,9 @@ const FADED := Color("#9ba9ad")
 const PAPER := Color("#f4ead6")
 
 var _badges: Array[Role] = []
+var _strips: Array[SkillStrip] = []
 var _heroes: Array = []
+var _standalone := false
 var _colors := {}
 var _warned := {}
 var _pairs := {}
@@ -33,6 +36,10 @@ func _ready() -> void:
 		var badge := Role.new()
 		add_child(badge)
 		_badges.append(badge)
+	for i in 3:
+		var strip := SkillStrip.new()
+		add_child(strip)
+		_strips.append(strip)
 
 
 func _row_at(point: Vector2) -> int:
@@ -56,15 +63,46 @@ func _gui_input(event: InputEvent) -> void:
 			inspect_requested.emit(int(_heroes[index].actor_id))
 
 
+func set_ready_effect(enabled: bool) -> void:
+	for strip in _strips:
+		strip.set_ready_effect(enabled)
+
+
+static func uses_rows(view: Dictionary) -> bool:
+	return view.has("heroes") or SkillStrip.has_belt(view)
+
+
+func skill_text(actor: int) -> String:
+	for i in _heroes.size():
+		if int(_heroes[i].actor_id) == actor and _strips[i].visible:
+			return _strips[i].accessibility_description
+	return ""
+
+
 func present(view: Dictionary, contacts: Node2D) -> void:
 	_pairs.clear()
 	_heroes = view.get("heroes", [])
+	_standalone = _heroes.is_empty() and SkillStrip.has_belt(view)
+	if _standalone:
+		# В одиночном снимке нет строя. Шкала и пять мест лежат на верхнем уровне.
+		# В общем снимке номер числовой, а у участника и его роли — строковый.
+		var build: Dictionary = view.build.duplicate()
+		if not build.hero_id is String:
+			build.hero_id = str(int(build.hero_id))
+		_heroes = [{
+			"actor_id": 0, "hero_id": build.hero_id, "build": build,
+			"hp": view.hero_hp, "max_hp": view.hero_max, "slot_ticks": view.get("slot_ticks"),
+			"brace_remaining": view.get("brace_remaining", 0),
+		}]
 	visible = not _heroes.is_empty()
 	if not visible:
+		for strip in _strips:
+			strip.hide()
 		return
 	_finished = view.finished
 	_warned.clear()
-	_pairs = Impacts.pressure_pairs(view, contacts)
+	if not _standalone:
+		_pairs = Impacts.pressure_pairs(view, contacts)
 	# Те же контакты, что и у клинка. Пока след на поле, выбор следующей
 	# цели в расчёте ещё не является новым замахом.
 	_aims.clear()
@@ -92,6 +130,14 @@ func present(view: Dictionary, contacts: Node2D) -> void:
 	if ids.size() != _colors.size() or not _colors.has_all(ids):
 		_colors = Crest.palette(ids)
 	for i in _badges.size():
+		var strip := _strips[i]
+		if i < _heroes.size():
+			var solo := _heroes.size() == 1
+			strip.position = Vector2(88, 42) if solo else Vector2(358, row_center(i) - 11.5)
+			strip.size = Vector2(304, 26) if solo else Vector2(222, 23)
+			strip.present(_heroes[i], _finished, not solo)
+		else:
+			strip.hide()
 		var badge := _badges[i]
 		var id := Role.from_build(_heroes[i]) if i < _heroes.size() else ""
 		if badge.get_meta("role", "") != id:
@@ -211,6 +257,8 @@ func _readiness(hero: Dictionary) -> String:
 		return "Зал завершён"
 	if int(hero.hp) <= 0:
 		return "Выбыл"
+	if SkillStrip.has_belt(hero):
+		return SkillStrip.summary(hero)
 	var text := "Мощный " + _time(int(hero.cooldown_ticks))
 	if int(hero.brace_remaining) > 0:
 		text += "   Блок ×%d" % int(hero.brace_remaining)
@@ -249,7 +297,7 @@ func _draw() -> void:
 		var tint := Crest.TONES[style] if hp > 0 else FADED
 		var y := row_center(i)
 		var actor := int(hero.actor_id)
-		if _pairs.has(actor) or _warned.has(actor):
+		if not _standalone and (_pairs.has(actor) or _warned.has(actor)):
 			if _pairs.has(actor):
 				PartyIntent.draw_mark(self, Vector2(9, y), "pair", 1.0 if _pairs[actor] else 0.0)
 			else:
@@ -259,6 +307,15 @@ func _draw() -> void:
 			draw_rect(Rect2(18, y - 12, 29, 24), Color("#f3a185"), false, 1)
 		Crest.portrait(self, Vector2(32, y), style, 11)
 		var title := "№%s %s" % [hero.hero_id, Role.ROLES.get(Role.from_build(hero), "")]
+		var belt := _strips[i].visible
+		var state := ""
+		if belt:
+			if _finished or hp <= 0:
+				state = _readiness(hero)
+			elif int(hero.brace_remaining) > 0:
+				state = "Блок ×%d" % int(hero.brace_remaining)
+			if not solo and not state.is_empty():
+				title = "№%s %s" % [hero.hero_id, "Итог" if _finished else state]
 		var target := _target(hero)
 		var line := y - 14 if solo else y
 		var left := 88 if solo else 74
@@ -268,7 +325,7 @@ func _draw() -> void:
 		draw_rect(Rect2(bar, line - 10, width, 20), Color("#080f13"))
 		draw_rect(Rect2(bar, line - 10, width * clampf(float(hp) / total, 0, 1), 20), Color("#22594f"))
 		draw_string(font, Vector2(bar, line + 5), "%d / %d" % [hp, total], HORIZONTAL_ALIGNMENT_CENTER, width, 15, ink)
-		var seat: String = SLOTS[int(hero.slot)]
+		var seat: String = "" if _standalone else SLOTS[int(hero.slot)]
 		if solo:
 			var caption := ""
 			if target == "Группа":
@@ -276,11 +333,15 @@ func _draw() -> void:
 			elif not target.is_empty():
 				caption = ("Попал по №" if _landed.has(int(hero.actor_id)) else "Цель №") + target
 			draw_string(font, Vector2(402, line + 5), caption, HORIZONTAL_ALIGNMENT_LEFT, 160, 16, ink)
+			if not state.is_empty():
+				seat = state if seat.is_empty() or _finished else seat + " · " + state
 			draw_string(font, Vector2(402, y + 20), seat, HORIZONTAL_ALIGNMENT_LEFT, 160, 16, FADED)
-			draw_string(font, Vector2(left, y + 20), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 306, 17, ink)
+			if not belt:
+				draw_string(font, Vector2(left, y + 20), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 306, 17, ink)
 		else:
 			var place: String = seat.left(1) + seat.right(1)
 			if not target.is_empty():
 				place += " → " + target
 			draw_string(font, Vector2(292, y + 5), place, HORIZONTAL_ALIGNMENT_LEFT, 66, 14, ink)
-			draw_string(font, Vector2(360, y + 5), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 225, 14, ink)
+			if not belt:
+				draw_string(font, Vector2(360, y + 5), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 225, 14, ink)

@@ -269,11 +269,9 @@ impl Session {
             );
         }
         let gear = s.inventory.equipped(FOUNDER).ok_or(INVALID)?;
-        let stats = guild_systems::stats::stats(gear, &s.progress).for_chapter(
-            s.progress.level(),
-            r.lessons,
-            r.guard,
-        );
+        let stats = guild_systems::stats::stats(gear, &s.progress)
+            .with_guild(s.circle.bonuses(FOUNDER))
+            .for_chapter(s.progress.level(), r.lessons, r.guard);
         let bonus = s
             .loadouts
             .iter()
@@ -283,7 +281,8 @@ impl Session {
             .health_bonus();
         let selected = roster.hero(self.selected_hero).map_err(|_| INVALID)?;
         let equipped = s.inventory.equipped(self.selected_hero).ok_or(INVALID)?;
-        let current = guild_systems::stats::stats(equipped, &selected.progress);
+        let current = guild_systems::stats::stats(equipped, &selected.progress)
+            .with_guild(s.circle.bonuses(self.selected_hero));
         let view = json!({
             "collection":crate::gear_page::collections::view(self.selected_hero, &current, r),
             "heroes":parties::heroes(s)?, "limits": (1..=COUNT).map(capacity).collect::<Vec<_>>(),

@@ -13,6 +13,9 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
+#[cfg(test)]
+mod battle_flight;
+mod battle_set;
 mod follow_up;
 mod schools;
 mod tree;
@@ -164,7 +167,8 @@ fn details(
     after: Selection,
 ) -> Result<Details, String> {
     let progress = state.roster()?.hero(hero).map_err(|_| STALE)?.progress;
-    let stats = stats(state.inventory.equipped(hero).ok_or(STALE)?, &progress);
+    let stats = stats(state.inventory.equipped(hero).ok_or(STALE)?, &progress)
+        .with_guild(state.circle.bonuses(hero));
     let mastery = state.skills.record(hero).mastery;
     let [cover, sunder] = state.skills.schools.uses(hero);
     let watch = "Нужна школа Стража. Смена бесплатна.";
@@ -205,7 +209,7 @@ fn details(
         Action::Infirmary=>(after_training.into(),"Открывает лечение. Сохраните атаку для быстрых побед и поддержку для затяжного боя во втором наборе.".into()),
         Action::Secondary(Secondary::Mend)=>("Нужен лазарет. Смена бесплатна.".into(),format!("Вместо удара на {} по одиночной цели без щита восстанавливает до 5 здоровья. При потере от 3 выбирает наименьшую долю здоровья, в одиночку лечит себя. Стойкость даёт +5 здоровья, защита строя помогает в первом ряду.",after.single_damage(stats.basic(1,false)))),
         Action::Branch(Branch::Medic)=>(format!("Лазарет. {}",branch("Лечение",state.skills.support.healing(hero).mastery)),"Остаток тех же 5 единиц лечения переходит второму раненому. За 3 + 2 один зачёт.".into()),
-        Action::Specialize(..)|Action::ChoosePair(..)=>return Err(STALE.into()),
+        Action::Belt(_)|Action::Specialize(..)|Action::ChoosePair(..)=>return Err(STALE.into()),
         Action::PairStudy=>("После победы у воды или у мастерских.".into(),"В каждом наборе можно выбрать защиту или темп. Две первые заточки отдельно стоят 6 золота и 4 металла.".into()),
         Action::Study(node)=>crate::company::specialties::study(node),
         Action::Training => ("После первой полной победы. Оплата один раз для всей гильдии.".into(),TRAINING_EFFECT.into()),
@@ -223,16 +227,16 @@ fn details(
             let plain=after.single_damage(stats.basic(1,false));
             (breach.into(),format!("Против одной цели со щитом 12 снимет {shield} щита и {hp} здоровья. Без щита — {plain} здоровья."))
         }
-        Action::Passive(Passive::FormationGuard) => (watch.into(),"Если по герою одновременно бьют двое или больше, каждый удар после блоков слабее ещё на 1, до нуля. Заменяет прежнее пассивное умение.".into()),
-        Action::Passive(Passive::Focus) => (breach.into(),format!("Обычный урон против единственной цели +2. Без щита получится {}. Заменяет прежнее пассивное умение.",after.single_damage(stats.basic(1,false)))),
+        Action::Passive(Passive::FormationGuard) => (watch.into(),"Если по герою одновременно бьют двое или больше, каждый удар после блоков слабее ещё на 1, до нуля.".into()),
+        Action::Passive(Passive::Focus) => (breach.into(),format!("Обычный урон против единственной цели +2. Без щита получится {}.",after.single_damage(stats.basic(1,false)))),
         Action::Branch(Branch::Warden) => (format!("Школа Стража. {}",branch("Прикрытие",cover)), "Прикрытие защитит ещё одного живого участника строя. Заменяет прежнюю ветвь.".into()),
         Action::Branch(Branch::Breaker) => (format!("Школа Пробойника. {}",branch("Пробой",sunder)), "Пробой снимет до 10 щита вместо 6. Остаток усиления не переходит в урон по здоровью. Заменяет прежнюю ветвь.".into()),
-        Action::Secondary(Secondary::Sweep) => (training.into(),format!("Против пары без щитов — {group} и {second} урона. Займёт вторую активную ячейку.")),
-        Action::Secondary(Secondary::BraceHit) => (training.into(),format!("Против пары без щитов — {group} урона одной цели. Ослабляет {block} на 2, до нуля. Займёт вторую активную ячейку.")),
-        Action::Passive(Passive::Momentum) => (training.into(),format!("Против группы +1 к обычному урону до деления, без щитов получится {group}. Заменяет прежнее пассивное умение.")),
-        Action::Passive(Passive::Vigor) => (training.into(),"Начальное здоровье +5. Заменяет прежнее пассивное умение.".into()),
+        Action::Secondary(Secondary::Sweep) => (training.into(),format!("Против пары без щитов — {group} и {second} урона.")),
+        Action::Secondary(Secondary::BraceHit) => (training.into(),format!("Против пары без щитов — {group} урона одной цели. Ослабляет {block} на 2, до нуля.")),
+        Action::Passive(Passive::Momentum) => (training.into(),format!("Против группы +1 к обычному урону до деления, без щитов получится {group}.")),
+        Action::Passive(Passive::Vigor) => (training.into(),"Начальное здоровье +5.".into()),
         Action::Branch(Branch::Assault) => {
-            let effect = if current.secondary != Some(Secondary::Sweep) {
+            let effect = if !current.has_secondary(Secondary::Sweep) {
                 "Усиливает второе попадание Размаха. Ветвь сменится бесплатно. Основной приём останется прежним. Против одного врага Размах не срабатывает.".to_owned()
             } else if current.branch == Some(Branch::Assault) {
                 format!("Размах уже усилен. По паре без щитов — {group} + {second}. Против одного врага не срабатывает.")
@@ -245,8 +249,28 @@ fn details(
         },
         Action::Branch(Branch::Defense) => (branch("Защитный удар",mastery[3]),"Защитный удар прикроет от двух следующих ударов вместо одного. Заменяет прежнюю ветвь.".into()),
     };
+    if matches!(action, Action::Secondary(_) | Action::Passive(_)) {
+        let before = current.slots();
+        if let Some(i) = after
+            .slots()
+            .iter()
+            .zip(before)
+            .position(|(new, old)| *new != old)
+        {
+            let number = i + 1;
+            if before[i] == 0 {
+                effect.push_str(&format!(" Займёт место {number} в боевом наборе."));
+            } else {
+                let name = crate::company::skill_name(before[i]);
+                effect.push_str(&format!(" В месте {number} заменит «{name}»."));
+            }
+        }
+    }
     let changed = sets.selection().secondary != after.secondary;
-    if changed && sets.reserve().is_some() {
+    if sets
+        .reserve()
+        .is_some_and(|skill| changed || !after.fits_reserve(skill))
+    {
         effect.push_str(" Текущий резерв снимется.");
     }
     if (changed || sets.selection().branch != after.branch) && sets.reaction().is_some() {
@@ -315,6 +339,7 @@ impl Session {
             .find(|pair| pair.owner() == self.selected_hero)
             .ok_or(STALE)?;
         let current = sets.selection();
+        self.add_battle_set(view, sets)?;
         let [basic, power, sweep, brace] = book
             .record(self.selected_hero)
             .mastery
@@ -621,7 +646,8 @@ mod branch_preview {
     }
 
     fn damage(s: &State) -> (u32, u32) {
-        let stats = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+        let stats = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress)
+            .with_guild(s.circle.bonuses(FOUNDER));
         s.loadouts[0].selection().sweep_damage(&stats)
     }
 

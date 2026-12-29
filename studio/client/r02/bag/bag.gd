@@ -1254,7 +1254,7 @@ func _preview(row: Dictionary) -> void:
 				break
 	var shown := row.duplicate()
 	shown.owner = _hero_names.get(row.get("owner_id"),row.owner) if not row.owner.is_empty() else ""
-	_pair.present(worn,shown,hero)
+	_pair.present(worn,shown,hero,_reduced_motion)
 	if not hero.is_empty() and row.owner.is_empty(): _score.present(row)
 
 

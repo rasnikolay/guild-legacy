@@ -13,6 +13,9 @@ const UI := preload("res://studio/design/ui.gd")
 const WIDTH := 228
 const GAP := 14
 const RIGHT := WIDTH + GAP
+const SCORE_COLUMN := 112
+const SCORE_HEIGHT := 54
+const CHANGE_TIME := 0.17
 const MID := HORIZONTAL_ALIGNMENT_CENTER
 const END := HORIZONTAL_ALIGNMENT_RIGHT
 const START := HORIZONTAL_ALIGNMENT_LEFT
@@ -34,10 +37,53 @@ var _pitch := 0
 var _footnote := false
 var _score := {}
 var _show_score := false
+var _choice := Control.new()
+var _choice_art: Art
+var _choice_id := ""
+var _phase := 1.0
+var reduced_motion := false:
+	set(value):
+		reduced_motion = value
+		if value: _settle()
 
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	set_process(false)
+	# Только знак и свет на правой полосе. Подписи, рамки и надетая вещь
+	# остаются на месте и не перерисовываются на каждом шаге перехода.
+	_choice.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_choice, false, Node.INTERNAL_MODE_FRONT)
+	_choice.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_choice_art = Art.new(_choice)
+	_choice.draw.connect(_draw_choice)
+	visibility_changed.connect(_settle)
+
+
+func _update_choice() -> void:
+	# У двух одноимённых экземпляров могут совпасть все свойства, кроме id.
+	var id: String = _items[1].get("id", "")
+	if id != _choice_id:
+		var swap := not id.is_empty() and not _choice_id.is_empty()
+		_choice_id = id
+		_pose(0.0 if swap and not reduced_motion and is_visible_in_tree() else 1.0)
+	else:
+		_choice.queue_redraw()
+
+
+func _pose(phase: float) -> void:
+	_phase = phase
+	_choice.self_modulate.a = lerpf(0.56, 1.0, smoothstep(0.0, 1.0, phase))
+	_choice.queue_redraw()
+	set_process(phase < 1.0)
+
+
+func _settle() -> void:
+	if _phase < 1.0: _pose(1.0)
+
+
+func _process(delta: float) -> void:
+	_pose(minf(1.0, _phase + delta / CHANGE_TIME))
 
 
 static func rating(item: Dictionary) -> Dictionary:
@@ -109,7 +155,7 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 		for i in lines.size():
 			_text("Threshold" if i==0 else "NextThreshold",Rect2(0,size.y-23*(lines.size()-i),size.x,23),lines[i],16,Art.PAPER)
 	_show_score = not _score.is_empty() and (affected or not _on_cards(_score))
-	_bottom = int(size.y) - (54 if _show_score else 0) - footer
+	_bottom = int(size.y) - (SCORE_HEIGHT if _show_score else 0) - footer
 	var lines: Array = Collection.rows(chosen) if affected else chosen.get("comparison",[])
 	var metric: String = "Удар без щита и ОЗ" if affected else chosen.get("metric","")
 	_effects(metric,lines,stock,affected)
@@ -125,6 +171,7 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 		_text("Score",Rect2(112,_bottom,246,24),title_score,17,Art.PAPER,MID,true,hint)
 		_text("Delta",Rect2(112,_bottom+24,246,26),_score.delta,22,ink,MID,true,hint)
 		_text("After",Rect2(358,_bottom,112,40),_score.after,24,ink,MID,true,hint)
+	_update_choice()
 	queue_redraw()
 
 
@@ -322,14 +369,49 @@ func _card(index: int) -> void:
 		if not extra.is_empty(): _labels[key+"Extra"].accessibility_name = extra
 
 
+func _icon_at(x: int) -> Vector2:
+	return Vector2(x+WIDTH/2 if _stacked else x+10+_radius, _icons_y)
+
+
+# Та же шкала, что в Finish.score_base. Длина с первого кадра соответствует
+# новой оценке. Меняется только освещение внутри уже заполненного отрезка.
+func _score_span() -> float:
+	if not _show_score or not _score.before.is_valid_int() or not _score.after.is_valid_int(): return 0.0
+	var before := int(_score.before)
+	var after := int(_score.after)
+	if before < 0 or after <= 0: return 0.0
+	return float(SCORE_COLUMN - 16) * after / maxi(before, after)
+
+
+func _score_light(u: float) -> Color:
+	var light := smoothstep(u * 0.5, u * 0.5 + 0.5, _phase)
+	var shade := Color(0.06, 0.12, 0.15, 0.68 * (1.0 - light))
+	return shade.lerp(Color(1.0, 0.98, 0.88, 0.24), 4.0 * light * (1.0 - light))
+
+
+func _draw_choice() -> void:
+	if _items.size() < 2: return
+	_choice_art.showpiece(_icon_at(RIGHT), _slot, _items[1], _radius-4 if _stacked else _radius)
+	if _phase >= 1.0: return
+	var span := _score_span()
+	if span <= 0.0: return
+	var start := Vector2(size.x - SCORE_COLUMN + 8, _bottom + SCORE_HEIGHT - 11)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in 9:
+		var u := i / 8.0
+		points.append(start + Vector2.RIGHT * span * u)
+		colors.append(_score_light(u))
+	_choice.draw_polyline_colors(points, colors, 4.0, true)
+
+
 func _draw() -> void:
 	if _show_score:
-		Finish.score_base(self,Rect2(0,_bottom,size.x,54),_score,TONES.get(_score.tone,Art.PAPER),112)
+		Finish.score_base(self,Rect2(0,_bottom,size.x,SCORE_HEIGHT),_score,TONES.get(_score.tone,Art.PAPER),SCORE_COLUMN)
 	for i in _items.size():
 		var x := RIGHT if i == 1 else 0
 		Finish.plate(self,Rect2(x,_top,WIDTH,_cards_end-_top),i == 1 and not _items[i].is_empty())
-		var center := x+WIDTH/2 if _stacked else x+10+_radius
-		var at := Vector2(center,_icons_y)
+		var at := _icon_at(x)
 		if _stacked:
 			var tint := _art.tint(_items[i]) if not _items[i].is_empty() else UI.RULE
 			Finish.socket(self,at,_radius,tint,_items[i].is_empty())
@@ -337,4 +419,5 @@ func _draw() -> void:
 			draw_line(Vector2(x+12,_cards_end-36),Vector2(x+WIDTH-12,_cards_end-36),UI.RULE)
 		if _stacked or _footnote:
 			draw_line(Vector2(x+12,_rows_y-4),Vector2(x+WIDTH-12,_rows_y-4),UI.RULE)
-		_art.showpiece(at,_slot,_items[i],_radius-4 if _stacked else _radius)
+		if i == 0:
+			_art.showpiece(at,_slot,_items[i],_radius-4 if _stacked else _radius)

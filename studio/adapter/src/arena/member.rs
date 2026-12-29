@@ -1,5 +1,6 @@
 //! Один герой в текущем зале. Положение и идентификатор участника не меняются
 //! при гибели соседа. Расходы и награды остаются в кампании.
+use super::skills::Active;
 use super::*;
 use guild_systems::ids::HeroId;
 
@@ -13,7 +14,15 @@ pub(super) struct Member {
     pub selected: u32,
     pub focused_power: bool,
     pub cooldown_until: u64,
+    pub power_total: u64,
+    pub secondary_total: u64,
+    pace: u8,
+    echo_ready: bool,
+    echo_pending: Option<Active>,
+    // Ускорения меняют только последний запущенный вторичный приём.
     pub secondary_until: u64,
+    last_secondary: Option<Secondary>,
+    other_until: [u64; 5],
     pub brace: Brace,
     pub cover: schools::Cover,
     pub effects: specializations::Effects,
@@ -42,12 +51,16 @@ impl Member {
         build: Option<Build>,
         base: u32,
     ) -> Result<Self, String> {
+        if let Some(b) = build {
+            b.validate()?;
+        }
         let hero_max = stats
             .start_hp(base)
             .saturating_add(build.map_or(0, Build::health_bonus));
         if hero_max == 0 || stats.attack() == 0 {
             return Err("Недопустимые параметры героя.".into());
         }
+        let (pace, echo_ready) = stats.guild_timing().unwrap_or_default();
         Ok(Self {
             actor,
             slot,
@@ -60,7 +73,14 @@ impl Member {
             selected: HERO,
             focused_power: false,
             cooldown_until: 0,
+            power_total: Self::interval(COOLDOWN_TICKS, pace),
+            secondary_total: Self::interval(SECONDARY_TICKS, pace),
+            pace,
+            echo_ready,
+            echo_pending: None,
             secondary_until: 0,
+            last_secondary: build.and_then(|b| b.secondary),
+            other_until: [0; 5],
             brace: Brace::default(),
             cover: schools::Cover::default(),
             effects: Default::default(),
@@ -104,29 +124,102 @@ impl Member {
         .map(|e| e.base.id)
     }
 
+    fn ready_at(&self, skill: Secondary) -> u64 {
+        if self.last_secondary == Some(skill) {
+            self.secondary_until
+        } else {
+            self.other_until[skill as usize]
+        }
+    }
+
+    // В прежнем поле интерфейса остаётся откат именно первого приёма.
+    pub(super) fn secondary_ticks(&self, tick: u64) -> u64 {
+        self.build
+            .and_then(|b| b.secondary)
+            .map_or(0, |skill| self.ready_at(skill).saturating_sub(tick))
+    }
+
+    fn interval(base: u64, pace: u8) -> u64 {
+        // Округление до ближайшего шага общей шкалы боя.
+        (base * u64::from(100 - pace) + 50) / 100
+    }
+
+    fn interval_after(&mut self, skill: Active, base: u64) -> u64 {
+        // Первый активный приём готов к повтору на следующем решении.
+        // Остальные отсчёты независимы, даже если цель повтора пока недоступна.
+        if std::mem::take(&mut self.echo_ready) {
+            self.echo_pending = Some(skill);
+            return 0;
+        }
+        let interval = Self::interval(base, self.pace);
+        if self.echo_pending == Some(skill) {
+            self.echo_pending = None;
+            2 * interval
+        } else {
+            interval
+        }
+    }
+
+    pub(super) fn start_secondary(&mut self, skill: Secondary, tick: u64) {
+        if let Some(previous) = self.last_secondary.replace(skill)
+            && previous != skill
+        {
+            self.other_until[previous as usize] = self.secondary_until;
+        }
+        let cooldown = self.effects.cooldown();
+        self.secondary_total = self.interval_after(Active::Skill(skill), cooldown);
+        self.secondary_until = tick + self.secondary_total;
+    }
+
+    pub(super) fn describe_slots(&self, view: &mut Value, tick: u64) {
+        if let Some(slots) = self.build.and_then(|b| b.belt) {
+            view["slot_ticks"] = json!(slots.map(|code| {
+                match Active::from_code(code) {
+                    Some(Active::Power) => self.cooldown_until,
+                    Some(Active::Skill(skill)) => self.ready_at(skill),
+                    None => 0,
+                }
+                .saturating_sub(tick)
+            }));
+        }
+    }
+
+    pub(super) fn next_active(&self, targets: &[Foe], tick: u64, wounded: bool) -> Option<Active> {
+        let Some(build) = self.build else {
+            return (tick >= self.cooldown_until).then_some(Active::Power);
+        };
+        let group = targets.iter().filter(|e| e.health.hp > 0).nth(1).is_some();
+        build.actions().find(|action| match action {
+            Active::Power => tick >= self.cooldown_until,
+            Active::Skill(skill) => {
+                tick >= self.ready_at(*skill) && skill.available(group, wounded)
+            }
+        })
+    }
+
     pub fn prepare(&mut self, targets: &[Foe], tick: u64) -> (Move, Vec<u32>) {
         self.effects.note_decision(tick, self.secondary_until);
         let primary = self.selected;
-        let others = targets
-            .iter()
-            .filter(|e| e.health.hp > 0 && e.base.id != primary)
-            .map(|e| e.base.id);
-        if tick >= self.cooldown_until {
-            self.cooldown_until = tick + COOLDOWN_TICKS;
-            if self.focused_power {
-                return (Move::Power, vec![primary]);
+        match self.next_active(targets, tick, false) {
+            Some(Active::Power) => {
+                self.power_total = self.interval_after(Active::Power, COOLDOWN_TICKS);
+                self.cooldown_until = tick + self.power_total;
+                let others = targets
+                    .iter()
+                    .filter(|e| !self.focused_power && e.health.hp > 0 && e.base.id != primary)
+                    .map(|e| e.base.id);
+                return (
+                    Move::Power,
+                    std::iter::once(primary).chain(others).collect(),
+                );
             }
-            return (
-                Move::Power,
-                std::iter::once(primary).chain(others).collect(),
-            );
-        }
-        if tick >= self.secondary_until
-            && let Some(attack) =
-                self.secondary_attack(self.build.and_then(|b| b.secondary), targets)
-        {
-            self.secondary_until = tick + self.effects.cooldown();
-            return attack;
+            Some(Active::Skill(skill)) => {
+                if let Some(attack) = self.secondary_attack(Some(skill), targets) {
+                    self.start_secondary(skill, tick);
+                    return attack;
+                }
+            }
+            None => {}
         }
         (Move::Basic, vec![primary])
     }
@@ -141,12 +234,12 @@ impl Member {
             .iter()
             .find(|e| e.health.hp > 0 && e.base.id != primary)
             .map(|e| e.base.id);
-        match choice {
-            Some(Secondary::Sweep) => other.map(|id| (Move::Sweep, vec![primary, id])),
-            Some(Secondary::BraceHit) => Some((Move::BraceHit, vec![primary])),
-            Some(Secondary::Cover) if other.is_some() => Some((Move::Cover, vec![primary])),
-            Some(Secondary::Sunder) if other.is_none() => Some((Move::Sunder, vec![primary])),
-            Some(Secondary::Cover | Secondary::Sunder | Secondary::Mend) | None => None,
+        match choice.filter(|skill| skill.available(other.is_some(), false))? {
+            Secondary::Sweep => other.map(|id| (Move::Sweep, vec![primary, id])),
+            Secondary::BraceHit => Some((Move::BraceHit, vec![primary])),
+            Secondary::Cover => Some((Move::Cover, vec![primary])),
+            Secondary::Sunder => Some((Move::Sunder, vec![primary])),
+            Secondary::Mend => None,
         }
     }
 

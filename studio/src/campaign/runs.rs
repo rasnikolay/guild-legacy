@@ -199,14 +199,7 @@ impl State {
                 self.trails.company.volleys.remove(&last.attempt);
                 self.trails.company.moments.remove(&last.attempt);
                 self.trails.company.retries.remove(&last.attempt);
-                self.trails
-                    .company
-                    .reactions
-                    .retain(|(n, _), _| *n != last.attempt);
-                self.trails
-                    .company
-                    .reserves
-                    .retain(|(n, _), _| *n != last.attempt);
+                self.trails.company.clear_options(last.attempt);
                 self.trails
                     .company
                     .pair_results
@@ -241,14 +234,7 @@ impl State {
             self.trails.company.volleys.remove(&expired.end.attempt);
             self.trails.company.moments.remove(&expired.end.attempt);
             self.trails.company.retries.remove(&expired.end.attempt);
-            self.trails
-                .company
-                .reactions
-                .retain(|(n, _), _| *n != expired.end.attempt);
-            self.trails
-                .company
-                .reserves
-                .retain(|(n, _), _| *n != expired.end.attempt);
+            self.trails.company.clear_options(expired.end.attempt);
             self.trails
                 .company
                 .pair_results
@@ -312,6 +298,14 @@ impl State {
             }
             for (r, t) in reports.iter().zip(&row.threats) {
                 t.validate(r, end.steps)?;
+            }
+            for (hero, &counts) in formation.participants().zip(&row.schools) {
+                if c.belts.contains_key(&(end.attempt, hero)) {
+                    if row.threats.is_empty() {
+                        return Err(BAD);
+                    }
+                    self.validate_school_uses(hero, counts, end.steps)?;
+                }
             }
             if let Some(d) = row.selection {
                 if d.key != row.key

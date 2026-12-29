@@ -117,12 +117,7 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
     let point = state.active.ok_or("Нет активной встречи.")?;
     let route = state.trails.current;
     if let Some(run) = state.run() {
-        let members = crate::company::members(
-            &state.roster()?,
-            &state.inventory,
-            &state.loadouts,
-            &run.formation,
-        )?;
+        let members = crate::company::guild_members(state, &run.formation)?;
         let plan = if let Some(mission) = &run.mission {
             let mut scenario = super::atlas::scenario(mission)?;
             if state.trails.rules == Rules::Tactics {
@@ -161,6 +156,7 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
             .ok_or("Снаряжение недоступно.")?;
         (stats(gear, &state.progress), 0)
     };
+    let stats = stats.with_guild(state.circle.bonuses(FOUNDER));
     let plan = match state.trails.rules {
         Rules::Party | Rules::Scenario | Rules::Tactics => return Err("Нет состава похода.".into()),
         Rules::Classic => Plan::new(route, point.encounter, stats, 17, CLASSIC_RULES)?,

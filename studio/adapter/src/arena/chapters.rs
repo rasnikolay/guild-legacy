@@ -195,7 +195,7 @@ pub(crate) fn fight_in(
 ) -> Result<ResultRow, String> {
     let e = Encounter::new(stage);
     let roster = s.roster()?;
-    let mut members = company::members(&roster, &s.inventory, &s.loadouts, &formation)?;
+    let mut members = company::guild_members(s, &formation)?;
     let road = &s.trails.chapters;
     for (stats, build) in &mut members {
         let level = roster

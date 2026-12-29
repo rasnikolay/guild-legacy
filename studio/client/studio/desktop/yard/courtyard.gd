@@ -2,6 +2,7 @@ extends "res://places/a/yard.gd"
 
 const Daylight := preload("res://studio/daylight.gd")
 const Mill := preload("mill.gd")
+const Rainstones := preload("rainstones.gd")
 const Ranger := preload("res://actors/courtyard/ranger.gd")
 const Fittings := preload("fittings.gd")
 const Sill := preload("sill.gd")
@@ -18,6 +19,7 @@ const BY_HEALER := Vector2(650, 395)
 const BY_WALL := Vector2(1094, 438)
 const Geometry := preload("geometry.gd")
 const PANORAMA := preload("yard.png")
+const Parallax := preload("parallax.gd")
 const COALS := Vector2(1459, 426) * Geometry.FRAME / Vector2(1672, 940)
 # Горячая кромка на исходном холсте у (1417, 441). Ниже уже нарисовано
 # основание наковальни, справа горн. Привязка общая для обеих фаз.
@@ -31,6 +33,8 @@ var _ranger: Ranger
 var _warden: Warden
 var _medic: Medic
 var _still := false
+var _wetness := 0.0
+var _chime_wind := 0.0
 
 
 class SoftLayer extends CanvasGroup:
@@ -63,7 +67,7 @@ class PracticePost extends "res://places/a/yard.gd":
 			_founder_board(shade)
 
 
-func install(location: Node2D) -> void:
+func install(location: Node2D) -> Parallax:
 	# У прежней террасы верхние 100 пикселей были за кадром. У новой
 	# панорамы весь рисунок соответствует одному прямоугольнику мира.
 	var depth: Sprite2D = location.get_node("Depth")
@@ -71,6 +75,8 @@ func install(location: Node2D) -> void:
 	depth.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	depth.position = Vector2.ZERO
 	depth.scale = Geometry.FRAME / PANORAMA.get_size()
+	var parallax := Parallax.new(depth)
+	depth.add_child(parallax)
 	# Оставить отражения на мостовой между ступенями и ближней стеной.
 	var wet: Sprite2D = location.get_node("Wet")
 	wet.position = Vector2(516, 330)
@@ -100,6 +106,7 @@ func install(location: Node2D) -> void:
 	add_child(_warden)
 	_painted = true
 	queue_redraw()
+	return parallax
 
 
 func configure(forge: bool, training: bool, drill: bool, founder_role := "") -> void:
@@ -109,19 +116,23 @@ func configure(forge: bool, training: bool, drill: bool, founder_role := "") -> 
 
 
 func set_daylight(sky: Daylight) -> void:
+	if _still != sky.reduced or absf(_wetness - sky.wetness) > 0.003 or (_wetness != 0.0 and sky.wetness == 0.0):
+		_wetness = sky.wetness
+		queue_redraw()
 	_still = sky.reduced
-	set_environment(sky.motion, sky.conditions)
+	_chime_wind = sky.wind_at(BY_WALL.x)
+	set_environment(sky.motion, sky.at(757.0))
 	if _painted:
-		_mill.sample(sky.motion, sky.conditions, sky.reduced)
+		_mill.sample(sky.motion, sky.at(1230.0), sky.reduced)
 		# Стрела привязана к центру самой стойки при любом положении камеры.
 		var target := Vector2.ZERO
 		if _training and not sky.reduced:
 			target = _ranger.to_local(_post.to_global(PracticePost.CENTER))
-		_ranger.sample(sky.motion, sky.conditions, sky.reduced, target)
-		_warden.sample(sky.motion, sky.conditions, sky.reduced)
+		_ranger.sample(sky.motion, sky.at(BY_TARGET.x), sky.reduced, target)
+		_warden.sample(sky.motion, sky.at(BY_GATE.x), sky.reduced)
 		_medic.visible = infirmary
 		if infirmary:
-			_medic.sample(sky.motion, sky.conditions, sky.reduced)
+			_medic.sample(sky.motion, sky.at(BY_TENT.x), sky.reduced)
 
 
 func set_environment(seconds: float, sky: Vector3) -> void:
@@ -138,6 +149,7 @@ func _draw() -> void:
 	# подвижные детали и изменения, которые приходят со снимком двора.
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("6582a6").lerp(Color.WHITE, day)
+	Rainstones.paint(self, _time, _sun, _rain, _wind, _wetness, _still)
 	_workshop(shade, day)
 	if infirmary:
 		_footing(Vector2(569, 387), 43, day)
@@ -153,7 +165,7 @@ func _draw() -> void:
 	if _mark != Mark.NONE:
 		Sill.paint(self, shade, day, _mark, threshold_weight)
 	if _chimes:
-		Fittings.chimes(self, BY_WALL, shade, _time, 0.0 if _still else _wind)
+		Fittings.chimes(self, BY_WALL, shade, _time, _chime_wind)
 	if _paired:
 		Fittings.rack(self, BY_TRAINING, shade)
 	if _bench:

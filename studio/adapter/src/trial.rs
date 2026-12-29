@@ -16,6 +16,7 @@
 
 use guild_systems::{
     campaign::{FOUNDER, State},
+    circle::Bonuses,
     growth::PersonalProgress,
     ids::{HeroId, ItemId},
     inventory::{Inventory, InventoryError, Item, ItemDef, ItemSpec, Property, Quality, Slot},
@@ -65,8 +66,15 @@ pub(crate) fn view_at(
             "candidate",
             "Надето",
             "После замены",
-            replacement(&s.inventory, hero, &person.progress, id, slot)
-                .map_err(|_| "Для сравнения выберите вещь со склада.")?,
+            replacement(
+                &s.inventory,
+                hero,
+                &person.progress,
+                s.circle.bonuses(hero),
+                id,
+                slot,
+            )
+            .map_err(|_| "Для сравнения выберите вещь со склада.")?,
         ),
     };
     let attack = comparison.attack();
@@ -146,6 +154,7 @@ fn replacement(
     inventory: &Inventory,
     hero: HeroId,
     progress: &PersonalProgress,
+    guild: Bonuses,
     id: ItemId,
     slot: Option<Slot>,
 ) -> Result<Comparison, InventoryError> {
@@ -157,7 +166,9 @@ fn replacement(
         .iter()
         .find(|item| item.id() == id)
         .ok_or(InventoryError::NotInStorage)?;
-    stats::stats(equipped, progress).compare_item_at(item, slot.unwrap_or(item.slot()))
+    stats::stats(equipped, progress)
+        .with_guild(guild)
+        .compare_item_at(item, slot.unwrap_or(item.slot()))
 }
 
 // Только учебный инвентарь. Обе вещи проходят те же проверки, что и при выдаче.
@@ -176,6 +187,7 @@ fn control() -> Result<Comparison, InventoryError> {
         &inventory,
         FOUNDER,
         &PersonalProgress::default(),
+        Bonuses::default(),
         other.id,
         None,
     )
@@ -280,6 +292,7 @@ mod tests {
             journal: None,
             trails: Default::default(),
             skills: Default::default(),
+            circle: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
         }
@@ -343,6 +356,42 @@ mod tests {
         assert_eq!(hits[1]["hp_loss"], 0);
         assert_eq!(hits[2]["shield"], 0);
         assert_eq!(hits[2]["hp_loss"], 8);
+    }
+
+    #[test]
+    fn примерка_должна_учесть_круг_выбранного_героя_на_обоих_клинках() {
+        use guild_systems::{campaign::Command, circle::Circle, roster::company::Change};
+
+        let ally = HeroId::new(2).unwrap();
+        let s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let mut s = s
+            .apply(s.revision, Command::Company(Change::Join(ally)))
+            .unwrap()
+            .unwrap();
+        let id = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Blade,
+                base: 8,
+                quality: Quality::Gray,
+                property: None,
+            })
+            .unwrap()
+            .id;
+        // Разные прибавки основателю и спутнику, вещь для примерки одна и та же.
+        s.circle = Circle::restore(&[(75, 1), (110, 2)], 1, 0, 0).unwrap();
+        let founder = view_for(&s, FOUNDER, Some(id)).unwrap();
+        let guest = view_for(&s, ally, Some(id)).unwrap();
+        assert_eq!(
+            founder["scenarios"][2]["forecast"],
+            json!({"before":4,"after":9,"delta":5})
+        );
+        assert_eq!(
+            guest["scenarios"][2]["forecast"],
+            json!({"before":5,"after":10,"delta":5})
+        );
+        assert_eq!(guest["scenarios"][1]["forecast"]["after"], 8);
+        assert_eq!(guest["start_hp"]["after"], 31);
     }
 
     #[test]

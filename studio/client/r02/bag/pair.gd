@@ -3,27 +3,37 @@ extends Control
 const Art := preload("res://r02/gear/art.gd")
 const Finish := preload("res://r02/gear/finish.gd")
 const UI := preload("res://studio/design/ui.gd")
+const GLINT_TIME := 0.16
+const GLINT_PEAK := 0.04
 
 var _art := Art.new(self)
 var _items: Array[Dictionary] = []
 var _plates: Array[Rect2] = []
 var _sockets: Array[Rect2] = []
 var _labels := {}
+var _rim := Panel.new()
+var _selected_id := ""
+var _elapsed := GLINT_TIME
+var _initial_light := 0.0
 
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	resized.connect(_arrange)
+	_rim.mouse_filter = MOUSE_FILTER_IGNORE
+	_rim.hide()
+	add_child(_rim, false, Node.INTERNAL_MODE_BACK)
+	resized.connect(_resize)
+	visibility_changed.connect(_visibility)
 	hide()
 
 
 func _ready() -> void:
 	# Масштаб текста может измениться при прежнем размере колонки.
-	get_window().size_changed.connect(_arrange)
-	_arrange()
+	get_window().size_changed.connect(_resize)
+	_resize()
 
 
-func present(worn: Dictionary, item: Dictionary, hero: String) -> void:
+func present(worn: Dictionary, item: Dictionary, hero: String, reduced_motion := false) -> void:
 	if item.is_empty():
 		clear()
 		return
@@ -35,13 +45,67 @@ func present(worn: Dictionary, item: Dictionary, hero: String) -> void:
 	accessibility_name = "Сравнение вещей" if _items.size() == 2 else "Выбранная вещь"
 	_arrange()
 	show()
+	var id: String = item.get("id", "")
+	if reduced_motion or not is_visible_in_tree() or id.is_empty() or _selected_id.is_empty():
+		_elapsed = GLINT_TIME
+	elif id != _selected_id:
+		_initial_light = _light()
+		_elapsed = 0.0
+	_selected_id = id if is_visible_in_tree() else ""
+	_update_rim()
 
 
 func clear() -> void:
+	_items.clear()
 	hide()
 	accessibility_name = ""
-	_items.clear()
 	_arrange()
+
+
+func _visibility() -> void:
+	if is_visible_in_tree():
+		# Родитель может вернуться с прежней парой без нового present().
+		if _selected_id.is_empty() and not _items.is_empty():
+			_selected_id = _items[-1].get("id", "")
+		return
+	_update_rim()
+	# При осмотре Сумка вызывает clear() и present() подряд, в том числе
+	# при повторном фокусе. Сбрасываем выбор, только если пара осталась пустой.
+	if _items.is_empty():
+		_forget_if_hidden.call_deferred()
+	else:
+		_forget_if_hidden()
+
+
+func _forget_if_hidden() -> void:
+	if is_visible_in_tree(): return
+	_selected_id = ""
+	_elapsed = GLINT_TIME
+
+
+func _resize() -> void:
+	_elapsed = GLINT_TIME
+	_update_rim()
+	_arrange()
+
+
+func _process(delta: float) -> void:
+	_elapsed = minf(_elapsed + delta, GLINT_TIME)
+	_update_rim()
+
+
+func _light() -> float:
+	if _elapsed < GLINT_PEAK:
+		return lerpf(_initial_light, 1.0, smoothstep(0.0, GLINT_PEAK, _elapsed))
+	return 1.0 - smoothstep(GLINT_PEAK, GLINT_TIME, _elapsed)
+
+
+# Меняется только прозрачность оправы. Рисунки и подписи не перерисовываем.
+func _update_rim() -> void:
+	var active := _elapsed < GLINT_TIME and is_visible_in_tree() and not _sockets.is_empty()
+	_rim.self_modulate.a = _light() if active else 0.0
+	_rim.visible = active
+	set_process(active)
 
 
 # После раскладки сводка может опустить характеристику, если она уже
@@ -67,6 +131,16 @@ func _arrange() -> void:
 		var stats := _stats() if size.y >= 170 else []
 		_column(Rect2(0, 0, width, size.y), _items[0], false, extra, stats)
 		_column(Rect2(size.x - width, 0, width, size.y), _items[1], true, extra, stats)
+	var socket := _sockets[-1]
+	_rim.position = socket.position
+	if _rim.size != socket.size:
+		# Тот же контур, что у Finish.socket, без заливки поверх рисунка.
+		var major := clampi(roundi(socket.size.x * 0.15), 6, 16)
+		var rim := Finish._edge(major, 4, Color("fff8e59c"), 2)
+		rim.shadow_color = Color("ffdb9138")
+		rim.shadow_size = 4
+		_rim.add_theme_stylebox_override("panel", rim)
+		_rim.size = socket.size
 
 
 # Как в gear/comparison.gd, сравниваем только одноимённые числовые свойства.

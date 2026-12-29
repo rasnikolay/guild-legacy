@@ -285,11 +285,11 @@ fn sweep_warning(goal: Milestone, progress: Progress) -> String {
 /// отсутствующий расчёт отсутствием предупреждения.
 pub(crate) fn forecast(
     s: &State,
-    roster: &guild_systems::roster::Roster,
+    _roster: &guild_systems::roster::Roster,
     formation: &Formation,
     scenario: &crate::arena::Scenario,
 ) -> Result<(Vec<Opening>, Vec<Value>), String> {
-    let members = super::members(roster, &s.inventory, &s.loadouts, formation)?;
+    let members = super::guild_members(s, formation)?;
     let rows = scenario.formation_opening(&members, formation)?;
     let alerts = warnings(s, formation, &rows);
     Ok((rows, alerts))
@@ -304,7 +304,9 @@ pub fn warnings(s: &State, formation: &Formation, rows: &[Opening]) -> Vec<Value
             continue;
         };
         for goal in Milestone::ALL {
-            if ![sets.selection().secondary, sets.reserve()].contains(&Some(goal.secondary())) {
+            if !sets.selection().has_secondary(goal.secondary())
+                && sets.reserve() != Some(goal.secondary())
+            {
                 continue;
             }
             let (attack, title) = match goal {
@@ -876,8 +878,7 @@ mod warning_tests {
         let offer = super::super::targets::offer(s, "m", atlas_data::get(7, 0).unwrap()).unwrap();
         let scenario =
             super::super::comparison::manual_scenario(offer.select(&offer.key).unwrap()).unwrap();
-        let members =
-            super::super::members(&roster, &s.inventory, &s.loadouts, &formation).unwrap();
+        let members = super::super::guild_members(s, &formation).unwrap();
         let rows = scenario.formation_opening(&members, &formation).unwrap();
         (formation, rows)
     }
@@ -983,6 +984,7 @@ mod warning_tests {
         s.skills.support.infirmary = true;
         s.skills.heroes.get_mut(&FOUNDER).unwrap().mastery[3] = 12;
         s.loadouts[0].set_selection(Selection {
+            belt: None,
             secondary: Some(Secondary::BraceHit),
             branch: Some(Branch::Defense),
             passive: None,

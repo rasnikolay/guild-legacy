@@ -389,10 +389,12 @@ func _motion_view(data: Dictionary) -> Dictionary:
 func _change_settings() -> void:
 	muted = _settings.muted
 	$Home._mute.set_pressed_no_signal(muted)
+	var reduced: bool = _settings.reduced_motion or snapshot.get("reduced_motion", false) == true
+	$Fight.set_reduced_motion(reduced)
 	if _settings_origin == $Home:
-		var reduced: bool = _settings.reduced_motion or snapshot.get("reduced_motion", false) == true
 		$Home._entrances.reduced_motion = reduced
 		$Outdoors.set_reduced_motion(reduced)
+		$Outdoors.set_parallax(_settings.parallax)
 	_preferences.schedule()
 
 
@@ -1345,7 +1347,7 @@ func _process(delta: float) -> void:
 				_send({"op":"chapters"})
 			return
 		if focus_lands:
-			$Home._ledger.lands.grab_focus.call_deferred()
+			$Home.lands_entry().grab_focus.call_deferred()
 		if back_to_chapters and not _quit_after_save:
 			_send({"op":"chapters"})
 			return
@@ -2400,6 +2402,7 @@ func _leave() -> void:
 
 func _present_home(data: Dictionary, reset: bool) -> void:
 	if $Outdoors.has_method(&"present_home"):
+		$Outdoors.set_parallax(_settings.parallax)
 		$Outdoors.present_home(_motion_view(data), reset)
 	else:
 		$Outdoors.set_gear(data.get("equipment", {}))
@@ -2712,7 +2715,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				target = _skill_goal.get("id", "current")
 			if _editing_set < 0:
 				_skill_return = ""
-			$Progress.present(answer.view, snapshot, target, study_context)
+			$Progress.present(_motion_view(answer.view), snapshot, target, study_context)
 			if hero_entry and target.is_empty(): $Progress.open_hero()
 			if guild.has("salvage") and target == guild.id:
 				var tree = $Progress._skills._tree
@@ -3023,6 +3026,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					$Gear.open_skill_sets(int(_skill_goal.get("context", {}).get("preset", 0)))
 		"fight":
 			_ticket=answer.key
+			$Fight.set_reduced_motion(_settings.reduced_motion or snapshot.get("reduced_motion", false) == true)
 			$Fight.balance = {"gold": snapshot.gold, "metal": snapshot.metal}
 			$Fight.live = snapshot.has("runs")
 			var room := int(answer.view.get("run", {}).get("room", snapshot.room))
@@ -3044,6 +3048,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 func _cover() -> void:
 	if is_instance_valid(_fade):
 		_fade.kill()
+	if _settings.reduced_motion or snapshot.get("reduced_motion",false) == true:
+		_covering = false
+		$Shade.hide()
+		return
 	if not $Shade.visible:
 		$Shade.modulate.a=0.0
 	$Shade.show()

@@ -5,6 +5,7 @@
 //! насыщение на каждом сложении даёт тот же результат, что ограничение итога.
 //! После замены пересчитываем сумму с нуля, чтобы не вычитать из насыщенной атаки.
 
+use crate::circle::Bonuses;
 use crate::collections::Summary;
 use crate::growth::{PersonalBonuses, PersonalProgress};
 use crate::ids::{HeroId, ItemId};
@@ -15,17 +16,19 @@ pub struct Stats {
     equipment: Equipment,
     personal: PersonalBonuses,
     chapter: PersonalBonuses,
+    guild: Bonuses,
     collection: Summary,
     attack: u32,
     health_bonus: u32,
 }
 
-/// На старте каждой встречи передают только надетое и подтверждённый выбор героя.
+/// Базовые характеристики из экипировки и личного выбора. Кампания добавляет круг через with_guild.
 pub fn stats(equipped: &Equipment, personal: &PersonalProgress) -> Stats {
     Stats::calculate(
         equipped.clone(),
         personal.bonuses(),
         PersonalBonuses::default(),
+        Bonuses::default(),
     )
 }
 
@@ -34,6 +37,7 @@ impl Stats {
         equipment: Equipment,
         personal: PersonalBonuses,
         chapter: PersonalBonuses,
+        guild: Bonuses,
     ) -> Self {
         let collection = Summary::equipped(&equipment);
         let mut attack = personal.attack.saturating_add(chapter.attack);
@@ -52,10 +56,22 @@ impl Stats {
             equipment,
             personal,
             chapter,
+            guild,
             collection,
             attack,
             health_bonus,
         }
+    }
+
+    /// При замене круга используем исходные числа, даже если итог достиг предела.
+    pub fn with_guild(mut self, bonuses: Bonuses) -> Self {
+        self.guild = bonuses;
+        self
+    }
+
+    pub fn guild_timing(&self) -> Option<(u8, bool)> {
+        let b = self.guild;
+        (b.pace != 0 || b.echo).then_some((b.pace.min(25), b.echo))
     }
 
     /// Прибавки действуют лишь на экземпляр для боя в главе.
@@ -65,7 +81,7 @@ impl Stats {
             attack: rank + u32::from(lessons[0]) + u32::from(!guard),
             health: 2 * rank + 6 * u32::from(lessons[1]) + 10 * u32::from(guard),
         };
-        Self::calculate(self.equipment, self.personal, chapter)
+        Self::calculate(self.equipment, self.personal, chapter, self.guild)
     }
 
     pub fn collection(&self) -> Summary {
@@ -73,15 +89,15 @@ impl Stats {
     }
 
     pub fn attack(&self) -> u32 {
-        self.attack
+        self.attack.saturating_add(self.guild.attack)
     }
 
     pub fn health_bonus(&self) -> u32 {
-        self.health_bonus
+        self.health_bonus.saturating_add(self.guild.health)
     }
 
     pub fn start_hp(&self, base_hp: u32) -> u32 {
-        base_hp.saturating_add(self.health_bonus)
+        base_hp.saturating_add(self.health_bonus())
     }
 
     pub fn personal(&self) -> PersonalBonuses {
@@ -103,19 +119,22 @@ impl Stats {
     /// Урон до поглощения щитом и ограничения остатком HP. Живых считаем вместе
     /// с выбранной целью в момент контакта.
     pub fn basic(&self, alive: usize, shielded: bool) -> u32 {
+        let collection = self.collection.bonus;
         let bonus = match alive {
             0 => 0,
-            1 => self.collection.bonus.single,
-            _ => self.collection.bonus.group,
+            1 => collection.single.saturating_add(self.guild.single),
+            _ => collection.group.saturating_add(self.guild.group),
         };
-        self.properties().fold(
-            self.attack.saturating_add(bonus),
-            |damage, (_, property)| match property {
+        let damage = self
+            .attack()
+            .saturating_add(bonus)
+            .saturating_add(if shielded { self.guild.shield } else { 0 });
+        self.properties()
+            .fold(damage, |damage, (_, property)| match property {
                 Property::Group(value) if alive >= 2 => damage.saturating_add(value),
                 Property::Shield(value) if shielded => damage.saturating_add(value),
                 _ => damage,
-            },
-        )
+            })
     }
 
     pub fn basic_contact(&self, alive: usize, target: &mut Target) -> Contact {
@@ -129,7 +148,12 @@ impl Stats {
             .filter(|worn| worn.slot() != slot && worn.id() != item.id())
             .map(|worn| (worn.slot(), *worn));
         let equipped = Equipment::restore(others.chain([(slot, *item)]))?;
-        Ok(Self::calculate(equipped, self.personal, self.chapter))
+        Ok(Self::calculate(
+            equipped,
+            self.personal,
+            self.chapter,
+            self.guild,
+        ))
     }
 
     /// Для прохода по inventory.storage() передавайте каждую строку по ссылке.

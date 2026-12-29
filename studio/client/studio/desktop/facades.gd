@@ -4,6 +4,7 @@ extends RefCounted
 ## свободного края и не двигает соседние фасады под указателем.
 const UI := preload("../design/ui.gd")
 const Light := preload("yard_light.gd")
+const GLOW := preload("res://features/room_details/light.svg")
 const GOLD := Color("ffd691")
 const FILL := Color("0d1b1a")
 var plate: Rect2
@@ -40,9 +41,15 @@ func expanded() -> Rect2:
 	var b := _button
 	var rect := plate
 	rect.size.x += _width
-	if b.position.x + rect.end.x > b.get_parent().frame.x - 12:
+	if _op == "world_lands" or b.position.x + rect.end.x > b.get_parent().frame.x - 12:
 		rect.position.x -= _width
 	return rect
+
+
+func label_contains(point: Vector2) -> bool:
+	# Под раскрывающуюся подпись башни заранее выделено место.
+	var shown: bool = _button.always_label or (_op == "world_lands" and _button.light.level > 0)
+	return shown and expanded().has_point(point)
 
 
 func _back(rect: Rect2, opacity: float) -> void:
@@ -59,6 +66,12 @@ func _draw() -> void:
 	var unit := b.size.y / UI.ACTION
 	var opacity := 1.0 if b.always_label else light.level
 	var rect := expanded() if opacity > 0 else plate
+	if _op == "world_lands" and b.facade.has_point(b.anchor):
+		# Огонь уже нарисован в окне. Подсветка растёт вместе с башней,
+		# а значок и текст сохраняют размер интерфейса.
+		var radius: float = 21 * b.get_parent()._camera.x.x
+		b.draw_texture_rect(GLOW, Rect2(b.anchor, Vector2.ZERO).grow(radius), false,
+				Color(1.0, 0.57, 0.16, 0.28 + 0.46 * light.level))
 	if not b.always_label: _back(plate, 1.0)
 	if opacity > 0.0:
 		_back(rect, opacity)
@@ -111,6 +124,8 @@ func _mark(tone: Color) -> void:
 			paths = [[3,5,16,5,21,10,16,15,3,15,3,5], [12,2,12,5], [12,15,12,22], [7,22,17,22]]
 		"progress":
 			paths = [[12,7,6,4,2,4,2,18,6,18,12,21,18,18,22,18,22,4,18,4,12,7,12,21]]
+		"world_lands":
+			paths = [[2,6,9,3,15,6,22,3,22,18,15,21,9,18,2,21,2,6], [9,3,9,18], [15,6,15,21]]
 		"construction":
 			paths = [[3,20,14,9,16,11,5,22,3,20], [9,6,14,1,22,9,17,14,9,6]]
 		"trial":

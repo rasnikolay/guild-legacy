@@ -15,6 +15,14 @@ fn check(s: &State, n: u64, facts: &[DecisionFacts]) -> Result<(), &'static str>
             .ok_or(INVALID)?;
         (&row.threats, &row.team)
     };
+    if team.participants().count() != facts.len()
+        || team
+            .participants()
+            .zip(facts)
+            .any(|(hero, f)| f.belt != c.belts.get(&(n, hero)).copied())
+    {
+        return Err(INVALID);
+    }
     if facts.iter().any(|f| f.rear_reply.is_some()) {
         let ticks = super::moments::read(s, n)?.1;
         let mut actions = std::collections::BTreeSet::new();

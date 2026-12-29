@@ -349,7 +349,10 @@ static func _earned(view: Dictionary) -> String:
 	var amounts := PackedStringArray()
 	for key in ["gold", "experience", "metal", "fame"]:
 		if not str(view.get(key, "")).is_empty():
-			amounts.append(view[key])
+			var amount := str(view[key])
+			if key == "metal" and int(view.get("circle_metal", "0")) > 0:
+				amount += " (из них от круга %s)" % view.circle_metal
+			amounts.append(amount)
 	var item := _issued(view)
 	if not item.is_empty() and view.get("description") is String and not view.description.is_empty():
 		item += " · " + view.description

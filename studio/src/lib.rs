@@ -6,6 +6,7 @@ pub mod branch;
 pub mod building;
 pub mod campaign;
 pub mod chapters;
+pub mod circle;
 pub mod collections;
 pub mod danger;
 pub mod drops;

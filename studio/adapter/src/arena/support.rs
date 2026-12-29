@@ -73,7 +73,7 @@ impl Plan {
         self.build
             .into_iter()
             .chain(self.allies.iter().map(|a| a.build))
-            .any(|b| b.secondary == Some(Secondary::Mend) || b.branch == Some(Branch::Medic))
+            .any(|b| b.has_secondary(Secondary::Mend) || b.branch == Some(Branch::Medic))
     }
 }
 
@@ -95,15 +95,14 @@ impl Snapshot {
 
     pub(super) fn prepare_mend(&mut self, index: usize, tick: u64) -> Option<(Move, Vec<u32>)> {
         let h = &self.heroes[index];
-        if h.build?.secondary != Some(Secondary::Mend)
-            || tick >= h.cooldown_until
-            || tick < h.secondary_until
+        if !h.build?.has_secondary(Secondary::Mend)
+            || h.next_active(&self.targets, tick, true)
+                != Some(skills::Active::Skill(Secondary::Mend))
         {
             return None;
         }
         let target = self.heroes[self.patient(3, None)?].actor;
-        let h = &mut self.heroes[index];
-        h.secondary_until = tick + h.effects.cooldown();
+        self.heroes[index].start_secondary(Secondary::Mend, tick);
         Some((Move::Mend, vec![target]))
     }
 

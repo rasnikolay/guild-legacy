@@ -4,6 +4,7 @@ use crate::{campaign::FOUNDER, inventory::Inventory};
 #[test]
 fn прежние_номера_ячеек_должны_сохраниться() {
     let known = Selection {
+        belt: None,
         secondary: Some(Secondary::Sweep),
         passive: Some(Passive::Vigor),
         branch: Some(Branch::Defense),
@@ -68,11 +69,13 @@ fn training() -> (State, Book) {
 #[test]
 fn коды_новых_школ_должны_сохранять_порядок_ячеек() {
     let watch = Selection {
+        belt: None,
         secondary: Some(Secondary::Cover),
         passive: Some(Passive::FormationGuard),
         branch: Some(Branch::Warden),
     };
     let breach = Selection {
+        belt: None,
         secondary: Some(Secondary::Sunder),
         passive: Some(Passive::Focus),
         branch: Some(Branch::Breaker),

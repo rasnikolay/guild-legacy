@@ -3,6 +3,9 @@ extends Node2D
 ## Рисуем только над пейзажем. Вывески, кнопки и панели остаются выше
 ## этого узла, а их цвета и обработка ввода не зависят от погоды.
 const Daylight := preload("daylight.gd")
+const Valley := preload("desktop/yard/valley.gd")
+const Cascade := preload("desktop/yard/cascade.gd")
+const Parallax := preload("desktop/yard/parallax.gd")
 const GLOW := preload("res://features/room_details/light.svg")
 enum View { YARD, TERRACE, WORKSITE, LAND }
 
@@ -19,9 +22,11 @@ const SITE_FIRES := [
 
 var view: View
 var sky: Daylight
+var parallax: Parallax
 var frame := Rect2(0, 0, 1280, 720)
 var reduced := false
 var _last := -1
+var _last_still := false
 
 
 func _init(place: View) -> void:
@@ -48,9 +53,11 @@ func _sample() -> void:
 	if not sky or not is_visible_in_tree():
 		return
 	var tick := floori(sky.seconds * 30.0)
-	if tick == _last:
+	var still := reduced or sky.reduced
+	if tick == _last and still == _last_still:
 		return
 	_last = tick
+	_last_still = still
 	if view == View.WORKSITE or view == View.LAND:
 		get_parent().self_modulate = sky.tint
 	queue_redraw()
@@ -78,6 +85,9 @@ func _draw() -> void:
 		var span := frame.size * Vector2(0.82, 0.94)
 		draw_texture_rect(GLOW, Rect2(center - span / 2.0, span), false,
 				Color("ffe2a2", 0.125 * sky.sun))
+	if view == View.YARD:
+		Valley.paint(self, sky, still)
+		Cascade.paint(self, sky, still, parallax.shift if parallax else Vector2.ZERO)
 	if view == View.YARD or view == View.WORKSITE:
 		_braziers(0.0 if still else t)
 	if still:

@@ -38,7 +38,7 @@ class Sign extends Button:
 	func _has_point(point: Vector2) -> bool:
 		if not available(): return false
 		if Rect2(Vector2.ZERO, size).has_point(point): return true
-		if always_label and board is Art and board.expanded().has_point(point):
+		if board is Art and board.label_contains(point):
 			for other in get_parent().buildings:
 				if other != self and other.get_rect().has_point(position + point): return false
 			return true
@@ -62,6 +62,12 @@ class Sign extends Button:
 # Отдельные участки на холсте 1280 × 720 оставляют мостовую между ними свободной.
 var gate := Sign.new(Geometry.GATE_DOOR, Geometry.GATE_FRONT, [
 	Geometry.GATE_FRONT, Rect2(818, 576, 15, 58), Rect2(937, 576, 15, 58)])
+# Огонь в окне левой башни. Скат, дозорная площадка и кладка до
+# жаровни следуют силуэту. С x = 818 у основания начинается стойка ворот.
+var tower := Sign.new(Vector2(781, 534), Rect2(726, 464, 107, 188), [
+	Rect2(775, 464, 12, 16), Rect2(766, 480, 30, 9), Rect2(753, 489, 56, 11),
+	Rect2(740, 500, 83, 9), Rect2(726, 509, 107, 9), Rect2(734, 518, 93, 37),
+	Rect2(740, 555, 78, 79), Rect2(739, 634, 42, 18)])
 var store := Sign.new(Warehouse.DOOR, Warehouse.FRONT, [
 	Warehouse.FRONT, Rect2(658, 240, 68, Warehouse.FRONT.position.y - 240),
 	Rect2(619, 283, Warehouse.FRONT.position.x - 619, 64)])
@@ -75,9 +81,9 @@ var school := Sign.new(Vector2(474, 267), Rect2(443, 232, 60, 58))
 var construction := Sign.new(Vector2(532, 320), Rect2(496, 291, 74, 54))
 var site := preload("workshop_sign.gd").new()
 var training := Sign.new(Vector2(665, 424), Rect2(627, 391, 76, 62))
-var buildings: Array[Sign] = [store, tavern, smith, gate, road, school, construction, training]
+var buildings: Array[Sign] = [store, tavern, smith, gate, road, school, construction, training, tower]
 var actions := {
-	"chapters":gate, "bag":store, "gear":smith, "tavern":tavern,
+	"chapters":gate, "world_lands":tower, "bag":store, "gear":smith, "tavern":tavern,
 	"begin":road, "progress":school, "trial":training, "construction":construction
 }
 var _reserved: Array[Rect2] = []
@@ -119,7 +125,7 @@ func _process(delta: float) -> void:
 
 # Галерея оставляет на панораме только четыре большие вывески.
 func front_row() -> Array[Sign]:
-	return [road, school, construction, training]
+	return [road, school, construction, training, tower]
 
 
 func present(forge: bool, camera: Transform2D, road_title: String, lands := {}) -> void:
@@ -164,6 +170,8 @@ func interface_scale() -> float:
 func layout() -> void:
 	var factor := interface_scale()
 	_caption(gate, "Главы", "Карта глав · M")
+	_caption(tower, "Карта мира", "Открыть земли на карте мира")
+	tower.accessibility_name = "Дозорная башня · Земли"
 	_caption(store, "Склад", "Открыть сумку гильдии · I")
 	_caption(tavern, "Таверна", "Пригласить гостя или проверить занятость спутника")
 	_caption(smith, "Кузница" if _forge else "Снаряжение",
@@ -225,13 +233,20 @@ func _cut(parts: Array[Rect2], cover: Rect2) -> void:
 func _place(b: Sign, occupied: Array[Rect2], openings: Array[Rect2]) -> void:
 	var door := _camera * b.door
 	var lift := minf(56, (b.door.y - b.front.position.y) * _camera.x.x * 0.8)
-	var target := (door - Vector2(b.size.x / 2, lift + b.size.y * 1.2)).round()
-	var limit := field.end - b.size
+	var inset := Vector2.ZERO
+	if b == tower:
+		# Над шпилем оставляем место и для раскрытой влево подписи.
+		# Сама кнопка остаётся над огнём и не сдвигается при наведении.
+		lift = (b.door.y - b.front.position.y) * _camera.y.y + 3
+		inset.x = b.board.plate.position.x - b.board.expanded().position.x
+	var extent := b.size + inset
+	var target := (door - Vector2(b.size.x / 2, lift + b.size.y * 1.2) - inset).round()
+	var limit := field.end - extent
 	var nearest := target.clamp(field.position, limit)
 	var xs := [nearest.x]
 	var ys := [nearest.y]
 	for rect in occupied:
-		xs.append(rect.position.x - b.size.x)
+		xs.append(rect.position.x - extent.x)
 		xs.append(rect.end.x)
 		ys.append(rect.position.y - b.size.y)
 		ys.append(rect.end.y)
@@ -240,7 +255,7 @@ func _place(b: Sign, occupied: Array[Rect2], openings: Array[Rect2]) -> void:
 		if x < field.position.x or x > limit.x: continue
 		for y: float in ys:
 			if y < field.position.y or y > limit.y: continue
-			var rect := Rect2(x, y, b.size.x, b.size.y)
+			var rect := Rect2(Vector2(x, y), extent)
 			var cost := rect.position.distance_squared_to(nearest)
 			if cost >= best: continue
 			for obstacle in occupied:
@@ -253,7 +268,7 @@ func _place(b: Sign, occupied: Array[Rect2], openings: Array[Rect2]) -> void:
 					cost += 1000000.0
 			if cost < best:
 				best = cost
-				b.position = rect.position
+				b.position = rect.position + inset
 				if cost == 0: return
 
 
@@ -271,8 +286,13 @@ func _arrange() -> void:
 		else:
 			outside.append(b)
 	for b: Sign in visible_doors + outside:
+		if b == tower: continue
 		_place(b, occupied, openings)
 		occupied.append(b.get_rect().grow(10))
+	if tower.visible:
+		for section in gate.sections:
+			occupied.append(_camera * section)
+		_place(tower, occupied, openings)
 	# Поля между вывесками нужны только при расстановке. Непосредственно
 	# под кромкой вывески уже может начинаться дверь.
 	var covers := _reserved.duplicate()
@@ -298,4 +318,4 @@ func _arrange() -> void:
 
 
 func rows() -> Array:
-	return [[school, tavern, smith], [road, construction, training, store, gate]]
+	return [[school, tavern, smith], [road, construction, training, store, gate, tower]]

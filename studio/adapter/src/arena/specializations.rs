@@ -45,7 +45,7 @@ impl Plan {
                 Specialization::Rescue | Specialization::Rally => Secondary::Cover,
                 Specialization::Finish | Specialization::Relay => Secondary::Sunder,
             };
-            if build.secondary != Some(skill) || slots[index].replace(choice).is_some() {
+            if !build.has_secondary(skill) || slots[index].replace(choice).is_some() {
                 return Err("Повторный или несовместимый выбор специализации.".into());
             }
         }

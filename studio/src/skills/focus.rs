@@ -177,7 +177,8 @@ impl Action {
     pub fn requires(self) -> Requires {
         use Research::*;
         let all_of: &'static [Research] = match self {
-            Self::Reaction(None)
+            Self::Belt(_)
+            | Self::Reaction(None)
             | Self::Reserve(None)
             | Self::Training
             | Self::PairStudy

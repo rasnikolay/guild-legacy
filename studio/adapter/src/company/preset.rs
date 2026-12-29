@@ -226,7 +226,7 @@ fn describe(s: &State, id: HeroId) -> Result<String, String> {
     let pair = s.loadouts.iter().find(|p| p.owner() == id).ok_or(STALE)?;
     let set = pair.capture_current("", gear);
     let progress = s.roster()?.hero(id).map_err(|_| STALE)?.progress;
-    let stats = stats(gear, &progress);
+    let stats = stats(gear, &progress).with_guild(s.circle.bonuses(id));
     let mode = match pair.effective(s)? {
         Some(_) => super::specialties::title(
             pair,

@@ -5,21 +5,40 @@ use guild_systems::{
     skills::{Book, Record, Selection},
 };
 use serde::{Deserialize, Serialize};
+use std::num::NonZeroU64;
 
 const BAD: &str = "Некорректная запись развития.";
 
+// Прежняя тройка входит в контрольную сумму. Для другого порядка мест
+// сохраняем и тройку, и все пять кодов, включая пропуски.
 #[derive(Serialize, Deserialize)]
-struct Choice(u8, u8, u8);
+#[serde(untagged)]
+enum Choice {
+    Legacy([u8; 3]),
+    Belt([u8; 3], [u8; 5]),
+}
 
 impl From<Selection> for Choice {
     fn from(s: Selection) -> Self {
-        let [a, b, c] = s.ids();
-        Self(a, b, c)
+        match s.belt {
+            None => Self::Legacy(s.ids()),
+            Some(slots) => Self::Belt(s.ids(), slots),
+        }
     }
 }
 impl Choice {
     fn restore(self) -> Result<Selection, &'static str> {
-        Selection::from_ids([self.0, self.1, self.2]).map_err(|_| BAD)
+        let (ids, slots) = match self {
+            Self::Legacy(ids) => return Selection::from_ids(ids).map_err(|_| BAD),
+            Self::Belt(ids, slots) => (ids, slots),
+        };
+        let selection = Selection::from_ids(ids)
+            .and_then(|s| s.with_slots(slots))
+            .map_err(|_| BAD)?;
+        if selection.ids() != ids || selection.belt != Some(slots) {
+            return Err(BAD);
+        }
+        Ok(selection)
     }
 }
 
@@ -66,10 +85,35 @@ pub(super) fn restore_schools(
 }
 
 #[derive(Serialize, Deserialize)]
-struct Hero(u64, Option<([u64; 4], Option<(u64, u8)>)>, [Choice; 3]);
+struct SavedRecord(
+    [u64; 4],
+    Option<(u64, u8)>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_extra"
+    )]
+    Option<u64>,
+);
+
+fn present_extra<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    NonZeroU64::deserialize(d).map(|extra| Some(extra.get()))
+}
+
+#[derive(Serialize, Deserialize)]
+struct Hero(u64, Option<SavedRecord>, [Choice; 3]);
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct SavedBook(bool, bool, Vec<Hero>);
+
+impl SavedBook {
+    pub(super) fn has_extension(&self) -> bool {
+        self.2.iter().any(|Hero(_, record, choices)| {
+            record.as_ref().is_some_and(|r| r.2.is_some())
+                || choices.iter().any(|c| matches!(c, Choice::Belt(..)))
+        })
+    }
+}
 
 pub(super) fn present<'de, D: serde::Deserializer<'de>>(
     d: D,
@@ -77,8 +121,30 @@ pub(super) fn present<'de, D: serde::Deserializer<'de>>(
     SavedBook::deserialize(d).map(Some)
 }
 
+fn selections(pair: &Loadouts) -> [Selection; 3] {
+    [
+        pair.selection(),
+        pair.get(Preset::First).selection,
+        pair.get(Preset::Second).selection,
+    ]
+}
+
+pub(crate) fn extended_skills(state: &super::State) -> bool {
+    !state.trails.company.belts.is_empty()
+        || !state.skills.extra_mastery.is_empty()
+        || state
+            .loadouts
+            .iter()
+            .flat_map(selections)
+            .any(|s| s.belt.is_some())
+}
+
 pub(super) fn capture(book: &Book, sets: &[Loadouts]) -> Option<SavedBook> {
-    if book == &Book::default() {
+    if book == &Book::default()
+        && sets
+            .iter()
+            .all(|pair| selections(pair) == [Selection::default(); 3])
+    {
         return None;
     }
     Some(SavedBook(
@@ -89,12 +155,10 @@ pub(super) fn capture(book: &Book, sets: &[Loadouts]) -> Option<SavedBook> {
                 let owner = pair.owner();
                 Hero(
                     owner.get(),
-                    book.heroes.get(&owner).map(|r| (r.mastery, r.last)),
-                    [
-                        pair.selection().into(),
-                        pair.get(Preset::First).selection.into(),
-                        pair.get(Preset::Second).selection.into(),
-                    ],
+                    book.heroes.get(&owner).map(|r| {
+                        SavedRecord(r.mastery, r.last, book.extra_mastery.get(&owner).copied())
+                    }),
+                    selections(pair).map(Choice::from),
                 )
             })
             .collect(),
@@ -122,14 +186,18 @@ pub(super) fn restore(
         if owner.get() != id {
             return Err(BAD);
         }
-        if let Some((mastery, last)) = record {
+        if let Some(SavedRecord(mastery, last, extra)) = record {
             book.heroes.insert(owner, Record { mastery, last });
+            if let Some(extra) = extra {
+                book.extra_mastery.insert(owner, extra);
+            }
         }
+        let current = current.restore()?;
         let mut presets = [Preset::First, Preset::Second].map(|p| pair.get(p).clone());
         presets[0].selection = first.restore()?;
         presets[1].selection = second.restore()?;
         *pair = Loadouts::restore(owner, presets, inventory).map_err(|_| BAD)?;
-        pair.set_selection(current.restore()?);
+        pair.set_selection(current);
     }
     Ok(book)
 }
@@ -137,10 +205,12 @@ pub(super) fn restore(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::{decode, encode};
+    use crate::wire::{Body, Envelope, KIND, decode, encode, version};
     use guild_systems::{
         campaign::{Command, FOUNDER, State},
+        ids::HeroId,
         loadouts,
+        roster::company::Change,
         skills::{Action, Passive, Plan, Secondary},
     };
     use std::num::NonZeroU128;
@@ -173,6 +243,194 @@ mod tests {
     fn save(state: &State, preset: Preset, name: &str) -> State {
         let plan = loadouts::Plan::new(state, FOUNDER, preset, Some(name)).unwrap();
         step(state, Command::Loadout(Box::new(plan)))
+    }
+
+    fn belt(slots: [u8; 5]) -> Selection {
+        Selection::default().with_slots(slots).unwrap()
+    }
+
+    fn read(body: Body, format: u32) -> Result<State, String> {
+        let envelope = Envelope {
+            kind: KIND.into(),
+            format,
+            checksum: body.checksum().unwrap(),
+            body,
+        };
+        decode(&serde_json::to_vec(&envelope).unwrap())
+    }
+
+    #[test]
+    fn новый_профиль_не_должен_добавлять_поле_навыков() {
+        assert!(Body::capture(&start()).unwrap().skills.is_none());
+    }
+
+    #[test]
+    fn перенос_v6_должен_сохранить_прежние_байты_навыков() {
+        let old = "[true,false,[[1,[[0,0,0,0],null],[[1,2,0],[0,0,0],[0,0,0]]]]]";
+        let mut body = Body::capture(&start()).unwrap();
+        body.atlas = None;
+        body.skills = Some(serde_json::from_str(old).unwrap());
+        let state = read(body, 6).unwrap();
+        assert_eq!(state.loadouts[0].selection().slots(), [1, 2, 8, 0, 0]);
+        assert!(!extended_skills(&state));
+        let bytes = encode(&state).unwrap();
+        assert!(std::str::from_utf8(&bytes).unwrap().contains(old));
+        assert_eq!(decode(&bytes).unwrap(), state);
+    }
+
+    #[test]
+    fn v6_не_должна_принимать_пять_мест_даже_с_верной_суммой() {
+        let mut state = start();
+        state.loadouts[0].set_selection(belt([0; 5]));
+        let mut body = Body::capture(&state).unwrap();
+        body.atlas = None;
+        assert!(read(body, 6).is_err());
+    }
+
+    #[test]
+    fn без_обучения_должны_сохраниться_пять_пустых_мест() {
+        let mut state = start();
+        state.loadouts[0].set_selection(belt([0; 5]));
+        assert_eq!(decode(&encode(&state).unwrap()).unwrap(), state);
+    }
+
+    #[test]
+    fn без_обучения_должна_восстановиться_перестановка_только_во_втором_наборе() {
+        let mut state = start();
+        let slots = [0, 0, 0, 0, 1];
+        state.loadouts[0].set_selection(belt(slots));
+        state = save(&state, Preset::Second, "Б");
+        state.loadouts[0].set_selection(Selection::default());
+        assert_eq!(state.skills, Book::default());
+        assert!(extended_skills(&state));
+        let copy = decode(&encode(&state).unwrap()).unwrap();
+        let plan = loadouts::Plan::new(&copy, FOUNDER, Preset::Second, None).unwrap();
+        let restored = step(&copy, Command::Loadout(Box::new(plan)));
+        assert_eq!(restored.loadouts[0].selection().slots(), slots);
+    }
+
+    #[test]
+    fn перенос_v7_и_v8_должен_сохранить_три_выбора_каждого_героя() {
+        let mut state = step(
+            &start(),
+            Command::Company(Change::Join(HeroId::new(2).unwrap())),
+        );
+        state.skills.training = true;
+        let choices = [
+            [[8, 2, 1, 7, 3], [0, 2, 8, 0, 3], [1, 2, 8, 0, 0]],
+            [[0, 3, 0, 7, 1], [3, 7, 2, 8, 1], [0, 0, 0, 8, 7]],
+        ];
+        for (pair, [current, first, second]) in state.loadouts.iter_mut().zip(choices) {
+            let gear = state.inventory.equipped(pair.owner()).unwrap();
+            for (p, slots) in [(Preset::First, first), (Preset::Second, second)] {
+                pair.set_selection(belt(slots));
+                let set = pair.capture_current(&pair.get(p).name, gear);
+                pair.save(p, set, &state.inventory).unwrap();
+            }
+            pair.set_selection(belt(current));
+        }
+        for format in [7, 8] {
+            if format == 8 {
+                state.inventory.retain_extension();
+            }
+            let bytes = encode(&state).unwrap();
+            assert_eq!(version(&bytes), Some(format));
+            let copy = decode(&bytes).unwrap();
+            assert_eq!(copy, state);
+            assert_eq!(encode(&copy).unwrap(), bytes);
+        }
+    }
+
+    fn after_multiple_skills() -> State {
+        let mut state = start();
+        state.skills.training = true;
+        state.loadouts[0].set_selection(belt([1, 2, 3, 0, 0]));
+        let started = step(&state, Command::Begin);
+        let mut command = report(&started);
+        if let Command::Report { summary, .. } = &mut command {
+            summary.useful = [5, 1, 3, 3];
+        }
+        let mut state = step(&started, command);
+        state.loadouts[0].set_selection(Selection::default());
+        state
+    }
+
+    #[test]
+    fn смена_набора_не_должна_терять_дополнительное_владение_при_переносе() {
+        let state = after_multiple_skills();
+        assert!(extended_skills(&state));
+        let copy = decode(&encode(&state).unwrap()).unwrap();
+        assert_eq!(copy.skills.extra_mastery.get(&FOUNDER), Some(&3));
+        assert_eq!(copy, state);
+    }
+
+    #[test]
+    fn v6_не_должна_принимать_дополнительное_владение_после_смены_набора() {
+        let mut body = Body::capture(&after_multiple_skills()).unwrap();
+        body.atlas = None;
+        assert!(read(body, 6).is_err());
+    }
+
+    #[test]
+    fn ветвь_должна_сохраниться_отдельно_от_пяти_занятых_мест() {
+        let row = "[[5,4,5],[6,10,9,5,4]]";
+        let choice = serde_json::from_str::<Choice>(row)
+            .unwrap()
+            .restore()
+            .unwrap();
+        assert_eq!(choice.ids(), [5, 4, 5]);
+        assert_eq!(choice.slots(), [6, 10, 9, 5, 4]);
+        assert_eq!(serde_json::to_string(&Choice::from(choice)).unwrap(), row);
+    }
+
+    #[test]
+    fn явный_избыток_владения_должен_быть_положительным() {
+        for invalid in ["0", "null"] {
+            let row = format!("[[3,1,3,3],[1,1],{invalid}]");
+            assert!(serde_json::from_str::<SavedRecord>(&row).is_err());
+        }
+    }
+
+    #[test]
+    fn длина_набора_должна_быть_ровно_пять_мест() {
+        for row in ["[[0,0,0],[0,0,0,0]]", "[[0,0,0],[0,0,0,0,0,0]]"] {
+            assert!(serde_json::from_str::<Choice>(row).is_err());
+        }
+    }
+
+    #[test]
+    fn чтение_не_должно_допускать_повтор_через_пустое_место() {
+        assert!(Choice::Belt([1, 0, 0], [2, 0, 0, 0, 2]).restore().is_err());
+    }
+
+    #[test]
+    fn чтение_не_должно_принимать_неизвестный_код_в_конце_набора() {
+        assert!(Choice::Belt([0; 3], [0, 0, 0, 0, 11]).restore().is_err());
+    }
+
+    #[test]
+    fn чтение_не_должно_принимать_лишнюю_запись_стандартного_порядка() {
+        assert!(Choice::Belt([1, 1, 0], [1, 2, 7, 0, 0]).restore().is_err());
+    }
+
+    #[test]
+    fn чтение_не_должно_принимать_расхождение_с_тройкой_в_сохранённом_наборе() {
+        let mut state = start();
+        state.skills.training = true;
+        let mut body = Body::capture(&state).unwrap();
+        let Hero(_, _, choices) = &mut body.skills.as_mut().unwrap().2[0];
+        choices[1] = Choice::Belt([1, 2, 0], [3, 8, 1, 2, 0]);
+        assert!(read(body, 7).is_err());
+    }
+
+    #[test]
+    fn запись_не_должна_принимать_расхождение_с_первым_пассивным_навыком() {
+        let mut state = start();
+        state.skills.training = true;
+        let mut selection = belt([8, 0, 7, 0, 1]);
+        selection.passive = Some(Passive::Momentum);
+        state.loadouts[0].set_selection(selection);
+        assert!(encode(&state).is_err());
     }
 
     #[test]
@@ -229,9 +487,9 @@ mod tests {
     #[test]
     fn прежние_коды_должны_сохраниться() {
         for code in 0..=2 {
-            let choice = Choice(code, code, code).restore().unwrap();
+            let choice = Choice::Legacy([code; 3]).restore().unwrap();
             assert_eq!(choice.ids(), [code; 3]);
         }
-        assert!(Choice(255, 0, 0).restore().is_err());
+        assert!(Choice::Legacy([255, 0, 0]).restore().is_err());
     }
 }

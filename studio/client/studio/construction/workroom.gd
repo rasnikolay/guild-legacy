@@ -5,6 +5,7 @@ const Stock := preload("../lands/stock.gd")
 const Orders := preload("../lands/guild_orders.gd")
 const Sheet := preload("../design/dialog.gd")
 const KEYS := ["sawmill", "stoneworks"]
+const TAB_NAMES := ["Лесопилка", "Мастерская"]
 
 signal selected(index: int)
 var site := Worksite.new()
@@ -43,7 +44,7 @@ func _ready() -> void:
 		_rates.append(UI.label("", "note", UI.GOOD))
 		line.add_child(_stocks[i])
 		line.add_child(_rates[i])
-		var tab := UI.tab(["Лесопилка","Мастерская"][i])
+		var tab := UI.tab(TAB_NAMES[i])
 		_pair.add_child(tab)
 		tabs.append(tab)
 		tab.pressed.connect(func(): selected.emit(i))
@@ -75,6 +76,7 @@ func _ready() -> void:
 	details.add_child(_cost)
 	details.add_child(_quote)
 	details.add_child(hint)
+	action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	details.add_child(action)
 	details.add_child(retry)
 	resized.connect(_adapt)
@@ -98,6 +100,7 @@ func message(text: String, error := false) -> void:
 
 func notice(text: String, warn := false) -> void:
 	hint.text = text
+	hint.visible = not text.is_empty()
 	hint.add_theme_color_override("font_color", UI.WARN if warn else UI.MUTED)
 
 
@@ -126,7 +129,12 @@ func present(data: Dictionary, index: int, reduced: bool) -> void:
 		_rates[i].text = "+%s/мин" % material.rate if material.rate != "0" else ""
 		_rates[i].visible = material.rate != "0"
 		UI.select_tab(tabs[i], i == index)
+		# Остаток виден один раз, на площадке или на вкладке фоновой работы.
+		var counting: bool = i != index and item.remaining_secs > 0
+		tabs[i].icon = site.seconds.icon if counting else null
+		tabs[i].text = "%d с" % item.remaining_secs if counting else TAB_NAMES[i]
 		tabs[i].accessibility_name = item.name
+		if counting: tabs[i].accessibility_name += " · " + tabs[i].text
 		var amount: String = work.cost[i]
 		var deficit: String = work.deficit[i]
 		_prices[i].text = Stock.amount(amount)
@@ -150,18 +158,19 @@ func present(data: Dictionary, index: int, reduced: bool) -> void:
 	_cost.text = "Уже оплачено" if running else "Стоимость"
 	action.visible = not work.built
 	action.disabled = not (work.can_assist if running else work.can_build)
-	action.text = "Ускорить на 1 с" if running else "Построить · %d с" % work.duration_secs
+	action.text = "" if running else "Построить · %d с" % work.duration_secs
+	action.icon = site.seconds.icon if running else null
+	action.accessibility_name = "Работать на стройке · " + work.name if running else action.text
+	action.size_flags_horizontal = SIZE_SHRINK_CENTER if running else SIZE_FILL
+	action.custom_minimum_size.x = 72 if running else UI.HIT
 	action.theme_type_variation = UI.button_variant("normal" if running else "primary")
 	if running and not work.can_assist:
 		notice(work.reason, true)
-	elif data.works[1-index].remaining_secs > 0:
-		var other: Dictionary = data.works[1-index]
-		notice("Строится «%s» · осталось %d с" % [other.name,other.remaining_secs])
+	elif running or data.works[1-index].remaining_secs > 0:
+		notice("")
 	elif work.built:
 		var status := "Добыча идёт под охраной." if plot.guard != "" else "Для добычи назначьте караул."
 		notice("В запасе %s. %s" % [Stock.amount(plot.stock),status])
-	elif running:
-		notice("До окончания %d с. Помощь бесплатна." % work.remaining_secs)
 	elif not work.can_build:
 		notice(work.reason, true)
 	else:
@@ -180,6 +189,6 @@ func confirm(work: Dictionary, plots: Array, submit: Callable) -> Sheet:
 		row.add_child(UI.paragraph("%s · %s   Останется %s" % [plots[i].resource_name, Stock.amount(work.cost[i]),
 			Stock.amount(Orders.balance(plots[i].stock,work.cost[i],true))]))
 		dialog.body.add_child(row)
-	dialog.body.add_child(UI.paragraph("Оплата сразу. Стройка займёт %d с. Помощь добровольна." % work.duration_secs, "note"))
+	dialog.body.add_child(UI.paragraph("Оплата сразу. Стройка займёт %d с." % work.duration_secs, "note"))
 	dialog.actions("Построить", submit, true)
 	return dialog

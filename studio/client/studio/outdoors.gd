@@ -7,6 +7,7 @@ const Weather := Daylight.Weather
 const SPAN := 6.4
 const LINE := Vector2(0.986, 0.167)
 const Geometry := preload("res://studio/desktop/yard/geometry.gd")
+const Parallax := preload("res://studio/desktop/yard/parallax.gd")
 const PIVOT := Vector2(990, 475)
 const YARD_SCALE := 1.45
 const FIGURE_SCALE := 0.26
@@ -22,12 +23,26 @@ var seconds := 0.0
 var _mix := 0.0
 var painted_yard := Geometry.PAINTED
 var _warehouse: Node2D
+var _parallax: Parallax
+var _home_ui: CanvasItem
+var parallax_enabled: bool = false:
+	set(value):
+		if value != parallax_enabled:
+			parallax_enabled = value
+			_sync_parallax()
 
 
 func _ready() -> void:
+	set_process_input(false)
 	if painted_yard and home:
-		$Yard.install($A)
+		_parallax = $Yard.install($A)
+		# В настройках скрывают только Home. В отдельной учебной сцене
+		# этого слоя может не быть.
+		_home_ui = get_node_or_null("../Home") as CanvasItem
+		if _home_ui:
+			_home_ui.visibility_changed.connect(_sync_parallax)
 		var air := SkyLayer.new(SkyLayer.View.YARD)
+		air.parallax = _parallax
 		$A.add_child(air)
 		air.set_sky(sky)
 		var terrace := SkyLayer.new(SkyLayer.View.TERRACE)
@@ -47,14 +62,40 @@ func _ready() -> void:
 
 
 func _clear_hidden_motion() -> void:
+	_sync_parallax()
 	if is_inside_tree() and not is_visible_in_tree() and _has_snapshot:
 		$Residents.clear_motion()
+
+
+func set_parallax(enabled: bool) -> void:
+	parallax_enabled = enabled
+
+
+func _sync_parallax(reset := false) -> void:
+	if not _parallax:
+		return
+	var active := parallax_enabled and not sky.reduced and is_visible_in_tree() \
+			and home and painted_yard and location == 0 and _mix == 0.0 \
+			and (not _home_ui or _home_ui.is_visible_in_tree())
+	if not reset and active == is_processing_input():
+		return
+	set_process_input(active)
+	_parallax.reset()
+	if active and transform != Transform2D.IDENTITY:
+		_parallax.frame_yard(transform)
+
+
+func _input(event: InputEvent) -> void:
+	# Перетаскивание двигает камеру через Home. События остаются у игры.
+	if is_processing_input() and event is InputEventMouseMotion and event.button_mask == 0:
+		_parallax.point(event.position, transform)
 
 
 func set_reduced_motion(reduced: bool) -> void:
 	if sky.reduced == reduced and $Residents.reduced_motion == reduced: return
 	sky.reduced = reduced
 	$Residents.reduced_motion = reduced
+	_sync_parallax()
 	_apply()
 
 
@@ -64,6 +105,7 @@ func present_home(snapshot: Dictionary, reset := false) -> void:
 	if reset or not is_visible_in_tree():
 		_mix = float(location)
 	sky.reduced = snapshot.get("reduced_motion", false) == true
+	_sync_parallax(reset)
 	_has_snapshot = true
 	set_gear(snapshot.get("equipment", {}))
 	var yard: Dictionary = snapshot.get("yard", {})
@@ -118,6 +160,8 @@ func set_zoom(factor: float) -> void:
 
 func frame_yard(view: Transform2D) -> void:
 	transform = view
+	if is_processing_input():
+		_parallax.frame_yard(view)
 	$A.frame_haze(scale.x, PIVOT)
 	_frame_residents()
 
@@ -152,6 +196,7 @@ func set_place(index: int, direct := false) -> void:
 	if direct:
 		_mix = float(location)
 		_apply()
+	_sync_parallax()
 
 
 func advance(delta: float) -> void:
@@ -159,7 +204,12 @@ func advance(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	seconds += delta
-	_mix = move_toward(_mix, float(location), delta * 2.8)
+	if _mix != float(location):
+		_mix = move_toward(_mix, float(location), delta * 2.8)
+		if _mix == 0.0:
+			_sync_parallax()
+	if is_processing_input():
+		_parallax.advance(delta)
 	_apply()
 
 
@@ -167,13 +217,14 @@ func set_time(t: float) -> void:
 	seconds = maxf(0.0, t)
 	sky.seek(seconds)
 	_mix = float(location)
+	_sync_parallax()
 	_apply()
 
 
 func _apply() -> void:
 	var light := sky.conditions
 	$B.modulate.a = smoothstep(0.0, 1.0, _mix)
-	$Rain.set_surface($B.modulate.a)
+	$Rain.set_surface($B.modulate.a, painted_yard and home)
 	$A.visible = _mix < 1.0
 	$Yard.visible = home and $A.visible
 	if $Yard.visible:
@@ -189,6 +240,8 @@ func _apply() -> void:
 	$Rain.set_environment(sky.motion, light.x, 0.0 if sky.reduced else light.y, light.z)
 	if painted_yard and $Yard.visible:
 		$A/Depth.modulate = sky.tint
+		# Оставляем мокрый блеск на камне и в паузе после последней капли.
+		$A/Wet.modulate.a = maxf($A/Wet.modulate.a, 0.41 * sky.wetness)
 	$Actors/B.visible = not home
 	$Actors/C.visible = not home
 	$Residents.visible = home and _has_roster

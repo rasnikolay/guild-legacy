@@ -9,6 +9,13 @@ signal close_requested()
 signal path_closed()
 var _path := preload("res://r02/progress/path_panel.gd").new()
 var _milestones := Button.new()
+var _battle_button := UI.button("Боевой набор", "selected")
+var _battle_set := preload("res://r02/progress/battle_set.gd").new()
+var _battle_lesson := false
+var _circle_button := UI.button("Круг гильдии", "normal")
+var _circle := preload("guild_circle.gd").new()
+var _circle_lesson := false
+var _opening_circle := false
 var _from_path := false
 var _path_stale := false
 signal choose_requested(key: String)
@@ -31,6 +38,7 @@ var _pending := false
 var _closing := false
 var _back_text := "Назад"
 var _transition: Tween
+var _reveal := preload("res://studio/design/reveal.gd").new()
 var _targets := preload("res://r02/progress/targets.gd").new()
 var _search := Button.new()
 var _prefer_focus := false
@@ -66,6 +74,8 @@ func _ready() -> void:
 	_lesson.details.connect(_open_details)
 	_lesson.schools_requested.connect(_open_schools)
 	_lesson.guild_requested.connect(_guild_entry)
+	_lesson.battle_requested.connect(_open_battle)
+	_lesson.circle_requested.connect(_open_circle)
 	_lesson.tree.connect(_all_skills)
 	_lesson.save_requested.connect(_skills.open_follow_up)
 	heroes.mount($Page, Rect2(750, 22, 482, 50), "progress")
@@ -114,7 +124,19 @@ func _ready() -> void:
 	%Skills.pressed.connect(_open_schools)
 	for i in _buttons.size():
 		_buttons[i].pressed.connect(_select.bind(i))
-	$Page.mount(heroes, _search, _milestones)
+	$Page.add_child(_battle_button)
+	_battle_button.pressed.connect(_open_battle)
+	$Page.add_child(_circle_button)
+	_circle_button.pressed.connect(_open_circle)
+	$Page.mount(heroes, _search, _milestones, _battle_button, _circle_button)
+	add_child(_circle)
+	_circle.closed.connect(_return_from_circle)
+	_circle.requested.connect(_submit_circle)
+	_circle.visibility_changed.connect(_track_canvas)
+	add_child(_battle_set)
+	_battle_set.closed.connect(_return_from_battle)
+	_battle_set.submitted.connect(_submit_battle)
+	_battle_set.visibility_changed.connect(_track_canvas)
 	%Cancel.pressed.connect(_discard)
 	_apply.pressed.connect(_confirm)
 	_back.pressed.connect(_close)
@@ -124,15 +146,26 @@ func _ready() -> void:
 	_lesson.visibility_changed.connect(_track_canvas)
 	_schools.visibility_changed.connect(_track_canvas)
 	_skills.visibility_changed.connect(_track_canvas)
+	for surface: Control in [$Page, _lesson, _skills, _schools, _battle_set, _circle]:
+		surface.visibility_changed.connect(_enter_surface.bind(surface))
 	tree_exiting.connect(_release_canvas)
 	_track_canvas()
 	_fit_sections()
 	_set_view({})
 
 
+func _still() -> bool:
+	return _view.get("reduced_motion", false) == true or _account.get("reduced_motion", false) == true
+
+
+func _enter_surface(surface: Control) -> void:
+	if surface.is_visible_in_tree() and not _view.is_empty():
+		_reveal.play(surface, _still())
+
+
 func _track_canvas() -> void:
 	var study := not _school_origin.is_empty() and not _full_book and is_visible_in_tree() and not _pairs.visible
-	if not (study or $Page.is_visible_in_tree() or _lesson.is_visible_in_tree() or _schools.is_visible_in_tree()) or get_viewport() != get_window():
+	if not (study or _circle.is_visible_in_tree() or _battle_set.is_visible_in_tree() or $Page.is_visible_in_tree() or _lesson.is_visible_in_tree() or _schools.is_visible_in_tree()) or get_viewport() != get_window():
 		_release_canvas()
 		return
 	if _window == null:
@@ -186,6 +219,30 @@ func _fit_sections() -> void:
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
+	if view.get("reduced_motion", false) == true or account.get("reduced_motion", false) == true:
+		_reveal.stop()
+	if (_opening_circle or _circle.visible) and view.get("circle") is Dictionary:
+		_opening_circle = false
+		if view.get("hero_id") == _view.get("hero_id") and view.circle.hero == view.hero_id \
+				and account.get("campaign_id") == _account.get("campaign_id"):
+			_view = view.duplicate()
+			_view.erase("circle")
+			_account = account
+			_set_view(_view)
+			$Page.hide()
+			_lesson.hide()
+			var data: Dictionary = view.circle.duplicate()
+			data.hero_name = view.get("hero_name", "Герой")
+			data.reduced_motion = _still()
+			_circle.present(data)
+			return
+	_opening_circle = false
+	if _circle.visible:
+		_circle.leave()
+	var after_battle: bool = _battle_set.visible and view.get("hero_id") == _view.get("hero_id") \
+			and account.get("campaign_id") == _account.get("campaign_id")
+	if _battle_set.visible:
+		_battle_set.leave()
 	var switched: bool = _schools.visible and not _school_hero.is_empty() and _school_hero == view.get("hero_id") \
 			and _school_hero == account.get("hero_id") and account.get("campaign_id") == _account.get("campaign_id")
 	if not _school_hero.is_empty():
@@ -200,7 +257,7 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_school_origin = ""
 	_schools.hide()
 	# Подтверждение бонуса или смена героя обновляет открытую карточку и при входе по P.
-	var reviewing: bool = $Page.visible and _pending and target.is_empty()
+	var reviewing: bool = ($Page.visible and _pending and target.is_empty()) or (after_battle and not _battle_lesson)
 	var refresh := _refresh_drill
 	_refresh_drill = {}
 	if not refresh.is_empty():
@@ -283,11 +340,16 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_stop_transition()
 		$Page.hide()
 		_from_lesson = false
+		if after_battle and _lesson._battle.visible:
+			_lesson._battle.grab_focus()
 		return
 	if _school_origin == "lesson":
 		_lesson.hide()
 	else:
 		_lesson.clear()
+	if after_battle and _battle_button.visible and not _battle_button.disabled:
+		_battle_button.grab_focus()
+		return
 	if target == "personal" and _milestones.visible:
 		_open_path()
 	elif target == "targets" and _search.visible:
@@ -314,6 +376,77 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 					if (context.get("check_price",false) and _skills._tree.is_visible_in_tree()
 							and _skills._tree._current == target and _skills._tree._kind == "skill_preview"):
 						_skills._tree._activate()
+
+
+func _open_circle() -> void:
+	if _pending or _refreshing or _closing or _path_stale or _wrong_hero():
+		return
+	_circle_lesson = _lesson.is_visible_in_tree()
+	var source: Button = _lesson._circle if _circle_lesson else _circle_button
+	if not source.is_visible_in_tree() or source.disabled:
+		return
+	_stop_transition()
+	_opening_circle = true
+	_pending = true
+	skill_requested.emit({"op":"guild_circle"})
+
+
+func _submit_circle(command: Dictionary) -> void:
+	if not _circle.is_visible_in_tree() or _pending:
+		return
+	if _wrong_hero() or _path_stale or _closing:
+		_circle.show_error("Откройте развитие заново.")
+		return
+	_pending = true
+	skill_requested.emit(command)
+
+
+func _return_from_circle() -> void:
+	_circle.leave()
+	_pending = false
+	if _circle_lesson and _lesson.present(_view, _account):
+		_lesson.arrange()
+		_lesson._circle.grab_focus()
+	else:
+		$Page.show()
+		_circle_button.grab_focus()
+
+
+func _open_battle() -> void:
+	if _battle_button.disabled or not _battle_button.visible or _refreshing or _battle_set.visible:
+		return
+	_battle_lesson = _lesson.is_visible_in_tree()
+	if _battle_lesson:
+		if not _lesson._battle.visible or _lesson._battle.disabled:
+			return
+	elif not $Page.is_visible_in_tree():
+		return
+	_stop_transition()
+	var book: Dictionary = _view.battle_set.duplicate()
+	book.reduced_motion = _still()
+	_battle_set.present(book)
+	$Page.hide()
+	_lesson.hide()
+
+
+func _return_from_battle() -> void:
+	if _battle_lesson:
+		_lesson.show()
+		_lesson.arrange()
+		_lesson._battle.grab_focus()
+	else:
+		$Page.show()
+		_battle_button.grab_focus()
+
+
+func _submit_battle(slots: Array) -> void:
+	if not _battle_set.is_visible_in_tree() or _pending:
+		return
+	if _wrong_hero() or _path_stale or _closing:
+		_battle_set.show_error("Состав изменился. Откройте развитие заново.")
+		return
+	_pending = true
+	skill_requested.emit({"op":"battle_set", "key":_view.battle_set.key, "slots":slots})
 
 
 func _guild_entry() -> void:
@@ -565,6 +698,12 @@ func _same_choice(home: Dictionary, view: Dictionary, target: String) -> bool:
 
 
 func invalidate_path() -> bool:
+	if _circle.visible:
+		_return_from_circle()
+	if _battle_set.visible:
+		_battle_set.leave()
+		_pending = false
+		_return_from_battle()
 	if _schools.visible:
 		_close_schools()
 	_school_origin = ""
@@ -847,6 +986,8 @@ func _set_view(view: Dictionary) -> void:
 		for entry in unlocks:
 			if entry is String and not entry.strip_edges().is_empty():
 				lines.append(entry)
+	if view.get("circle_enabled", false) and lines.is_empty():
+		lines.append("Круг гильдии")
 	%OpenTitle.text = "Открыто" if not lines.is_empty() else "Пока нет открытых возможностей"
 	_fill(%Unlocks, "\n".join(lines))
 	_fill(%Hint, str(view.get("hint", "")))
@@ -856,6 +997,9 @@ func _set_view(view: Dictionary) -> void:
 	%Skills.visible = view.has("skills") and _account.has("gold") and _account.has("metal")
 	_lesson.schools_enabled = %Skills.visible and _schools.configure(view, _account)
 	%Skills.text = "Школы" if _lesson.schools_enabled else "Умения"
+	_circle_button.visible = view.get("circle_enabled",false)
+	_circle_button.tooltip_text = "Усиления для гильдии · Очков %d" % int(view.get("circle_points",0))
+	_battle_button.visible = view.get("battle_set") is Dictionary and view.battle_set.get("hero") == view.get("hero_id")
 	_milestones.visible = view.get("path") is Dictionary and view.path.hero_id == view.get("hero_id")
 	_read_options(view.get("options", []))
 	%Inactive.visible = _options.is_empty()
@@ -870,6 +1014,15 @@ func _set_view(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	_opening_circle = false
+	if _circle.visible:
+		_pending = false
+		_circle.show_error(text)
+		return
+	if _battle_set.visible:
+		_pending = false
+		_battle_set.show_error(text)
+		return
 	if not _school_hero.is_empty():
 		_school_hero = ""
 		_schools.set_locked(false)
@@ -972,6 +1125,8 @@ func _refresh() -> void:
 	_back.text = "Закрыть" if _pending else _back_text
 	_back.disabled = _closing
 	_milestones.disabled = _pending or _closing
+	_circle_button.disabled = blocked or _selected >= 0 or _view.get("skill_offer") is Dictionary
+	_battle_button.disabled = _pending or _closing or _path_stale or _wrong_hero() or _view.get("skill_offer") is Dictionary
 	heroes.disabled = _pending or _closing
 	_search.disabled = _pending or _closing
 	%Skills.disabled = _pending or _closing or (_lesson.schools_enabled and _path_stale)
@@ -980,7 +1135,7 @@ func _refresh() -> void:
 
 func _link_focus() -> void:
 	var order: Array[Button] = []
-	for button in [_buttons[0], _buttons[1], _apply, %Cancel, %Skills, _search, _milestones, heroes, _back]:
+	for button in [_buttons[0], _buttons[1], _apply, %Cancel, %Skills, _search, _milestones, heroes, _battle_button, _circle_button, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	if order.is_empty():
@@ -1026,6 +1181,7 @@ func _select(index: int) -> void:
 	_message("")
 	_refresh()
 	_apply.grab_focus()
+	if _still(): return
 	_preview.modulate.a = 0.48
 	_transition = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_transition.tween_property(_preview, "modulate:a", 1.0, 0.14)
@@ -1075,6 +1231,16 @@ func _close() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
+		return
+	if _circle.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_circle.cancel()
+		return
+	if _battle_set.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_battle_set.cancel()
 		return
 	if _refreshing and event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
@@ -1154,6 +1320,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if owner_control == _back:
 		_close()
+	elif owner_control == _circle_button:
+		_open_circle()
+	elif owner_control == _battle_button:
+		_open_battle()
 	elif owner_control == _milestones:
 		_open_path()
 	elif owner_control == _search:
@@ -1176,6 +1346,9 @@ func _visibility_changed() -> void:
 		_live_focus = null
 		_school_hero = ""
 		_schools.set_locked(false)
+		_battle_set.leave()
+		_circle.leave()
+		_opening_circle = false
 		_lesson.clear()
 		_schools.hide()
 		_school_origin = ""

@@ -102,6 +102,42 @@ func _bag(reduced: bool, stage: String) -> bool:
 	return await _wait_for_camera()
 
 
+func _progress(reduced: bool, stage: String) -> bool:
+	var school: Button = game.get_node("Home")._entrances.school
+	_click(school)
+	_result(stage + "_SHADE", game._covering != reduced and game.get_node("Shade").visible != reduced)
+	if not await _page("progress"): return false
+	var progress = game.get_node("Progress")
+	var lesson = progress._lesson
+	var belt = progress._battle_set
+	var circle = progress._circle
+	_click(lesson._battle)
+	_result(stage + "_BOOK", belt.is_visible_in_tree() and belt._slots[0].has_focus()
+			and belt._slots[0].reduced_motion == reduced and (belt.modulate == Color.WHITE) == reduced)
+	_click(belt._slots[4])
+	_result(stage + "_SLOT", belt._slots[4].has_focus() and belt._place == 4
+			and belt._slots[4].is_processing() != reduced)
+	_key(KEY_ESCAPE)
+	_result(stage + "_RETURN", not belt.visible and belt.modulate == Color.WHITE and lesson._battle.has_focus())
+	_click(lesson._circle)
+	if not await _page("progress"): return false
+	if not _check(circle.is_visible_in_tree(), "должен открыться круг"): return false
+	circle._select(53)
+	_result(stage + "_CIRCLE", circle._orbit.is_processing() != reduced
+			and (circle._card.modulate == Color.WHITE) == reduced)
+	_click(circle._summary)
+	_result(stage + "_SUMMARY", circle._screen.visible and (circle._screen.modulate == Color.WHITE) == reduced)
+	_key(KEY_ESCAPE)
+	for i in 50: await process_frame
+	_result(stage + "_REST", circle._screen.modulate == Color.WHITE and circle._card.modulate == Color.WHITE
+			and not circle._orbit.is_processing() and progress._reveal.target == null)
+	_key(KEY_ESCAPE)
+	_result(stage + "_CLOSE", not circle.visible and lesson._circle.has_focus())
+	_result(stage + "_FIGHT", game.get_node("Fight")._reduced_motion == reduced)
+	if not await _return_to(school): return false
+	return await _wait_for_camera()
+
+
 func _run() -> void:
 	var home := OS.get_environment("HOME")
 	if not _check(home.begins_with("/private/tmp/gl-") and OS.get_environment("CFFIXED_USER_HOME") == home
@@ -122,6 +158,8 @@ func _run() -> void:
 		_yard(reduced, stage + "_FROM_GEAR")
 		if not await _bag(reduced, stage): return
 		_yard(reduced, stage + "_FROM_BAG")
+		if not await _progress(reduced, stage): return
+		_yard(reduced, stage + "_FROM_PROGRESS")
 	if not _check(_failures.is_empty(), "передача настройки движения · " + ", ".join(_failures)): return
 	print("GL_MOTION_ENTRY_OK")
 	quit(0)

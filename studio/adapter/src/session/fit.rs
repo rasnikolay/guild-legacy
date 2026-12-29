@@ -86,7 +86,7 @@ impl Plan {
                 Goal::Group => strike_preview(value, Build::from_selection(hero, selection)).group,
                 Goal::Guard => value.start_hp(30).saturating_add(selection.health_bonus()),
             };
-            let mut current = stats(equipped, &person.progress);
+            let mut current = stats(equipped, &person.progress).with_guild(s.circle.bonuses(hero));
             let before = equipped.ids();
             let mut after = before;
             let mut order = Slot::ALL;

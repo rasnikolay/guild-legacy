@@ -147,7 +147,17 @@ impl Arena {
             .inventory
             .equipped(FOUNDER)
             .ok_or("Снаряжение недоступно.")?;
-        let stats = stats(gear, &s.progress);
+        let stats = stats(gear, &s.progress).with_guild(s.circle.bonuses(FOUNDER));
+        if let Some(selection) = s
+            .loadouts
+            .iter()
+            .find(|set| set.owner() == FOUNDER)
+            .map(|set| set.selection())
+            .filter(|s| s.belt.is_some())
+        {
+            let build = Build::from_selection(FOUNDER, selection);
+            return Plan::with_build(route, point.encounter, stats, 17, build)?.start();
+        }
         Plan::new(route, point.encounter, stats, 17, CLASSIC_RULES)?.start()
     }
 
@@ -299,15 +309,16 @@ impl Arena {
             "route_id":self.plan.route,"location":self.plan.title(),
             "selected": self.preview.unwrap_or(state.selected), "finished": result.is_some(),
             "can_strike": false,
-            "auto_strike":true, "cooldown_ticks":remaining,
-            "cooldown_total":COOLDOWN_TICKS,
+            "auto_strike":state.build.is_none_or(Build::has_power), "cooldown_ticks":remaining,
+            "cooldown_total":state.power_total.max(1),
             "useful_actions":{"basic":state.useful.basic,"power_strike":state.useful.power_strike},
             "mastery":{"basic":mastery.basic,"power_strike":mastery.power_strike,"limit":MASTERY_LIMIT},
         });
         if let Some(build) = self.plan.build {
             view["build"] = json!(build);
-            view["secondary_ticks"] = state.secondary_until.saturating_sub(tick).into();
-            view["secondary_total"] = SECONDARY_TICKS.into();
+            state.describe_slots(&mut view, tick);
+            view["secondary_ticks"] = state.secondary_ticks(tick).into();
+            view["secondary_total"] = state.secondary_total.max(1).into();
             view["brace_remaining"] = state.brace.remaining.into();
             view["brace_blocked"] = state.brace_blocked.into();
             view["useful_actions"] = json!(state.useful);
@@ -354,7 +365,10 @@ impl Arena {
 
     // Совместимость с запросом уже запланированного первого усиления.
     pub fn strike(&mut self, id: u32) -> bool {
-        self.encounter.next_tick().0 == 0 && self.visible.alive().any(|e| e.base.id == id)
+        self.encounter.next_tick().0 == 0
+            && self.visible.alive().any(|e| e.base.id == id)
+            && self.visible.heroes[0].next_active(&self.visible.targets, 0, false)
+                == Some(skills::Active::Power)
     }
 
     pub fn strike_selected(&mut self) -> bool {
@@ -362,7 +376,7 @@ impl Arena {
     }
 
     pub fn set_auto(&mut self, _enabled: bool) -> bool {
-        self.result().is_none()
+        self.result().is_none() && self.visible.heroes[0].build.is_none_or(Build::has_power)
     }
 
     pub fn pulse(&mut self, speed: u8) -> Result<Value, String> {
@@ -415,3 +429,147 @@ impl Mechanic for Combat {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod guild_tests {
+    use super::*;
+    use guild_systems::{
+        circle::Bonuses,
+        drops::atlas_data::{Departure, latest},
+        formation::{Formation, Roster},
+        growth::PersonalProgress,
+        inventory::Inventory,
+        skills::Selection,
+    };
+
+    const BONUS: Bonuses = Bonuses {
+        attack: 2,
+        health: 3,
+        single: 1,
+        group: 4,
+        shield: 5,
+        pace: 0,
+        echo: false,
+    };
+
+    fn plan(room: u8, slots: [u8; 5], guild: Bonuses) -> Plan {
+        let inventory = Inventory::new(FOUNDER);
+        let stats = stats(
+            inventory.equipped(FOUNDER).unwrap(),
+            &PersonalProgress::default(),
+        )
+        .with_guild(guild);
+        let build = Build::from_selection(FOUNDER, Selection::default().with_slots(slots).unwrap());
+        let formation = Formation::restore(
+            [Some(FOUNDER), None, None, None, None],
+            Roster {
+                available: &[FOUNDER],
+                limit: 1,
+            },
+        )
+        .unwrap();
+        let scenario = Scenario::for_departure(Departure {
+            key: latest(0, 0).unwrap(),
+            completed: 0,
+            goal: None,
+        })
+        .unwrap()
+        .with_tactics()
+        .with_focused_power();
+        Plan::with_scenario(scenario, room, 17, &formation, vec![(stats, build)]).unwrap()
+    }
+
+    #[test]
+    fn круг_должен_дать_одинаковые_числа_в_прогнозе_и_при_обычном_ударе() {
+        for room in [1, ENCOUNTERS] {
+            let p = plan(room, [0; 5], BONUS);
+            let preview = p.comparison(FOUNDER).unwrap();
+            let mut battle = p.start().unwrap();
+            assert_eq!(preview.max_hp, 33);
+            assert_eq!(battle.visible.heroes[0].hero_max, preview.max_hp);
+            assert_eq!((preview.group, preview.shielded), (9, 11));
+            let expected = if room == 1 {
+                preview.group
+            } else {
+                preview.shielded
+            };
+            // При нескольких живых целях тактика может выбрать любую строку.
+            let health = |b: &Snapshot| {
+                b.targets
+                    .iter()
+                    .map(|enemy| enemy.health.hp + enemy.health.shield)
+                    .sum::<u32>()
+            };
+            let before = health(&battle.visible);
+            battle.run(WINDUP_TICKS + 1, None);
+            assert_eq!(before - health(&battle.visible), expected);
+        }
+    }
+
+    #[test]
+    fn уровень_круга_должен_сокращать_откат_и_основного_и_второго_приёма() {
+        let b = Bonuses {
+            pace: 10,
+            ..Default::default()
+        };
+        let mut a = plan(ENCOUNTERS, [1, 0, 0, 0, 0], b).start().unwrap();
+        a.run(1, None);
+        assert_eq!(a.visible.heroes[0].cooldown_until, 162);
+        let mut a = plan(1, [2, 0, 0, 0, 0], b).start().unwrap();
+        a.run(1, None);
+        assert_eq!(a.visible.heroes[0].secondary_until, 81);
+    }
+
+    #[test]
+    fn эхо_должно_дать_повтор_одному_приёму_и_удвоить_его_следующий_откат() {
+        let b = Bonuses {
+            pace: 10,
+            echo: true,
+            ..Default::default()
+        };
+        let p = plan(ENCOUNTERS, [3, 0, 0, 0, 0], b);
+        let mut a = p.start().unwrap();
+        a.run(1, None);
+        assert_eq!(a.visible.heroes[0].secondary_until, 0);
+        let stamp = a.checkpoint();
+        assert!(
+            plan(ENCOUNTERS, [3, 0, 0, 0, 0], Bonuses { echo: false, ..b })
+                .restore(&stamp)
+                .is_err()
+        );
+        let mut restored = p.restore(&stamp).unwrap();
+        a.run(60, None);
+        restored.run(60, None);
+        assert_eq!(a.view(), restored.view());
+        assert_eq!(a.visible.heroes[0].secondary_total, 162);
+    }
+
+    #[test]
+    fn усиление_должно_удвоить_только_суммарную_атаку_с_кругом() {
+        let p = plan(ENCOUNTERS, [1, 0, 0, 0, 0], BONUS);
+        let opening = p.comparison(FOUNDER).unwrap().opening;
+        let mut battle = p.start().unwrap();
+        let shield = battle.visible.targets[0].health.shield;
+        battle.run(WINDUP_TICKS + 1, None);
+        assert_eq!(shield - opening.shield, 10);
+        assert_eq!(battle.visible.targets[0].health.shield, opening.shield);
+    }
+
+    #[test]
+    fn план_должен_восстановить_бой_с_прибавками_круга_после_контакта() {
+        let p = plan(ENCOUNTERS, [0; 5], BONUS);
+        let mut battle = p.start().unwrap();
+        battle.run(WINDUP_TICKS + 1, None);
+        let bytes = serde_json::to_vec(&battle.checkpoint()).unwrap();
+        let saved = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(p.restore(&saved).unwrap().view(), battle.view());
+    }
+
+    #[test]
+    fn смена_прибавки_к_урону_по_щиту_должна_изменить_план_даже_при_той_же_атаке() {
+        let p = plan(ENCOUNTERS, [0; 5], BONUS);
+        let other = plan(ENCOUNTERS, [0; 5], Bonuses { shield: 0, ..BONUS });
+        assert_ne!(p.comparison_key().unwrap(), other.comparison_key().unwrap());
+        assert!(other.restore(&p.checkpoint(0)).is_err());
+    }
+}

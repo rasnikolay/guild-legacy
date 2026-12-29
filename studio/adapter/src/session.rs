@@ -19,6 +19,7 @@ mod automatic;
 mod bag;
 pub(crate) mod bonus;
 mod chapters;
+mod circle;
 mod company;
 mod fit;
 mod focus;
@@ -177,6 +178,19 @@ enum Request {
     },
     SkillPreview {
         key: String,
+    },
+    GuildCircle,
+    CircleLearn {
+        key: String,
+        path: Vec<u16>,
+        quantity: u8,
+    },
+    CircleReset {
+        key: String,
+    },
+    BattleSet {
+        key: String,
+        slots: [String; 5],
     },
     Trial {
         key: Option<String>,
@@ -695,6 +709,21 @@ impl Session {
                 self.development("Набор обновлён.")
             }
             Progress => self.development(""),
+            GuildCircle if self.page == Page::Progress => self.guild_circle(""),
+            CircleLearn {
+                key,
+                path,
+                quantity,
+            } if self.page == Page::Progress => self.circle_change(
+                &key,
+                guild_systems::circle::Change::Learn { path, quantity },
+            ),
+            CircleReset { key } if self.page == Page::Progress => {
+                self.circle_change(&key, guild_systems::circle::Change::Reset)
+            }
+            BattleSet { key, slots } if self.page == Page::Progress => {
+                self.save_battle_set(&key, slots)
+            }
             SetFocus { id } if self.page == Page::Progress => self.set_focus(&id),
             SkillPreview { key } if matches!(self.page, Page::Progress | Page::Forge) => {
                 self.skill_preview(key)
@@ -1322,6 +1351,8 @@ impl Session {
         self.open_page(Page::Progress)?;
         let mut view = progress::view_for(&self.state, self.selected_hero, &self.prefix)?;
         self.add_skills(&mut view)?;
+        view["circle_enabled"] = true.into();
+        view["circle_points"] = self.state.circle.points(self.state.treasury.wins()).into();
         self.path_items = path_gear::Shown::attach(&mut view);
         focus::attach(&self.state, self.selected_hero, &self.prefix, &mut view)?;
         view["focus_enabled"] = true.into();

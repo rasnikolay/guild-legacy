@@ -20,6 +20,7 @@ fn prepared(secondary: Secondary, branch: Option<Branch>) -> Plan {
         42,
         Build {
             hero_id: HeroId::new(7).unwrap(),
+            belt: None,
             secondary: Some(secondary),
             passive: Some(passive),
             branch,
@@ -254,6 +255,7 @@ fn восстановление_не_должно_подменять_владе�
 fn выбор_из_набора_должен_сохранить_смешанные_ячейки() {
     use guild_systems::loadouts::skills as loadout;
     let selection = loadout::Selection {
+        belt: None,
         secondary: Some(loadout::Secondary::Sweep),
         passive: Some(loadout::Passive::Vigor),
         branch: Some(loadout::Branch::Defense),
@@ -262,6 +264,7 @@ fn выбор_из_набора_должен_сохранить_смешанны
         Build::from_selection(FOUNDER, selection),
         Build {
             hero_id: FOUNDER,
+            belt: None,
             secondary: Some(Secondary::Sweep),
             passive: Some(Passive::Vigor),
             branch: Some(Branch::Defense),
