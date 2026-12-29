@@ -382,6 +382,11 @@ func income_changed(home: Dictionary) -> void:
 	_message("Зал завершён. Перед записью заново сверим набор и вещи.", Art.GOLD)
 
 
+func shortcut_available() -> bool:
+	return is_visible_in_tree() and can_refresh_live() and _pending == null and _busy.is_empty() \
+		and _offer.is_empty() and not _choice.visible and not _review.visible and not _sets.visible
+
+
 func can_refresh_live() -> bool:
 	# У сравнения из итога свои проверка исходной вещи и возврат к отчёту.
 	return _origin.is_empty() and _receipt.is_empty() and not (_sets.visible and _sets.from_skills)

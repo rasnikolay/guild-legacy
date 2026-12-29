@@ -45,7 +45,7 @@ func _start(moved := false) -> bool:
 
 
 func _gate() -> bool:
-	return _click(_home._entrances.gate) and await _page("chapters")
+	return _click(_home._entrances.gate) and await _page("chapters") and _enter_stage()
 
 
 func _hero(id: String) -> bool:
@@ -111,12 +111,13 @@ func _first() -> bool:
 	if screen.view.copy:
 		if not _press("Action") or not await _page("saves"): return false
 		if not _click(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
+		if screen.world.visible and not _enter_stage(): return false
 	if not _press("Single") or not await _page("chapters"): return false
 	var battle: Dictionary = screen.receipt.last
 	if not _check(screen.receipt.wins == 1 and battle.stage == 1 and battle.status == "win", "первая победа"): return false
 	var gain := _gain(battle, "1")
 	if not _check(gain.get("basic", 0) > 0 and gain.get("power_strike", 0) > 0, "два полезных приёма"): return false
-	if not _press("Done") or not _press("Back") or not await _page("home"): return false
+	if not _press("Done") or not await _yard_from_stage(): return false
 	var after := await _read("1")
 	if not _check(after == _sum(before, gain), "первая победа, ожидалось %s, получено %s" % [_sum(before, gain), after]): return false
 	return true
@@ -125,14 +126,14 @@ func _first() -> bool:
 func _defeat() -> bool:
 	if not await _gate() or not _press("Target") or not _press("Action") or not await _page("chapters"): return false
 	if not _check(screen.view.goal == 10 and screen.receipt.wins == 8, "путь к первому рубежу"): return false
-	if not _press("Back") or not await _page("home"): return false
+	if not await _yard_from_stage(): return false
 	var before := await _read("1")
 	if before.is_empty() or not await _gate(): return false
 	var revision: String = game.snapshot.revision
 	if not _press("Action") or not await _page("chapters"): return false
 	if not _check(screen.receipt.wins == 0 and screen.receipt.last.status == "timeout"
 			and _gain(screen.receipt.last, "1").get("basic", 0) > 0, "поражение с полезным действием"): return false
-	if not _press("Done") or not _press("Back") or not await _page("home"): return false
+	if not _press("Done") or not await _yard_from_stage(): return false
 	return _check(await _read("1") == before and game.snapshot.revision == revision,
 			"поражение не должно приносить владение")
 
@@ -145,6 +146,8 @@ func _school(id: String, move: String, buy := false) -> bool:
 	if not _click(_progress._lesson._schools): return false
 	await process_frame
 	if not _check(panel.is_visible_in_tree() and not panel._groups.is_empty(), "первая школа"): return false
+	if not _click(panel._circle.enter): return false
+	await process_frame
 	var index: int = panel._groups[0].ids.find(move)
 	if not _check(index >= 0, "строка первой школы " + move): return false
 	if not _click(panel._rows[index]): return false
@@ -179,6 +182,9 @@ func _school(id: String, move: String, buy := false) -> bool:
 	if not _check(panel.visible and panel.selected == move, "возврат к выбранной строке школы"): return false
 	_key(KEY_ESCAPE)
 	await process_frame
+	if not _check(panel._circle.is_visible_in_tree(), "возврат к кругу"): return false
+	_key(KEY_ESCAPE)
+	await process_frame
 	_key(KEY_ESCAPE)
 	return await _page("home")
 
@@ -203,10 +209,10 @@ func _prepare_party() -> bool:
 		if not await _train(0, n/10) or not await _train(1, n/10) or not await _fight(): return false
 		if not _check(screen.view.cleared == n, "победа на рубеже %d" % n): return false
 		if n % 40 == 0:
-			if not _press("Action") or not await _page("chapters"): return false
+			if not await _advance(): return false
 	if not _press("Party") or not _press("Pick2") or not await _page("chapters"): return false
 	if not _press("Front2") or not await _page("chapters") or not _press("Close"): return false
-	if not _press("Back") or not await _page("home"): return false
+	if not await _yard_from_stage(): return false
 	return await _school("2", "brace_hit", true)
 
 
@@ -237,11 +243,11 @@ func _party() -> bool:
 	for i in 2:
 		if not _press("Replay") or not _check(screen._watching and game.pending.is_empty(), "воспроизведение"): return false
 		if not _press("Done"): return false
-	if not _press("Back") or not await _page("home"): return false
+	if not await _yard_from_stage(): return false
 	if not _check(await _values() == expected and game.snapshot.revision == revision,
 			"личные действия четырёх побед и два просмотра"): return false
 	if not await _school("1", "sweep") or not await _school("2", "brace_hit"): return false
-	if not await _gate() or not _press("Chapter1") or not _press("Action") or not _press("Go"): return false
+	if not await _gate() or not _chapter_first(1) or not _press("Action") or not _press("Go"): return false
 	if not await _page("chapters"): return false
 	var solo: Dictionary = screen.receipt.last
 	if not _check(screen.receipt.wins == 1 and solo.heroes.size() == 1 and screen.view.line.size() == 2,
@@ -249,7 +255,7 @@ func _party() -> bool:
 	var solo_gain := _gain(solo, "1")
 	if not _check(not solo_gain.is_empty() and solo_gain.values().max() > 0, "одиночный зачёт"): return false
 	expected["1"] = _sum(expected["1"], solo_gain)
-	if not _press("Back") or not await _page("home"): return false
+	if not await _yard_from_stage(): return false
 	return _check(await _values() == expected, "свободный спутник не должен получить зачёт")
 
 
@@ -290,6 +296,7 @@ func _copy(name: String, saving: bool) -> bool:
 
 func _stage() -> bool:
 	if not await _gate() or not _press("Target"): return false
+	if screen.world.visible and not _enter_stage(): return false
 	if not _click(screen.field.layer.get_child(3)): return false
 	return _check(screen.selected == 124 and screen.view.cleared == 124, "выбор пройденного боя пары")
 
@@ -300,7 +307,7 @@ func _series() -> bool:
 	if not _press("Single") or not await _page("chapters"): return false
 	var batch: Dictionary = screen.receipt.duplicate(true)
 	if not _check(batch.wins == 5 and batch.last.stage == 124 and not batch.first, "серия из пяти побед"): return false
-	if not _press("Back") or not await _page("home"): return false
+	if not await _yard_from_stage(): return false
 	var after := await _values()
 	if after.is_empty() or not await _copy("after.glstudio", true): return false
 	if not _check(after["1"].sweep - before["1"].sweep == 5 and after["2"].brace_hit - before["2"].brace_hit == 5,
@@ -318,7 +325,7 @@ func _series() -> bool:
 			var gain := _gain(fight.last, id)
 			if gain.is_empty(): return false
 			before[id] = _sum(before[id], gain)
-	if not _press("Back") or not await _page("home"): return false
+	if not await _yard_from_stage(): return false
 	return _check(before == after and ticks == batch.ticks and await _values() == after,
 			"серия должна дать ровно сумму действий пяти отдельных боёв")
 

@@ -63,12 +63,11 @@ func _run() -> void:
 	_home.place_changed.connect(_yard.set_place)
 	_home.zoom_changed.connect(_on_zoom)
 	_home.mute_changed.connect(func(value: bool): _mute_events.append(value))
-	_yard.set_zoom(1.0)
 	_home.present(VIEW, false)
 	await process_frame
 	await process_frame
 	_check_camera(1.0, "При открытии")
-	await _zoom_controls(_click.bind(_home._zoom_up), _click.bind(_home._zoom_down), "Кнопки")
+	await _zoom_controls(_key.bind(KEY_PLUS), _key.bind(KEY_MINUS), "Клавиши")
 	await _zoom_controls(_wheel.bind(MOUSE_BUTTON_WHEEL_UP), _wheel.bind(MOUSE_BUTTON_WHEEL_DOWN),
 			"Колёсико")
 	_check_weather()
@@ -95,7 +94,7 @@ func _zoom_controls(closer: Callable, farther: Callable, source: String) -> void
 	for i in 14:
 		farther.call()
 	await _settle_zoom(0.8, source + " · нижняя граница")
-	_click(_home._zoom_reset)
+	_key(KEY_HOME)
 	await _settle_zoom(1.0, source + " · сброс")
 
 
@@ -168,7 +167,7 @@ func _check_hidden() -> void:
 	var mute: Button = _home._mute
 	_click(_home._weather)
 	_click(_home._place)
-	_click(_home._zoom_up)
+	_key(KEY_PLUS)
 	await process_frame
 	await process_frame
 	_expect(_zoom > 1.0 and _zoom < 1.1, "Перед уходом должно начаться плавное приближение")
@@ -177,7 +176,8 @@ func _check_hidden() -> void:
 	_home.hide()
 	_yard.hide()
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
-	for button in [_home._zoom_up, _home._weather, _home._place, _home._mute]:
+	_key(KEY_PLUS)
+	for button in [_home._weather, _home._place, _home._mute]:
 		_click(button)
 	await process_frame
 	await process_frame
@@ -198,6 +198,14 @@ func _check_hidden() -> void:
 	_click(_home._close)
 	_expect(not mute.button_pressed and _mute_events == [true, false],
 			"После возврата щелчок должен один раз включить звук")
+
+
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = down
+		_viewport.push_input(event, true)
 
 
 func _click(button: Button) -> void:

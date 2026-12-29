@@ -52,9 +52,9 @@ func _returned() -> bool:
 			"прежняя камера, герой и фокус на стройке")
 
 
-func _direction(construction: bool) -> bool:
+func _to_building() -> bool:
 	var button: Button = game._lands._back
-	var caption := "К стройке" if construction else "Во двор"
+	var caption := "К стройке"
 	var target := "Вернуться " + caption.to_lower()
 	return _check(button.is_visible_in_tree() and button.text.ends_with(caption)
 			and button.tooltip_text == target and button.accessibility_name == target,
@@ -64,8 +64,18 @@ func _direction(construction: bool) -> bool:
 func _from_yard() -> bool:
 	yard._ledger.lands.grab_focus()
 	_key(KEY_ENTER)
-	if not await _page("home") or not _direction(false): return false
-	_click(game._lands._back)
+	if not await _page("chapters"): return false
+	var atlas = game.get_node("Chapters").world
+	if not _check(atlas.showing_lands and atlas.is_visible_in_tree(), "карта мира с участками"): return false
+	_click(atlas.get_node("Go"))
+	if not await _page("home"): return false
+	var back: Button = game._lands._back
+	if not _check(back.is_visible_in_tree() and back.text.ends_with("К карте")
+			and back.tooltip_text == "Вернуться к карте мира" and back.accessibility_name == back.tooltip_text,
+			"выход с участка ведёт обратно к карте"): return false
+	_click(back)
+	if not await _page("chapters") or not _check(atlas.showing_lands, "прежний слой карты"): return false
+	_key(KEY_ESCAPE)
 	if not await _page("home"): return false
 	return _check(yard.visible and yard._ledger.lands.has_focus() and not building.visible,
 			"после прямого входа в земли вернуться во двор")
@@ -76,7 +86,7 @@ func _cancel_copy() -> bool:
 	_key(KEY_ENTER)
 	if not await _ready_room(0): return false
 	_click(building.room.guard)
-	if not await _page("home") or not _direction(true): return false
+	if not await _page("home") or not _to_building(): return false
 	var lands = game._lands
 	for page in ["home", "saves"]:
 		if not is_instance_valid(lands._dialog): _click(lands._guard)
@@ -100,7 +110,7 @@ func _guard_route(index: int) -> bool:
 	building.room.tabs[index].grab_focus()
 	_key(KEY_ENTER)
 	_click(building.room.guard)
-	if not await _page("home") or not _direction(true): return false
+	if not await _page("home") or not _to_building(): return false
 	var lands = game._lands
 	if not _check(lands._index == index and not building.visible, "земля выбранной постройки"): return false
 	_click(lands._jobs)
@@ -108,7 +118,7 @@ func _guard_route(index: int) -> bool:
 	if not _check(is_instance_valid(lands._board) and lands._board.cancel.text == "К карте",
 			"из заказов сначала вернуться к карте"): return false
 	_key(KEY_ESCAPE)
-	if not await _page("home") or not _direction(true): return false
+	if not await _page("home") or not _to_building(): return false
 	_click(lands._back)
 	return await _ready_room(index)
 
@@ -128,9 +138,9 @@ func _route() -> bool:
 	if not await _wait_for_camera(): return false
 	_key(KEY_W)
 	camera = yard._panorama.view
-	yard._entrances.school.grab_focus()
+	yard._entrances.road.grab_focus()
 	_key(KEY_RIGHT)
-	if not _check(sign.has_focus(), "после развития стрелка выбирает стройку"): return false
+	if not _check(sign.has_focus(), "от указателя пути стрелка выбирает стройку"): return false
 	_key(KEY_ENTER)
 	if not await _ready_room(0): return false
 	for index in [1, 0]:
@@ -139,7 +149,9 @@ func _route() -> bool:
 	if not await _returned(): return false
 	if not await _from_yard(): return false
 	if not _check(commands.all(func(req): return req.op == "lands"), "осмотр не должен отдавать приказ"): return false
-	var point: Vector2 = root.get_final_transform() * (sign.global_position + sign.facade.get_center())
+	var point := _pixel(sign)
+	if sign.facade.has_area():
+		point = root.get_final_transform() * (sign.global_position + sign.facade.get_center())
 	_tap(point)
 	if not await _ready_room(0): return false
 	_tap(point, true)

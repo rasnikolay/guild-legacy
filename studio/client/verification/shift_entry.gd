@@ -42,7 +42,7 @@ func _run() -> void:
 	var shift := Reports.shift_in(snapshot.reports)
 	if not _check(Reports.same_shift(snapshot,shift) and snapshot.runs.is_empty(),"Нужны два свежих итога"):
 		return
-	if not _press(_home._buttons.receipt) or not await _compare_note(shift):
+	if not _press(_home._menu) or not _press(_home._buttons.receipt) or not await _compare_note(shift):
 		return
 	_escape()
 	if not await _wait("home"):

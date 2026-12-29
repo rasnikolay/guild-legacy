@@ -208,6 +208,7 @@ func _run() -> void:
 	# на всех 200 остановках при восьми сочетаниях окна и масштаба.
 	deadline=Time.get_ticks_msec()+60000
 	screen=game.get_node("Chapters")
+	_all_sections(screen)
 	var before: Dictionary=game.snapshot.duplicate(true)
 	for dims in WINDOWS:
 		for zoom in [1.0,1.25]:
@@ -215,7 +216,7 @@ func _run() -> void:
 			root.content_scale_factor=zoom
 			for frame in 4: await process_frame
 			for place in 20:
-				screen._pick(place*10+1)
+				if not _select_stage(screen,place*10+1): return
 				await process_frame
 				await process_frame
 				if not _stops(place) or not _crossings(place): return

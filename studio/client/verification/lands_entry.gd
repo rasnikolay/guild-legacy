@@ -8,7 +8,35 @@ var screen: Lands
 var bar: Strip
 
 
+func _show_strip() -> void:
+	if not bar.is_visible_in_tree(): _click(game.get_node("Home")._menu)
+
+
+func _from_atlas(keyboard := false) -> bool:
+	_show_strip()
+	if keyboard:
+		bar.lands.grab_focus()
+		_key(KEY_ENTER)
+	else:
+		_tap(_pixel(bar.lands))
+	if not await _page("chapters"): return false
+	var atlas = game.get_node("Chapters").world
+	if not _check(atlas.is_visible_in_tree() and atlas.showing_lands, "земли на карте мира"): return false
+	if keyboard:
+		_key(KEY_HOME)
+		for i in PLOT: _key(KEY_RIGHT)
+		_key(KEY_ENTER)
+	else:
+		var point: Vector2 = atlas.terrain.get_global_rect().position + atlas.terrain.signs[PLOT].get_center()
+		_tap(root.get_final_transform() * point)
+		_click(atlas.get_node("Go"))
+	if not await _page("home"): return false
+	return _check(screen.visible and screen._index == PLOT and screen._map.detail == PLOT,
+			"с карты открыт выбранный участок")
+
+
 func _enter(button: Button, index: int) -> bool:
+	_show_strip()
 	if not _check(button.is_visible_in_tree() and not button.disabled, "доступный вход в земли"): return false
 	var point := _pixel(button)
 	_tap(point)
@@ -21,7 +49,7 @@ func _enter(button: Button, index: int) -> bool:
 
 func _returned() -> bool:
 	if not await _page("home"): return false
-	return _check(not screen.visible and game.get_node("Outdoors").visible and bar.lands.has_focus(),
+	return _check(not screen.visible and game.get_node("Outdoors").visible and game.get_node("Home")._ledger.lands.has_focus(),
 			"во дворе фокус должен вернуться к кнопке земель")
 
 
@@ -35,8 +63,7 @@ func _choose(destination: String) -> bool:
 
 
 func _copy() -> bool:
-	if not await _enter(bar.lands, -1): return false
-	_click(screen._map.marks[PLOT])
+	if not await _from_atlas(): return false
 	await process_frame
 	if not await _choose("home") or not await _choose("saves"): return false
 	var saves = game.get_node("Saves")
@@ -47,13 +74,12 @@ func _copy() -> bool:
 
 
 func _assign() -> bool:
+	_show_strip()
 	game._send({"op":"settle"})
 	if not await _enter(bar.cells.wheat, PLOT): return false
 	if not await _choose("home"): return false
 	var plot: Dictionary = game.snapshot.lands.plots[PLOT]
 	if not _check(plot.guard != "" and int(plot.rate) > 0, "назначить караул"): return false
-	_key(KEY_ESCAPE)
-	if not _check(screen.visible and screen._index == -1, "Esc сначала снимает выбор"): return false
 	_key(KEY_ESCAPE)
 	if not await _returned(): return false
 	return _check(bar.data.plots.wheat.guard == plot.guard, "двор должен получить новый караул")
@@ -120,7 +146,7 @@ func _run() -> void:
 	if not await _stale() or not await _upgrade() or not await _restart(): return
 	screen = game._lands
 	bar = game.get_node("Home")._ledger.bar
-	if not await _enter(bar.lands, -1): return
+	if not await _enter(bar.cells.wheat, PLOT): return
 	_click(screen._back)
 	root.close_requested.emit()
 	if not _check(game._quit_after_save and not game._closing, "выход должен дождаться ответа земель"): return

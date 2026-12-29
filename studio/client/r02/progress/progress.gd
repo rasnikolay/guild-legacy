@@ -199,7 +199,8 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	if not switched and (not school_card or view.get("hero_id") != _view.get("hero_id") or view.get("hero_id") != account.get("hero_id")):
 		_school_origin = ""
 	_schools.hide()
-	var reviewing: bool = $Page.visible and _from_lesson and _pending and target.is_empty()
+	# Подтверждение бонуса или смена героя обновляет открытую карточку и при входе по P.
+	var reviewing: bool = $Page.visible and _pending and target.is_empty()
 	var refresh := _refresh_drill
 	_refresh_drill = {}
 	if not refresh.is_empty():
@@ -333,6 +334,15 @@ func _open_drill() -> void:
 	if _lesson.present(_view, _account):
 		_skills.hide()
 		_lesson.open_drill(_skills.selected)
+
+
+func open_hero() -> void:
+	# С клавиши P к характеристикам приходят напрямую. Esc не должен вести через урок.
+	if not shortcut_available() or $Page.visible:
+		return
+	_schools.hide()
+	_open_details()
+	_from_lesson = false
 
 
 func _open_details() -> void:

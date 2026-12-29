@@ -307,8 +307,10 @@ func _predictions() -> bool:
 			if not _check(modal.visible and game.snapshot==before,"шансы без выдачи"): return false
 	_key(KEY_ESCAPE)
 	if not _check(not modal.visible and screen.labels.get_node("Drops").has_focus(),"возврат из прогноза"): return false
+	var actual: Dictionary=screen.view
+	_all_sections(screen)
 	for n in range(10,201,10):
-		screen._pick(n)
+		if not _select_stage(screen,n): return false
 		if not _press("Drops"): return false
 		var rows: Array=screen.view.entries[n-1].drops
 		for i in rows.size():
@@ -324,7 +326,8 @@ func _predictions() -> bool:
 			if not _matches(modal.card,rows[i]): return false
 			_key(KEY_ESCAPE)
 		_key(KEY_ESCAPE)
-	screen._pick(10)
+	screen.present(actual,game.snapshot,false,true)
+	if not _select_stage(screen,10): return false
 	return _check(game.snapshot==before and game.pending=="","прогноз всех рубежей без боя")
 
 

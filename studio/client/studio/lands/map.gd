@@ -16,6 +16,7 @@ var marks: Array[Button] = []
 var points: Array[Vector2] = []
 var _world := Rect2()
 var _plots: Array = []
+var detail := -1
 
 func _init() -> void:
 	size_flags_vertical = SIZE_EXPAND_FILL
@@ -59,8 +60,17 @@ func _layout() -> void:
 	# Продолжение пейзажа за верхней и нижней планками, как в lands.html.
 	_world = Rect2(0, -size.y * 0.13, size.x, size.y * 1.27)
 	if _plots.is_empty(): return
+	if detail >= 0:
+		# С общей карты уже пришли на конкретный участок. Показываем его
+		# крупно, без второго набора кнопок выбора земель.
+		var scale_factor := maxf(size.x/WORLD.get_width(),size.y/WORLD.get_height())*1.72
+		_world.size = WORLD.get_size()*scale_factor
+		_world.position = (size*Vector2(0.5,0.64)-points[detail]*_world.size).clamp(size-_world.size,Vector2.ZERO)
+	queue_redraw()
 	for i in marks.size():
 		var mark := marks[i]
+		mark.visible = detail < 0 or i == detail
+		if not mark.visible: continue
 		var row := mark.get_child(0).get_child(0)
 		var title := row.get_child(2).get_child(0)
 		title.theme = UI.theme_for(size.x < 900)
@@ -80,6 +90,7 @@ func _layout() -> void:
 		mark.position = Vector2(clampf(at.x - mark.size.x / 2, 8, size.x - mark.size.x - 8),
 			clampf(at.y, 10, size.y - mark.size.y - 8)).round()
 
+	if detail >= 0: return
 	# У длинных названий на узком экране края крайних меток упираются в рамку.
 	var fields := marks[Stock.KEYS.find("wheat")]
 	var left := marks[Stock.KEYS.find("stone")].get_rect().end.x + UI.TIGHT

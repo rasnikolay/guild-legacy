@@ -142,13 +142,17 @@ func _person(index: int) -> bool:
 func _visit() -> bool:
 	var chapter: Dictionary = _game.snapshot.briefing
 	var details = _home._briefing
-	var items := [_home._guild, _home.heroes, _home._about, _home._membership, _home._equipment,
-		_home._goal, _home._summary, _home._info, _home._place, _home._weather]
+	var items := [_home._about, _home._lands, _home._stocks, _home._menu, _home._settings, _home._place, _home._weather]
+	if _home._info.is_visible_in_tree(): items.append(_home._info)
 	for button: Button in _home._buttons.values():
 		if button.is_visible_in_tree():
 			items.append(button)
 	if not await _layout("home", items): return false
-	_tap(KEY_UP)
+	if not _click(_home._menu): return false
+	var sheet := [_home.heroes, _home._membership, _home._equipment, _home._goal, _home._summary, _home._details, _home._close]
+	if not await _layout("sheet", sheet): return false
+	_tap(KEY_ESCAPE)
+	_home._buttons.saves.grab_focus()
 	_tap(KEY_RIGHT)
 	if not _check(_home._about.has_focus(), "Стрелки к карточке героя"): return false
 	_tap(KEY_ENTER)
@@ -195,6 +199,7 @@ func _join() -> bool:
 	var picker = _home.heroes
 	if not _check(_home._buttons.begin.has_focus() and picker.item_count == 2
 		and picker.get_item_metadata(0) != picker.get_item_metadata(1), "Возврат к походу"): return false
+	if not _click(_home._menu): return false
 	for index in [1, 0]:
 		# Сигнал списка без отдельного системного окна.
 		picker.item_selected.emit(index)

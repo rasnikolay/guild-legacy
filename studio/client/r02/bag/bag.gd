@@ -376,6 +376,11 @@ func open_list_find(saved: Dictionary, home: Dictionary, view: Dictionary) -> bo
 	return true
 
 
+func shortcut_available() -> bool:
+	return can_refresh_live() and not _pending and not _automatic.visible and not _reference.visible \
+		and _offer.is_empty() and not _batch and _chosen.is_empty() and _source < 0
+
+
 func can_refresh_live() -> bool:
 	# Ключ уже поставленного в очередь действия тоже мог устареть.
 	return _stage.is_visible_in_tree() and not _held and not _picking and not _report \

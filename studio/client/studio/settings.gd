@@ -9,6 +9,7 @@ signal closed()
 const Interface := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
 const Mixer := preload("res://features/sound/mixer.gd")
+const ControlsHelp := preload("controls_help.gd")
 var muted := false
 var _silent_launch := false
 var _config: ConfigFile
@@ -19,6 +20,8 @@ var _screen := Button.new()
 var _unmute := Button.new()
 var _campaigns := Button.new()
 var _exit := Button.new()
+var _controls: Button
+var _help: ControlsHelp
 var _status: Label
 var _levels: Dictionary[String, HSlider] = {}
 var _switches: Dictionary[String, Button] = {}
@@ -49,8 +52,15 @@ func _ready() -> void:
 	_panel.add_theme_stylebox_override("panel", frame)
 	_button(_back, "Back", "Назад · Esc", Rect2(36, 30, 108, 44), "back")
 	_back.pressed.connect(leave)
-	_label("Настройки", Rect2(168, 24, 620, 54), "title").name = "Title"
-	_label("Для всех кампаний на этом компьютере", Rect2(168, 72, 620, 26), "note").name = "Subtitle"
+	_label("Настройки", Rect2(168, 24, 376, 54), "title").name = "Title"
+	_label("Для всех кампаний на этом компьютере", Rect2(168, 72, 376, 26), "note").name = "Subtitle"
+	_controls = Button.new()
+	_button(_controls, "Controls", "Управление", Rect2(556, 22, 232, 72))
+	_controls.pressed.connect(_show_help)
+	_help = ControlsHelp.new()
+	add_child(_help)
+	_help.returned.connect(_hide_help)
+	get_window().size_changed.connect(_fit_entry)
 	_label("Режим окна", Rect2(36, 106, 352, 52), "body")
 	_button(_screen, "Fullscreen", "", Rect2(406, 106, 382, 52))
 	_screen.toggle_mode = true
@@ -214,12 +224,31 @@ func open(fullscreen: bool) -> void:
 	_mode(fullscreen)
 	_message()
 	show()
+	_fit_entry()
 	_navigate()
 	_back.grab_focus()
 
 
+func _fit_entry() -> void:
+	if not is_inside_tree() or not is_visible_in_tree(): return
+	var pixel := get_viewport().get_final_transform().get_scale().y
+	if pixel <= 0.0: return
+	_controls.add_theme_font_size_override("font_size", maxi(19,ceili(16.0/pixel)))
+
+
+func _show_help() -> void:
+	_panel.hide()
+	_help.open()
+
+
+func _hide_help() -> void:
+	_help.hide()
+	_panel.show()
+	_controls.grab_focus()
+
+
 func _navigate() -> void:
-	Navigation.link([[_back], [_screen], [_levels.music, _switches.music], [_levels.effects, _switches.effects],
+	Navigation.link([[_back, _controls], [_screen], [_levels.music, _switches.music], [_levels.effects, _switches.effects],
 			[_unmute], [_campaigns, _exit]])
 
 
@@ -227,6 +256,8 @@ func leave() -> void:
 	if not visible:
 		return
 	hide()
+	_help.hide()
+	_panel.show()
 	var previous := _origin
 	_origin = null
 	closed.emit()
@@ -241,13 +272,16 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	# Обе стороны перехода важны: под кнопкой может оказаться выход или импорт.
-	if _transition_click.consume(event, self):
+	if _transition_click.consume(event, self, _help.visible):
 		get_viewport().set_input_as_handled()
 		return
 	if not is_visible_in_tree():
 		return
 	if event is InputEventKey and event.echo and event.is_action(&"ui_accept"):
 		get_viewport().set_input_as_handled()
+	elif _help.visible and event is InputEventKey and event.pressed and _help.handle(event):
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
-		leave()
+		if _help.visible: _hide_help()
+		else: leave()

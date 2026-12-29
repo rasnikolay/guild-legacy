@@ -11,7 +11,7 @@ var hand := 12
 
 
 func _odds(n: int, chance: int, codes: Array) -> bool:
-	screen._pick(n)
+	if not _select_stage(screen,n): return false
 	var rows: Array = screen.view.entries[n-1].drops
 	if not _check(n<=screen.cleared and rows.size()==codes.size(),"источники пройденного этапа %d"%n): return false
 	var snapshot: Dictionary = game.snapshot.duplicate(true)
@@ -110,6 +110,8 @@ func _from_receipt(index: int, count: int) -> bool:
 
 func _protection() -> bool:
 	if screen.modal.visible: _key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	if not _check(screen.world.visible,"из главы к карте"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("home"): return false
 	game._send({"op":"bag"})

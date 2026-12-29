@@ -43,8 +43,6 @@ var _scale := 1.0
 func mount(home: Control, sheet: Control = null, shortcut: Button = null, map: Button = null) -> void:
 	overview = shortcut
 	map_button = map
-	if map_button:
-		map_button.pressed.connect(_land.bind(-1))
 	(sheet if sheet else home).add_child(bar)
 	bar.selected.connect(_select)
 	bar.land_requested.connect(_land)

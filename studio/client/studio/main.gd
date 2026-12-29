@@ -6,6 +6,11 @@ var studio_root := ProjectSettings.globalize_path("user://r02-studio-v4")
 # Внешние пробы сами задают размер viewport, кроме пробы восстановления.
 var restore_window := false
 var _return_chapters := false
+var _return_world := ""
+const Shortcuts := preload("res://studio/shortcuts.gd")
+var _via_yard := {}
+var _entry_view := ""
+var _land_from_world := false
 var _chapters_copy := false
 var _land_copy := {}
 var _founder_story := preload("res://studio/founder_story.gd").new()
@@ -126,6 +131,7 @@ func _ready() -> void:
 	add_child(_lands)
 	_lands.requested.connect(_send)
 	_lands.closed.connect(_lands_closed)
+	$Chapters.world.plot_requested.connect(_world_land)
 	_construction = Construction.new()
 	add_child(_construction)
 	_construction.requested.connect(_send)
@@ -158,8 +164,7 @@ func _ready() -> void:
 	$Home._briefing.rename_founder.pressed.connect(_open_rename)
 	$Home.weather_changed.connect($Outdoors.set_weather)
 	$Home.place_changed.connect($Outdoors.set_place)
-	$Home.zoom_changed.connect($Outdoors.set_zoom)
-	$Outdoors.set_zoom(1.0)
+	$Outdoors.frame_yard($Home._panorama.view)
 	$Home.mute_changed.connect(_sound)
 	$Fight.mute_changed.connect(_sound)
 	$Fight.paused_changed.connect($Ambience.set_paused)
@@ -245,11 +250,27 @@ func _enter_from_home(place: String) -> bool:
 
 
 func _open_lands(index: int) -> void:
+	if index < 0:
+		$Home._request("world_lands")
+		return
 	if _enter_from_home("lands"):
 		_lands.open(index)
 
 
+func _world_land(index: int) -> void:
+	if page != "chapters" or not $Chapters.world.is_visible_in_tree() or not $Chapters.world.showing_lands \
+			or not pending.is_empty() or _closing or _quit_after_save or _collections != null: return
+	# Команда управления землёй принадлежит двору. Переключение слоёв её не вызывает.
+	_via_yard = {"plot":index}
+	_send({"op":"home"})
+
+
 func _lands_closed() -> void:
+	if _land_from_world:
+		_land_from_world = false
+		_entry_view = "lands"
+		_send({"op":"chapters"})
+		return
 	var origin := _construction_return
 	_construction_return = {}
 	if not origin.is_empty() and origin.campaign == snapshot.get("campaign_id"):
@@ -297,6 +318,7 @@ func _open_rename() -> void:
 
 
 func _reset_home_views() -> void:
+	_land_from_world = false
 	_construction_return = {}
 	if _construction != null:
 		_construction.reset()
@@ -379,9 +401,42 @@ func _close_settings() -> void:
 	button.grab_focus()
 
 
+func _shortcut(event: InputEvent) -> bool:
+	if not pending.is_empty() or _quit_after_save or _collections != null or not _after_settle.is_empty() \
+			or not _refreshing_page.is_empty() or snapshot.get("storage_hold",false) \
+			or not _help_trip.is_empty() or not _salvage_research.is_empty() or _editing_set >= 0 \
+			or page not in ["home","chapters","progress","bag","gear"]:
+		return false
+	var op := Shortcuts.route(event,get_window())
+	if op.is_empty() or not _screens[page].shortcut_available(): return false
+	if page==op:
+		if page=="chapters": $Chapters._world_open()
+		if page=="progress": $Progress.open_hero()
+		return true
+	if op=="progress": _entry_view="hero"
+	if page=="home":
+		$Home._request(op)
+		return true
+	if op=="bag":
+		_bag_from_gear=false
+		$Bag.open_storage()
+	if op=="chapters":
+		if page=="bag":
+			# В Rust вход в главы разрешён из двора, развития или снаряжения.
+			_via_yard={"layer":"chapters"}
+			_send({"op":"home"})
+			return true
+		_entry_view="chapters"
+	_navigate(op)
+	return true
+
+
 func _input(event: InputEvent) -> void:
 	# Во время чтения записи экран боя ещё не получает клавиши.
 	if _settings_origin != null or _closing or not _leaving.is_empty() or snapshot.get("away_pending", false):
+		return
+	if event is InputEventKey and _shortcut(event):
+		get_viewport().set_input_as_handled()
 		return
 	# При смене строк склад блокирует свои кнопки до ответа.
 	if _refreshing_page == "bag" and event.is_action_pressed("ui_cancel"):
@@ -570,23 +625,26 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 		"progress":
 			if not _help_trip.is_empty():
 				return false
+		"forge":
+			if not _alloy_trip.is_empty() or not _blade_trip.is_empty() or not _workshop_report.is_empty() or not _skill_return.is_empty():
+				return false
 		_:
 			return false
 	var changed: bool = before.get("gold") != snapshot.get("gold") or before.get("metal") != snapshot.get("metal")
-	if not returned and not changed and queued.get("op") not in ["confirm","skill_preview"]:
+	if not returned and not changed and queued.get("op") not in ["confirm","skill_preview","reforge_preview"]:
 		return false
 	var screen = _screens[page]
 	if not screen.can_refresh_live():
 		return false
 	# Не применять старый ключ к новому составу. Переход или чтение,
 	# заказанные игроком, сами вернут актуальный экран.
-	if queued.get("op") in ["confirm","undo_fit","equip","unequip","pin","salvage_preview","surplus_preview","skill_preview"]:
+	if queued.get("op") in ["confirm","undo_fit","equip","unequip","pin","salvage_preview","surplus_preview","skill_preview","reforge_preview"]:
 		queued.clear()
 	if not queued.is_empty() or not _leaving.is_empty() or _quit_after_save or _closing:
 		return false
 	screen.begin_refresh()
 	_refreshing_page = page
-	_send({"op":page})
+	_send({"op":"cancel_reforge" if page == "forge" else page})
 	return true
 
 
@@ -615,6 +673,8 @@ func _process(delta: float) -> void:
 		return
 	var parsed := JSON.new()
 	var op := pending
+	var via_yard := _via_yard if op=="home" else {}
+	if op=="home": _via_yard={}
 	var refreshing_page := _refreshing_page
 	_refreshing_page = ""
 	var land_copy := _land_copy
@@ -631,6 +691,9 @@ func _process(delta: float) -> void:
 		_blocked(answer.get("error","Сохранение недоступно."))
 		return
 	var ok: bool = answer.get("ok",false)
+	if not ok:
+		_via_yard={}
+		_entry_view=""
 	if ok:
 		last_error = ""
 	else:
@@ -1238,6 +1301,16 @@ func _process(delta: float) -> void:
 			_gear_bag_context = $Bag.forge_context()
 		var back_to_chapters: bool=_chapters_copy and op=="confirm_copy" and destination=="home"
 		_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
+		if not via_yard.is_empty() and destination=="home" and not catching and not _quit_after_save and not _closing \
+				and not snapshot.get("storage_hold",false):
+			if via_yard.has("plot"):
+				_open_lands(via_yard.plot)
+				_land_from_world=_lands.visible
+				if _land_from_world: _lands.return_to_world()
+			else:
+				_entry_view=via_yard.layer
+				_send({"op":"chapters"})
+			return
 		if focus_lands:
 			$Home._ledger.lands.grab_focus.call_deferred()
 		if back_to_chapters and not _quit_after_save:
@@ -1524,6 +1597,12 @@ func _map_metal(address: Dictionary) -> void:
 
 
 func _navigate(op: String) -> void:
+	if op == "world_lands":
+		if page!="home" or not $Home.visible or pending not in ["","settle"] or not _after_settle.is_empty() \
+				or _closing or _quit_after_save or snapshot.get("storage_hold",false) or snapshot.get("away_pending",false):
+			return
+		_entry_view="lands"
+		op="chapters"
 	if op == "construction":
 		if _enter_from_home("home"):
 			_construction.open($Home._entrances.site.index)
@@ -2278,6 +2357,8 @@ func _leave() -> void:
 		destination = "gear"
 	if destination=="home" and _return_chapters and page in ["gear","progress"]:
 		destination="chapters"
+	elif destination=="home" and page=="bag" and not _return_world.is_empty():
+		_via_yard={"layer":_return_world}
 	if not pending.is_empty():
 		_leaving=destination
 	else:
@@ -2297,10 +2378,22 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	_collection_source = {}
 	_reset_home_views()
 	var former := page
+	if next=="chapters" and _entry_view.is_empty() and collection_target.is_empty():
+		_entry_view=_return_world
+	var map_first := next=="chapters" and (not _entry_view.is_empty() or not collection_target.is_empty()
+		or (former!="chapters" and not _return_chapters))
+	var map_lands := _entry_view=="lands"
+	var hero_entry := _entry_view=="hero" and next=="progress" and not reset
+	_entry_view=""
 	if reset:
+		_via_yard={}
 		$Chapters.reset_profile()
 	_chapters_copy = next=="saves" and former=="chapters"
 	_return_chapters = not reset and (former=="chapters" or _return_chapters) and next in ["gear","progress","forge","trial","bag"]
+	if not _return_chapters:
+		_return_world=""
+	elif former=="chapters" and $Chapters.world.visible:
+		_return_world="lands" if $Chapters.world.showing_lands else "chapters"
 	if not _return_chapters and next!="chapters":
 		$Chapters.party_origin={}
 	var escort_return := not reset and former == "map" and next == "receipt" and not _escort_trip.is_empty()
@@ -2489,7 +2582,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not collection_target.is_empty():
 				$Chapters.gear_origin = {}
 				$Chapters.party_origin = {}
-			$Chapters.present(answer.view,snapshot)
+			$Chapters.present(answer.view,snapshot,false,map_first,map_lands)
 			if not collection_target.is_empty(): $Chapters.collection_source(collection_target.stage,collection_target.code)
 		"home":
 			if answer.has("yard_line"):
@@ -2587,6 +2680,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if _editing_set < 0:
 				_skill_return = ""
 			$Progress.present(answer.view, snapshot, target, study_context)
+			if hero_entry and target.is_empty(): $Progress.open_hero()
 			if guild.has("salvage") and target == guild.id:
 				var tree = $Progress._skills._tree
 				if tree.is_visible_in_tree() and tree._current == target and tree._kind == "salvage":

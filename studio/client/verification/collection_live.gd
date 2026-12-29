@@ -118,7 +118,7 @@ func _repeat_part() -> bool:
 	if not await _page("home"): return false
 	if not _tap(game.get_node("Home")._entrances.gate) or not await _page("chapters"): return false
 	var stage := 50
-	screen._pick(stage)
+	if not _select_stage(screen,stage): return false
 	var drops: Array = screen.view.entries[stage-1].drops
 	var index := drops.find_custom(func(row): return row.item.has("part"))
 	if not _check(index>=0,"метка доступного источника"): return false

@@ -11,7 +11,8 @@ signal collection_requested(source: Button)
 signal place_changed(chapter_number: int, watching: bool)
 var board := Control.new()
 var world := preload("res://studio/world/overview.gd").new()
-var _refresh_board := false
+var _source_stage := -1
+var _map_stage := -1
 var field := Field.new()
 var face := Beast.new()
 var labels := Control.new()
@@ -71,7 +72,7 @@ func _ready() -> void:
 	labels.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	board.add_child(card)
 	add_child(world)
-	world.returned.connect(_world_back)
+	world.returned.connect(_leave)
 	world.destination.connect(_world_stage)
 	add_child(modal)
 	modal.visibility_changed.connect(card.dismiss)
@@ -93,8 +94,10 @@ func _visibility() -> void:
 			_fit_window()
 	else:
 		card.dismiss()
+		# Наведение на другую главу не меняет последний посещённый этап.
+		_map_stage=world.stage if world.visible else -1
 		world.hide()
-		board.show()
+		board.hide()
 		_restore_window()
 		modal.close()
 		_pending=false
@@ -130,9 +133,7 @@ func _fit_window() -> void:
 
 func _resize() -> void:
 	if _adjusting or _chapter_window==null or not is_visible_in_tree() or view.is_empty(): return
-	if world.visible:
-		_refresh_board=true
-		return
+	if world.visible or not board.visible: return
 	if size.x<739.9 or size.y<575.9: return
 	var opener := modal.origin.name if modal.visible and is_instance_valid(modal.origin) else &""
 	var active := get_viewport().gui_get_focus_owner()
@@ -163,7 +164,9 @@ func _frame() -> void:
 
 func reset_profile() -> void:
 	world.reset()
-	board.show()
+	board.hide()
+	_map_stage=-1
+	_source_stage=-1
 	gear_origin={}
 	party_origin={}
 	_reviewable=false
@@ -203,45 +206,50 @@ func _input(e: InputEvent) -> void:
 		if e.keycode==KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			if _watching: _stop()
-			else: _leave()
+			else: _world_open()
 		elif e.keycode in [KEY_LEFT,KEY_RIGHT] and not _watching:
 			var owner := get_viewport().gui_get_focus_owner()
 			if owner!=null and owner.get_parent()==field.layer:
 				get_viewport().set_input_as_handled()
 				var focused := _index()*10+owner.get_index()+1
-				_pick(clampi(focused+(1 if e.keycode==KEY_RIGHT else -1),1,200),"Stop")
+				_pick(clampi(focused+(1 if e.keycode==KEY_RIGHT else -1),chapter*40-39,chapter*40),"Stop")
 		elif e.keycode==KEY_HOME and not _watching:
 			get_viewport().set_input_as_handled()
 			_pick(target,"Stop")
 
-func _world_open() -> void:
-	if _pending or modal.visible or _watching: return
+func shortcut_available() -> bool:
+	return is_visible_in_tree() and not _pending and not modal.visible and not _watching and not card.visible
+
+func _world_open(n := -1, lands := false) -> void:
+	if _pending or modal.visible or _watching or view.is_empty(): return
+	if world.visible and n<0:
+		world.set_layer(false)
+		return
 	card.dismiss()
-	_refresh_board=false
 	board.hide()
-	world.open(view,selected)
+	_source_stage=-1
+	world.open(view,n if n>0 else selected,home,lands)
 	place_changed.emit(0,false)
 
-func _world_back() -> void:
-	world.hide()
-	board.show()
-	_focus="World"
-	if _refresh_board: _draw_page(true)
-	else: labels.get_node("World").grab_focus()
-	place_changed.emit(chapter,false)
-
 func _world_stage(n: int) -> void:
+	if not is_visible_in_tree() or not world.visible or world.showing_lands or world.stage!=n \
+			or _pending or modal.visible or _watching or view.is_empty(): return
+	if world.can_advance(view,n):
+		_order({"kind":"advance"},"Advance")
+		return
+	if not _known(n): return
 	world.hide()
 	board.show()
-	if _refresh_board and _entry==(n-1)/10:
-		_focus="Stop"
-		selected=n
-		_draw_page(true)
-		place_changed.emit(chapter,false)
-		return
-	_pick(n,"Stop")
+	_focus="Drops" if _source_stage==n else "Stop"
+	_source_stage=-1
+	selected=n
+	_started=0
+	_draw_page()
 
-func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
+func _known(n: int) -> bool:
+	return n>=1 and n<=int(view.chapter)*40 and (n<=cleared or n==int(view.goal))
+
+func present(data: Dictionary, account: Dictionary, refresh := false, map_first := false, lands := false) -> void:
 	var same := campaign==str(account.get("campaign_id",""))
 	campaign=str(account.get("campaign_id",""))
 	home=account
@@ -251,13 +259,10 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 	target=int(view.goal) if view.goal>0 else cleared
 	_pending=false
 	if same and refresh and world.visible:
-		_refresh_board=true
-		world.refresh(view,world.stage)
+		world.refresh(view,world.stage,account)
 		return
-	if world.visible or not same:
-		world.reset()
-		board.show()
 	if not same:
+		world.reset()
 		gear_origin={}
 		party_origin={}
 		_reviewable=false
@@ -265,6 +270,19 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 		_entry=-1
 		selected=target
 		_watching=false
+	if map_first:
+		_origin=""
+		_watching=false
+		gear_origin={}
+		party_origin={}
+		modal.close()
+		var landing := selected if same and _known(selected) else target
+		if world.can_advance(view,cleared+1): landing=cleared+1
+		if same and (_known(_map_stage) or world.can_advance(view,_map_stage)): landing=_map_stage
+		_world_open(landing,lands)
+		return
+	world.hide()
+	board.show()
 	if refresh and modal.visible: modal.close()
 	if refresh and _watching: return
 	_watching=false
@@ -320,6 +338,9 @@ func show_error(message: String) -> void:
 	_pending=false
 	_origin=""
 	party_origin={}
+	if world.visible:
+		world.show_error(message)
+		return
 	if not gear_origin.is_empty():
 		gear_origin={}
 		if modal.visible and _panel=="Loot":
@@ -341,14 +362,19 @@ func _picked(i: int) -> void:
 	_pick(_index()*10+1+i,"Stop")
 
 func collection_source(stage: int, code: int) -> void:
-	if stage < 1 or stage > view.entries.size(): return
+	if not _known(stage) or stage > view.entries.size(): return
 	for drop: Dictionary in view.entries[stage-1].get("drops",[]):
 		if drop.get("item",{}).get("part",{}).get("code") == code:
-			_pick(stage,"Drops")
+			_world_open(stage)
+			_source_stage=stage
 			return
 
 func _pick(n: int,focus := "Action") -> void:
-	if _pending: return
+	if _pending or world.visible or not board.visible: return
+	if n<=0 or n>int(view.chapter)*40: return
+	if (n-1)/40+1!=chapter:
+		if _known(n): _world_open(n)
+		return
 	var keep_walk := not _watching and field.marching and _entry==(n-1)/10
 	if not keep_walk: _started=0
 	_watching=false
@@ -394,6 +420,11 @@ func _button(id: String,r: Rect2,title: String,action: Callable,kind := "normal"
 	return b
 
 func _draw_page(resizing := false,keep_walk := false) -> void:
+	if world.visible or not board.visible or view.is_empty(): return
+	if selected<1 or selected>int(view.chapter)*40:
+		_watching=false
+		_world_open(target)
+		return
 	card.dismiss()
 	_controls.clear()
 	for child in labels.get_children():
@@ -430,23 +461,12 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 	face.position=Vector2(_center,_crest_y+53*_crest_scale)
 	face.scale=Vector2.ONE*1.16*_crest_scale
 	board.queue_redraw()
-	var back_w := 100 if _compact else 115
-	_button("Back",Rect2(_gutter,11,back_w,44),"‹  Во двор",_leave)
-	var heading := _gutter+back_w+14
-	if not _watching:
-		var atlas := _button("World",Rect2(heading-5,11,122,44),"Карта мира",_world_open)
-		atlas.gui_input.connect(_gear_input.bind(atlas))
-		heading+=131
-	var nav_w := 43 if _compact else 54
-	var stacked := size.x<1140
-	var left := size.x-_gutter-5*(nav_w+6)-(0 if stacked else 173)
-	_label(Rect2(heading,4 if stacked else 8,left-heading-8,32 if stacked else 48),"%s  ·  %s"%[ROMAN[chapter-1],view.regions[chapter-1]],20 if _compact else 26,UI.TITLE,false,true).name="Region"
-	for i in 5:
-		var jump := target if i+1==int(view.chapter) else 40*i+1
-		var c := _button("Chapter%d"%(i+1),Rect2(left+i*(nav_w+6),12,nav_w,42),ROMAN[i],_pick.bind(jump),"selected" if i+1==chapter else "normal")
-		c.tooltip_text="Глава %s · %s%s"%[ROMAN[i],view.regions[i]," · обзор" if i+1>view.chapter else ""]
-	var gold := Rect2(heading,34,left-heading-8,24) if stacked else Rect2(left+5*(nav_w+6),11,173,44)
-	_label(gold,"%s зол."%view.gold,16 if stacked else 20,UI.GOLD,not stacked)
+	var back_w := 154
+	_button("Back",Rect2(_gutter,11,back_w,44),"‹  К этапу" if _watching else "‹  Карта мира",_stop if _watching else _world_open)
+	var heading := _gutter+back_w+24
+	var right := size.x-_gutter-173
+	_label(Rect2(heading,8,right-heading-8,48),"%s  ·  %s"%[ROMAN[chapter-1],view.regions[chapter-1]],20 if _compact else 26,UI.TITLE,false,true).name="Region"
+	_label(Rect2(right,11,173,44),"%s зол."%view.gold,18,UI.GOLD,true)
 	if _watching:
 		if resizing: field.fit_replay()
 		else: field.play(receipt.last,item)
@@ -469,7 +489,7 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 		place_changed.emit(chapter, _watching)
 
 func _nav() -> void:
-	var index := 7
+	var index := 1
 	if not _watching:
 		for b in field.layer.get_children():
 			_controls.insert(index,b)
@@ -548,6 +568,7 @@ func _stop() -> void:
 	_pick(selected)
 
 func _watch() -> void:
+	if world.visible or receipt.is_empty() or (int(receipt.last.stage)-1)/40+1!=chapter: return
 	_watching=true
 	_focus="Done"
 	_draw_page()
@@ -576,7 +597,7 @@ func _result() -> String:
 func _forecast(n: int) -> void:
 	if _pending: return
 	_panel="Drops"
-	Rewards.forecast(modal,view.entries[n-1].drops,labels.get_node("Drops"),board,_number(n),n<=cleared)
+	Rewards.forecast(modal,view.entries[n-1].drops,labels.get_node("Drops"),board,_number(n),n<=cleared,Rewards.newly_available(view,n))
 
 func _loot() -> void:
 	if _pending or not _reviewable: return
@@ -628,6 +649,9 @@ func _details(n: int,item: Dictionary) -> void:
 		var title := "%d зол.  ·  %d опыта  ·  Шансы  ›"%[prizes[0],prizes[1]]
 		var odds := _button("Drops",Rect2(_x,stats_y+70,_a,40),title,_forecast.bind(n),"selected")
 		odds.tooltip_text=prize+" · Посмотреть шансы на вещи"
+		if not Rewards.newly_available(view,n).is_empty():
+			Rewards.mark(odds)
+			odds.tooltip_text+="\n+  Впервые доступно на этом этапе"
 		odds.add_theme_font_size_override("font_size",15)
 	else:
 		_label(Rect2(_x,stats_y+80,_a,25),"%s  ·  %d зол.  ·  %d опыта"%[prize,prizes[0],prizes[1]],15,UI.GOLD,true)
@@ -685,8 +709,8 @@ func _details(n: int,item: Dictionary) -> void:
 		action="К текущей цели"
 		cmd=_pick.bind(target)
 	elif advance:
-		action="Войти в главу "+ROMAN[int(view.chapter)]
-		cmd=_order.bind({"kind":"advance"},"Advance")
+		action="К главе %s  ·  Карта"%ROMAN[int(view.chapter)]
+		cmd=_world_open.bind(cleared+1)
 		extra="Повторить"
 		extra_cmd=_repeat.bind(n,1)
 	elif played:
@@ -705,7 +729,7 @@ func _details(n: int,item: Dictionary) -> void:
 		cmd=_order.bind({"kind":"march","stage":n})
 		extra="Один бой"
 		extra_cmd=_order.bind({"kind":"fight","stage":n})
-	var has_replay := not receipt.is_empty() and not preview
+	var has_replay := not receipt.is_empty() and not preview and (int(receipt.last.stage)-1)/40+1==chapter
 	var width := (_a-10)/2 if has_replay and extra!="" else _a
 	var replay_width := width
 	if loot_count>0:

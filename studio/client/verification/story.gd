@@ -88,6 +88,11 @@ func _count_pause() -> void:
 		_paused_frames += 1
 
 
+func _journal(home: Control) -> void:
+	if not home._sheet.visible: _press(home._menu)
+	_press(home._buttons.journal)
+
+
 func _paused_journal(home: Control, journal: Control, tick: int) -> bool:
 	_paused_frames = 0
 	physics_frame.connect(_count_pause)
@@ -104,7 +109,7 @@ func _paused_journal(home: Control, journal: Control, tick: int) -> bool:
 			and expected.samples[0].get("time") is Array and not expected.samples[0].time.is_empty()
 			and expected.samples[0].get("paused") != null,
 			"Не сохранён один приостановленный поход"): return false
-	_press(home._buttons.journal)
+	_journal(home)
 	if not await _page("journal"): return false
 	if not _check(journal._entries.size() == 1 and journal._entries[0].observations.size() == 1
 			and not journal._entries[0].body.is_empty() and journal._entries[0].sources.is_empty(),
@@ -124,6 +129,7 @@ func _paused_journal(home: Control, journal: Control, tick: int) -> bool:
 	revision = str(int(expected.revision))
 	if not _check(_game.snapshot.revision == revision and _game.snapshot.runs == runs and _saved_body() == expected,
 			"При возврате должна сохраниться только пауза за %d тактов и одна ревизия" % _paused_frames): return false
+	if not home._sheet.visible: _press(home._menu)
 	_press(home.runs.buttons[0])
 	if not await _page("fight"): return false
 	return _check(_game.snapshot.revision == revision and int(_game.snapshot.room) == 2
@@ -167,12 +173,13 @@ func _run() -> void:
 	elif args[1]=="play":
 		if not _check(_game.snapshot.wins=="0" and _game.snapshot.attack=="5","Исходная копия отличается"): return
 		await _picture("home")
-		_press(home._buttons.journal)
+		_journal(home)
 		if not await _page("journal"): return
 		if not _check(journal._blank.visible and journal._entries.is_empty() and journal._reader==null,
 				"В справочнике появилась неподтверждённая запись"): return
 		_tap(KEY_ESCAPE)
 		if not await _page("home"): return
+		if home._sheet.visible: _tap(KEY_ESCAPE)
 		_press(home._buttons.progress)
 		if not await _page("progress"): return
 		await _picture("progress")
@@ -318,7 +325,7 @@ func _run() -> void:
 		if not _check(shape==gear._worn().shape and shape==_game.snapshot.equipment.shapes.blade
 				and hero._blade_trim==hero.BLADE_TRIM[shape],
 				"Во дворе не видна новая вещь"): return
-		_press(home._buttons.journal)
+		_journal(home)
 		if not await _page("journal"): return
 		if not _check(journal._rows.size()==2 and journal._entries[0].observations.size()==2
 				and journal._entries[1].sources.size()==1 and journal._entries[1].body.is_empty(),

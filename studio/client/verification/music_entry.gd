@@ -33,8 +33,12 @@ func _menu(home: Control) -> bool:
 
 func _lands(home: Control) -> bool:
 	_click(home._ledger.lands)
+	if not await _page("chapters") or not _place("world"): return false
+	_click(game.get_node("Chapters").world.get_node("Go"))
 	if not await _page("home") or not _check(game._lands.visible, "открытие земель"): return false
 	if not _place("lands"): return false
+	_key(KEY_ESCAPE)
+	if not await _page("chapters") or not _place("world"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("home"): return false
 	return _check(home.visible, "возврат во двор") and _place("home")
@@ -42,10 +46,8 @@ func _lands(home: Control) -> bool:
 
 func _chapter(home: Control, page: Control) -> bool:
 	_click(home._entrances.gate)
-	if not await _page("chapters") or not _place("chapter_01"): return false
-	_click(page.labels.get_node("Chapter2"))
-	if not _place("chapter_02"): return false
-	_key(KEY_HOME)
+	if not await _page("chapters") or not _place("world"): return false
+	_click(page.world.get_node("Go"))
 	if not _place("chapter_01"): return false
 	# Переход идёт по реальным часам, даже с --fixed-fps.
 	var until := Time.get_ticks_msec() + 2500
@@ -85,6 +87,8 @@ func _run() -> void:
 	process_frame.connect(_remember_playbacks)
 	if not _place("home") or not _menu(home) or not await _lands(home): return
 	if not await _prepare(home, page) or not await _chapter(home, page): return
+	_key(KEY_ESCAPE)
+	if not _place("world"): return
 	_key(KEY_ESCAPE)
 	if not await _page("home") or not _place("home"): return
 	_click(home._buttons.begin)

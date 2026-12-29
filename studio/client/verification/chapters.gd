@@ -244,17 +244,40 @@ func _windows() -> bool:
 	_key(KEY_ESCAPE)
 	return _check(root.gui_get_focus_owner()==screen.labels.get_node("Lessons"),"возврат фокуса после изменения размера")
 
+func _enter_stage() -> bool:
+	if not _check(screen.world.is_visible_in_tree() and not screen.board.visible,"перед входом в главу нужна карта мира"): return false
+	if not _click(screen.world.get_node("Go")): return false
+	return _check(screen.board.is_visible_in_tree() and not screen.world.visible,"переход с карты на этап")
+
+
+func _yard_from_stage() -> bool:
+	if not _press("Back") or not _check(screen.world.is_visible_in_tree(),"возврат к карте"): return false
+	return _click(screen.world.get_node("Back")) and await _page("home")
+
+
+func _chapter_first(number: int) -> bool:
+	if not _press("Back") or not _check(screen.world.visible,"выбор главы через карту"): return false
+	_key(KEY_HOME)
+	for i in int(screen.view.chapter)-number: _key(KEY_LEFT)
+	if not _enter_stage() or not _check(screen.chapter==number,"открыта нужная глава"): return false
+	return _press("Section0") and _click(screen.field.layer.get_child(0))
+
+
+func _advance() -> bool:
+	if not _press("Action") or not _check(screen.world.is_visible_in_tree() and game.pending=="","смена главы только с карты"): return false
+	return _click(screen.world.get_node("Go")) and await _page("chapters") and _check(screen.board.visible,"путь новой главы")
+
+
 func _sections() -> bool:
-	for i in 5:
-		if not _press("Chapter%d"%(i+1)): return false
-		for j in 4:
-			if not _press("Section%d"%j): return false
-			await process_frame
-			if not _check(screen.field.land.place==i*4+j and screen.selected>=i*40+1,"участок"): return false
-			if not _box(): return false
-			if not _click(screen.field.layer.get_child(9)): return false
-			await process_frame
-			if not _check(screen.selected==i*40+j*10+10,"последний этап участка") or not _box(): return false
+	if not _check(not screen.labels.has_node("Chapter2"),"у этапа нет перехода к закрытой главе"): return false
+	for j in 4:
+		if not _press("Section%d"%j): return false
+		await process_frame
+		if not _check(screen.field.land.place==j and screen.chapter==1,"участок первой главы"): return false
+		if not _box(): return false
+		if not _click(screen.field.layer.get_child(9)): return false
+		await process_frame
+		if not _check(screen.selected==j*10+10,"последний этап участка") or not _box(): return false
 	return _press("Target") and _check(screen.selected==1 and screen.view.cleared==0,"возврат")
 
 func _dialogs() -> bool:
@@ -439,14 +462,16 @@ func _run() -> void:
 	if not _click(game.get_node("Home")._buttons.chapters): return
 	if not await _page("chapters"): return
 	screen=game.get_node("Chapters")
+	if not _enter_stage(): return
 	if screen.view.copy:
 		if not _press("Action") or not await _page("saves"): return
 		if not _restored(): return
 		if not _click(game.get_node("Saves")._confirm) or not await _page("chapters"): return
+	if screen.world.visible and not _enter_stage(): return
 	if not _check(not screen.view.copy and screen.view.goal==1,"начало"): return
 	screen.field.land.draw.connect(func(): drawn[screen.field.land.place]=true)
 	if not await _windows(): return
-	if not _check(drawn.size()==20,"показаны все участки"): return
+	if not _check(drawn.size()==4 and drawn.keys().all(func(i): return i in range(4)),"до открытия доступны только участки первой главы"): return
 	if not _click(screen.field.layer.get_child(0)) or not _check(screen.selected==1,"нажатие этапа"): return
 	for i in 6: _key(KEY_TAB)
 	if not await _resize_window(WINDOWS[1]): return
@@ -492,8 +517,11 @@ func _run() -> void:
 			if not await _preparation("Skills"): return
 	if args.size()==2 and args[1]=="all":
 		if not await _journey(): return
-	if not _press("Back") or not await _page("home") or not _restored(): return
-	if not _click(game.get_node("Home")._buttons.chapters) or not await _page("chapters"): return
+	if not await _yard_from_stage(): return
+	var frame := original.max(Vector2i((Vector2(1280,720)*root.content_scale_factor).round()))
+	if not _check(root.content_scale_size==frame and root.content_scale_mode==mode and
+			root.content_scale_aspect==Window.CONTENT_SCALE_ASPECT_EXPAND,"двор восстановил свой кадр"): return
+	if not _click(game.get_node("Home")._buttons.chapters) or not await _page("chapters") or not _enter_stage(): return
 	if not _press("Lessons"): return
 	root.remove_child(game)
 	game.free()
@@ -541,14 +569,15 @@ func _shorter_party() -> bool:
 		if screen.view.line[0]!=front:
 			if not _press("Party") or not _press("Front%d"%front) or not await _page("chapters"): return false
 			if not _press("Close"): return false
-		if not _press("Chapter4") or not _press("Action"): return false
+		if not _chapter_first(4) or not _press("Action"): return false
 		if not await _confirmation([front,1]): return false
 		if not _press("Go") or not await _page("chapters"): return false
 		var heroes: Array=screen.receipt.last.heroes.map(func(h): return int(h.hero_id))
 		if not _check(heroes==[front,1] and screen.view.line.size()==3,"исполнен показанный состав"): return false
-		if not _press("Target") or not _press("Replay"): return false
+		if not _press("Replay"): return false
 		if not _check(screen.chapter==4 and screen.field.land.place==12 and screen.labels.get_node("Region").text.begins_with("IV "),"глава записи"): return false
-		if not _press("Done") or not _check(screen.chapter==5 and screen.selected==161,"возврат к цели после записи"): return false
+		if not _press("Done") or not _press("Target") or not _enter_stage(): return false
+		if not _check(screen.chapter==5 and screen.selected==161 and not screen.labels.has_node("Replay"),"возврат через карту без записи другой главы"): return false
 	return true
 
 func _journey() -> bool:
@@ -568,11 +597,11 @@ func _journey() -> bool:
 				if not _press("Front2") or not await _page("chapters"): return false
 				if not _check(screen.view.line[0]==2,"порядок"): return false
 			if not _press("Close"): return false
-			if not _press("Chapter1") or not _press("Action"): return false
+			if not _chapter_first(1) or not _press("Action"): return false
 			if not await _confirmation([1]): return false
 			if not _press("Go") or not await _page("chapters"): return false
 			if not _check(screen.receipt.last.heroes.size()==1 and screen.view.line.size()==screen.view.capacity,"возврат состава"): return false
-			if not _press("Target"): return false
+			if not _press("Target") or not _enter_stage(): return false
 			if n==170 and not await _shorter_party(): return false
 		if not _press("Action") or not await _page("chapters"): return false
 		if not _check(screen.view.goal==n and screen.receipt.wins==9,"граница автопохода"): return false
@@ -593,6 +622,6 @@ func _journey() -> bool:
 		if n%40==0:
 			if not _check(screen.view.goal==0,"конец главы"): return false
 			if n!=200:
-				if not _press("Action") or not await _page("chapters"): return false
+				if not await _advance(): return false
 				if not _check(screen.view.goal==n+1,"смена главы"): return false
 	return _check(screen.view.cleared==200 and screen.view.chapter==5,"последний этап")

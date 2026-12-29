@@ -165,7 +165,8 @@ func _mount_tools() -> void:
 	_weather = Button.new()
 	for button in [_lands, _stocks, _menu, _settings, _place, _weather]:
 		add_child(button)
-	Art.tool(_lands, "Карта земель", "lands")
+	Art.tool(_lands, "Карта мира · Земли", "lands")
+	_lands.pressed.connect(_request.bind("world_lands"))
 	Art.tool(_stocks, "Запасы и люди", "stocks")
 	Art.tool(_menu, "Дела гильдии · Герои и отряды", "menu")
 	Art.tool(_settings, "Настройки", "settings")
@@ -585,9 +586,13 @@ func _show_shares() -> void:
 	_show_entrances()
 
 
-func _show_entrances() -> void:
-	_entrances.visible = _side == 0 and not reports.visible and not _briefing.visible \
+func _can_look() -> bool:
+	return not reports.visible and not _briefing.visible \
 			and not _ledger.visible and not _sheet.visible
+
+
+func _show_entrances() -> void:
+	_entrances.visible = _side == 0 and _can_look()
 	if not _entrances.visible:
 		_panorama.release()
 
@@ -632,7 +637,7 @@ func _input(event: InputEvent) -> void:
 	if _busy or reports.visible or heroes.get_popup().visible:
 		_panorama.release()
 		return
-	if _entrances.visible:
+	if _can_look():
 		if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_panorama.release()
 		if event is InputEventMouseMotion and _panorama.drag(event):
@@ -655,7 +660,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _panorama.travel == Panorama.Travel.OUT:
 		_panorama.stop()
-	if _entrances.visible and not event.is_command_or_control_pressed() and not event.alt_pressed:
+	if _can_look() and not event.is_command_or_control_pressed() and not event.alt_pressed:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		match key:
 			KEY_0, KEY_KP_0: _center(0.8)
@@ -769,7 +774,7 @@ func _cancel_signs() -> void:
 
 
 func _camera_input(event: InputEvent, source: Control) -> void:
-	if _busy or not _entrances.is_visible_in_tree() or heroes.get_popup().visible:
+	if _busy or not is_visible_in_tree() or not _can_look() or heroes.get_popup().visible:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _panorama.travel == Panorama.Travel.OUT:
@@ -1070,6 +1075,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	if _ledger.visible:
 		return
 	var focus: Button = _about if _focus_name == "about" else _buttons.get(_focus_name,_buttons.begin)
+	if _focus_name == "world_lands": focus = _ledger.lands
 	if focus_entry and is_visible_in_tree():
 		if _sheet.visible and not _sheet.is_ancestor_of(focus):
 			focus = heroes if heroes.visible else _close

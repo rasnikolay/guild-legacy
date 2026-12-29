@@ -13,8 +13,10 @@ func _start_march() -> bool:
 	if not _tap(game.get_node("Home")._entrances.gate) or not await _page("chapters"): return false
 	screen=game.get_node("Chapters")
 	if screen.view.copy:
+		if not _tap(screen.world.get_node("Go")): return false
 		if not _tap(screen.labels.get_node("Action")) or not await _page("saves"): return false
 		if not _tap(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
+	if not _tap(screen.world.get_node("Go")): return false
 	screen.requested.connect(func(command): sent.append(command))
 	if not _tap(screen.labels.get_node("Action")) or not await _page("chapters"): return false
 	return _check(screen.target==10 and screen.receipt.wins==9 and screen.field.marching

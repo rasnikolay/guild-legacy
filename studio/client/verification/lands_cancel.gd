@@ -18,23 +18,19 @@ func _pick_companion() -> bool:
 	if not await _page("home"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("home") or not _check(home._buttons.tavern.has_focus(), "выход из таверны"): return false
+	_show_strip()
 	_click(home.heroes)
 	for code in [KEY_DOWN, KEY_DOWN, KEY_ENTER]:
 		await process_frame
 		_key(code)
 	if not await _page("home"): return false
+	_key(KEY_ESCAPE)
 	return _check(person != game.snapshot.founder_id and game.snapshot.hero_id == person
 			and home.heroes._portrait.texture == portrait, "выбрать нанятого спутника")
 
 
 func _preview(keyboard: bool) -> bool:
-	if keyboard:
-		bar.lands.grab_focus()
-		_key(KEY_ENTER)
-		if not await _page("home") or not _check(screen.visible, "вход с клавиатуры"): return false
-	elif not await _enter(bar.lands, -1):
-		return false
-	_click(screen._map.marks[PLOT])
+	if not await _from_atlas(keyboard): return false
 	await process_frame
 	if not await _choose("saves"): return false
 	var saves = game.get_node("Saves")
@@ -45,7 +41,7 @@ func _decline(keyboard: bool) -> bool:
 	root.size = Vector2i(740 if keyboard else 1280, 720)
 	root.content_scale_factor = 1.25 if keyboard else 1.0
 	for i in 3: await process_frame
-	for i in 10: _click(home._zoom_up)
+	for i in 10: _key(KEY_PLUS)
 	if not await _wait_for_camera(): return false
 	_key(KEY_W)
 	_key(KEY_A)
@@ -62,13 +58,15 @@ func _decline(keyboard: bool) -> bool:
 			and game.snapshot.lands.plots[PLOT].guard == "", "отмена не меняет кампанию и караул"): return false
 	if not _check(game.snapshot.hero_id == person and home.heroes.current.id == person
 			and home.heroes._portrait.texture == portrait, "вернуть выбранного героя и портрет"): return false
-	if not _check(bar.lands.has_focus() and game.get_node("Outdoors").transform == before,
+	if not _check(home._ledger.lands.has_focus() and game.get_node("Outdoors").transform == before,
 			"вернуть фокус на Земли и прежнюю камеру"): return false
 	_key(KEY_ENTER)
-	if not await _page("home") or not _check(screen.visible and game.snapshot.hero_id == person,
-			"повторный вход должен получить того же героя от игры"): return false
+	if not await _page("chapters") or not _check(game.get_node("Chapters").world.showing_lands
+			and game.snapshot.hero_id == person, "повторный вход должен получить того же героя от игры"): return false
 	_key(KEY_ESCAPE)
-	return await _returned()
+	if not await _returned(): return false
+	if home._sheet.visible: _key(KEY_ESCAPE)
+	return true
 
 
 func _run() -> void:

@@ -146,6 +146,7 @@ func _fit() -> void:
 	_buttons.size_flags_horizontal = SIZE_FILL if _dock.vertical else SIZE_SHRINK_END
 
 func reset() -> void:
+	_map.detail = -1
 	_clear_jobs()
 	if is_instance_valid(_dialog): _dialog.close()
 	_timer.stop()
@@ -162,10 +163,16 @@ func _return_label(from_construction: bool) -> void:
 	_back.tooltip_text = "Вернуться к стройке" if from_construction else "Вернуться во двор"
 	_back.accessibility_name = _back.tooltip_text
 
+func return_to_world() -> void:
+	_back.text = "←  К карте"
+	_back.tooltip_text = "Вернуться к карте мира"
+	_back.accessibility_name = _back.tooltip_text
+
 func open(index := -1, from_construction := false) -> void:
 	if visible: return
 	_return_label(from_construction)
 	_index = index if index in range(Stock.KEYS.size()) else -1
+	_map.detail = _index
 	_alert.get_parent().hide()
 	_map.hide()
 	_stock.hide()
@@ -263,6 +270,7 @@ func receive(answer: Dictionary) -> bool:
 	if fresh:
 		var campaign: String = home.get("campaign_id", "")
 		if not _campaign.is_empty() and _campaign != campaign:
+			_map.detail = -1
 			_return_label(false)
 			_clear_jobs()
 			_active = Destination.NONE
@@ -436,7 +444,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if event.echo or _pending not in ["", "refresh"]: return
-		if _index >= 0 and not _data.is_empty():
+		if _index >= 0 and not _data.is_empty() and _map.detail < 0:
 			var previous := _index
 			_after_refresh = Destination.NONE
 			_index = -1

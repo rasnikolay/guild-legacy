@@ -143,8 +143,10 @@ func _earn_rings() -> bool:
 	if not _tap(game.get_node("Home")._entrances.gate) or not await _page("chapters"): return false
 	var page = game.get_node("Chapters")
 	if page.view.copy:
+		if not _tap(page.world.get_node("Go")): return false
 		if not _tap(page.labels.get_node("Action")) or not await _page("saves"): return false
 		if not _tap(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
+	if not _tap(page.world.get_node("Go")): return false
 	for n in range(10,101,10):
 		if not await _step({"kind":"march","stage":int(page.view.goal)}): return false
 		if not _check(page.view.goal == n,"подход к рубежу"): return false

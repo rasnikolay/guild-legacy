@@ -14,11 +14,13 @@ func _forecast(cleared: bool) -> bool:
 	var before: Dictionary = game.snapshot.duplicate(true)
 	var rows: Array = screen.view.entries[9].drops
 	if not _check(rows.size() == 3 and rows[0].first_pct == 100,"правило первой победы"): return false
+	if not _check(screen.labels.get_node("Drops").has_node("NewItem") != cleared,"метка доступна до первой победы"): return false
 	if not _press("Drops"): return false
 	await process_frame
 	var sheet: Control = screen.modal.sheet
 	if not _check(sheet.get_node("Title0").text == "Шлем · Здоровье +2","прогноз показывает базовое здоровье"): return false
 	for i in rows.size():
+		if not _check(sheet.get_node("Icon%d"%i).has_node("NewItem") != cleared,"новая вещь в прогнозе"): return false
 		if not _check(sheet.get_node("Title%d"%i).text == rows[i].title,"прогноз вида"): return false
 		for mode in 2:
 			var label: Label = sheet.get_node("Odds%d_%d"%[i,mode])
@@ -187,7 +189,24 @@ func _many() -> bool:
 	return true
 
 
+func _new_kind() -> bool:
+	var rewards = preload("res://studio/chapters/rewards.gd")
+	var ring := {"item":{"kind":"Кольцо","slot":12,"power":3,"quality":"Обычное"}}
+	var next := ring.duplicate(true)
+	next.item.slot=13
+	next.item.power=6
+	var different := next.duplicate(true)
+	different.item.quality="Редкое"
+	var part := {"item":{"part":{"code":1,"index":1,"name":"Образец"}}}
+	var other := part.duplicate(true)
+	other.item.part.code=2
+	var road := {"goal":2,"entries":[{"drops":[ring,part]},{"drops":[next,different,part,other]}]}
+	return _check(rewards.newly_available(road,2)==[1,3] and rewards.newly_available(road,1).is_empty(),
+			"плюс только у новой редкости и новой части, независимо от руки, силы и подписи")
+
+
 func _run() -> void:
+	if not _new_kind(): return
 	if not await _start(): return
 	await _resize(1280,1.0)
 	if not await _prepare(): return

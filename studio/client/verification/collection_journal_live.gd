@@ -116,6 +116,9 @@ func _visit() -> bool:
 	if not _check(game.pending=="chapters","запрос только карты"): return false
 	if not await _page("chapters"): return false
 	var chapters = game.get_node("Chapters")
+	if not _check(chapters.world.visible and not chapters.board.visible and chapters.world.stage==part.stage,
+			"источник открывает карту без показа главы"): return false
+	if not _tap(chapters.world.get_node("Go")): return false
 	if not _check(chapters.selected==part.stage and chapters.labels.get_node("Drops").has_focus()
 			and not chapters.modal.visible and not chapters._watching,"фокус на точном источнике"): return false
 	var match_found := false
@@ -144,6 +147,8 @@ func _run() -> void:
 		if not await _cancel_read(): return
 		if not await _after_ack(): return
 		if not await _visit(): return
+	_key(KEY_ESCAPE)
+	if not _check(game.get_node("Chapters").world.visible,"возврат к карте"): return
 	_key(KEY_ESCAPE)
 	if not await _page("home"): return
 	print("Журнал · два входа, обновление, возврат, переход без боя")

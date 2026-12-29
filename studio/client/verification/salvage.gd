@@ -268,6 +268,7 @@ func _confirm(item: Dictionary, original: Array) -> bool:
 	var token: String = _forge._offer.token
 	var expected: Dictionary = _game.snapshot.duplicate(true)
 	expected.revision = str(int(expected.revision) + 1)
+	expected.lands.revision = expected.revision
 	expected.metal = "3"
 	if not _check(expected.reports.size() == 1 and expected.reports[0].find_id == item.id,
 			"Ссылка отчёта должна вести к выдаче"): return false
@@ -336,6 +337,7 @@ func _play() -> bool:
 			"После возврата потеряно закрепление"): return false
 	if not await _go(_gear._pin, "pin", "gear"): return false
 	earned.revision = str(int(earned.revision) + 2)
+	earned.lands.revision = earned.revision
 	if not _check(_game.snapshot == earned and _inventory() == cards and _gear._chosen().id == item.id,
 			"Открепление не вернуло исходное состояние вещей"): return false
 	if not await _cancel(item): return false
@@ -347,6 +349,7 @@ func _final_state(reopen: bool) -> bool:
 	if not _check(paid.wins == "1" and paid.attack == "5" and paid.gold == "5" and paid.metal == "3"
 			and _home._values[0].text == "5" and _home._values[2].text == "5" and _home._values[3].text == "3",
 			"Итоговые показатели гильдии не совпали"): return false
+	if not _home._sheet.visible and not _press(_home._menu): return false
 	if not await _go(_home._buttons.journal, "journal", "journal"): return false
 	var journal = _game.get_node("Journal")
 	var found := false
@@ -355,7 +358,11 @@ func _final_state(reopen: bool) -> bool:
 			found = true
 	if not _check(found, "В справочнике потерян источник награды"): return false
 	if not await _go(journal._close, "home", "home"): return false
-	if not await _go(_home._buttons.receipt, "report", "receipt"): return false
+	if not _press(_home._buttons.receipt): return false
+	if _home.reports.visible:
+		await process_frame
+		if not _press(_home.reports._actions[0]): return false
+	if not await _page("report", "receipt"): return false
 	if not _check(paid.reports.size() == 1 and _receipt._attempt.run_id == paid.reports[0].id
 			and _receipt._attempt.attempt_id == paid.reports[0].attempt_id,"Нет исходного отчёта"): return false
 	if not _check(_receipt.get_node("%ItemName").is_visible_in_tree()
@@ -365,6 +372,7 @@ func _final_state(reopen: bool) -> bool:
 	if not _check(not _receipt._gear.visible, "Не должно быть перехода к разобранной вещи"): return false
 	if not await _go(_receipt._back, "home", "home"): return false
 	if not _check(_game.snapshot == paid,"Изменение кампании при чтении итога"): return false
+	if _home._sheet.visible and not _press(_home._close): return false
 	if not await _go(_home._buttons.gear, "gear", "gear"): return false
 	if not _check(_game.snapshot.revision == paid.revision and _gear._worn(0).stat == "Атака +5"
 			and _gear._items(0).size() == 2 and _gear._data.size() == 16, "Повторный вход изменил итог или состав вещей"): return false
