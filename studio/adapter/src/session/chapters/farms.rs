@@ -3,7 +3,7 @@
 use super::{
     HeroId, INVALID, STALE, Session, Slots, Stage, State, Value, award, chapters, json, parties,
 };
-use guild_systems::chapters::{FARM_INTERVAL_MS, Farm};
+use guild_systems::chapters::Farm;
 
 // Короткая порция после долгого перерыва. Остаток не теряется и не
 // заграждает управление другими отрядами. По одному порядку на все группы.
@@ -56,7 +56,7 @@ pub(super) fn start(s: &mut State, stage: Stage, slots: Slots, now_ms: u64) -> R
 
 // Между порциями расчёта отряд ещё хранит право на попытки за прошедшие
 // минуты. После его удаления восстановить эти сроки было бы неоткуда.
-pub(super) fn check_recall(s: &State, members: &[HeroId]) -> Result<(), String> {
+pub(super) fn check_recall(s: &State, members: &[HeroId], at_ms: u64) -> Result<(), String> {
     let next = s
         .trails
         .chapters
@@ -66,7 +66,7 @@ pub(super) fn check_recall(s: &State, members: &[HeroId]) -> Result<(), String> 
         .map(|f| f.next_at_ms)
         .min();
     if let Some(deadline) = next
-        && deadline <= clock_ms()?
+        && deadline <= at_ms
     {
         return Err(
             "Дождитесь начисления добычи за прошедшие минуты. Если сумка полна, освободите место."
@@ -76,8 +76,8 @@ pub(super) fn check_recall(s: &State, members: &[HeroId]) -> Result<(), String> 
     Ok(())
 }
 
-pub(super) fn stop(s: &mut State, hero: HeroId) -> Result<(), String> {
-    check_recall(s, &[hero])?;
+pub(super) fn stop(s: &mut State, hero: HeroId, at_ms: u64) -> Result<(), String> {
+    check_recall(s, &[hero], at_ms)?;
     let farms = &mut s.trails.chapters.farms;
     let index = farms
         .iter()
@@ -87,9 +87,10 @@ pub(super) fn stop(s: &mut State, hero: HeroId) -> Result<(), String> {
     Ok(())
 }
 
-fn tick(s: &mut State, index: usize) -> Result<(), String> {
+fn tick(s: &mut State, index: usize, at_ms: u64) -> Result<(), String> {
     // Только свой отряд временно снимает блокировку на черновике.
     // При любой ошибке весь черновик остаётся неподтверждённым.
+    let expected = s.trails.chapters.farms.get(index).ok_or(INVALID)?.clone();
     let mut farm = s.trails.chapters.farms.remove(index);
     let stage = farm.stage;
     if stage.number() > s.trails.chapters.cleared() {
@@ -97,21 +98,12 @@ fn tick(s: &mut State, index: usize) -> Result<(), String> {
     }
     let formation = s.road_party(stage, farm.slots)?;
     let row = chapters::fight_in(s, stage, formation, false)?;
-    farm.attempts = farm.attempts.checked_add(1).ok_or(INVALID)?;
-    farm.next_at_ms = farm
-        .next_at_ms
-        .checked_add(FARM_INTERVAL_MS)
-        .ok_or(INVALID)?;
-    if row.won {
-        let reward = award(s, stage, farm.slots, row.reports)?;
-        farm.wins = farm.wins.checked_add(1).ok_or(INVALID)?;
-        farm.gold = farm.gold.checked_add(reward.gold).ok_or(INVALID)?;
-        farm.xp = farm.xp.checked_add(reward.xp).ok_or(INVALID)?;
-        farm.items = farm
-            .items
-            .checked_add(reward.items.len() as u64)
-            .ok_or(INVALID)?;
-    }
+    let reward = if row.won {
+        Some(award(s, stage, farm.slots, row.reports)?)
+    } else {
+        None
+    };
+    farm.record_attempt(&expected, at_ms, reward.as_ref())?;
     s.trails.chapters.farms.insert(index, farm);
     Ok(())
 }
@@ -137,7 +129,7 @@ impl Session {
             let Some(index) = due(&next, now_ms) else {
                 break;
             };
-            tick(&mut next, index)?;
+            tick(&mut next, index, now_ms)?;
         }
         next.finish_road_change().map_err(super::super::explain)?;
         self.persist_inner(next, None, true)

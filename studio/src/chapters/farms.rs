@@ -33,6 +33,36 @@ impl Farm {
         })
     }
 
+    /// Выплата уже рассчитана на том же черновике. Не сдвигаем срок
+    /// повторно при устаревшем номере попытки или изменившемся составе.
+    pub fn record_attempt(
+        &mut self,
+        expected: &Farm,
+        at_ms: u64,
+        reward: Option<&super::RoadReward>,
+    ) -> Result<(), &'static str> {
+        if self != expected || at_ms < self.next_at_ms {
+            return Err(INVALID);
+        }
+        let mut next = self.clone();
+        next.attempts = next.attempts.checked_add(1).ok_or(INVALID)?;
+        next.next_at_ms = next
+            .next_at_ms
+            .checked_add(FARM_INTERVAL_MS)
+            .ok_or(INVALID)?;
+        if let Some(reward) = reward {
+            next.wins = next.wins.checked_add(1).ok_or(INVALID)?;
+            next.gold = next.gold.checked_add(reward.gold).ok_or(INVALID)?;
+            next.xp = next.xp.checked_add(reward.xp).ok_or(INVALID)?;
+            next.items = next
+                .items
+                .checked_add(u64::try_from(reward.items.len()).map_err(|_| INVALID)?)
+                .ok_or(INVALID)?;
+        }
+        *self = next;
+        Ok(())
+    }
+
     fn check(&self, awarded: u32) -> Result<(), &'static str> {
         let next = self
             .attempts
@@ -109,4 +139,19 @@ impl Road {
         }
         Ok(away)
     }
+}
+
+#[test]
+fn учёт_попытки_не_должен_сдвигать_срок_дважды() {
+    let mut f = Farm::new(
+        Stage::new(1).unwrap(),
+        [Some(FOUNDER), None, None, None, None],
+        0,
+    )
+    .unwrap();
+    let original = f.clone();
+    assert!(f.record_attempt(&original, 59999, None).is_err());
+    f.record_attempt(&original, 60000, None).unwrap();
+    assert!(f.record_attempt(&original, 120000, None).is_err());
+    assert_eq!((f.next_at_ms, f.attempts), (120000, 1));
 }

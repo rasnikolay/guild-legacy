@@ -80,7 +80,7 @@ pub(super) fn prepare(
     s: &mut State,
     ids: [u64; 5],
     confirmed: bool,
-    now: u64,
+    at_ms: u64,
 ) -> Result<Slots, String> {
     let slots = ids.map(HeroId::new);
     let heroes: Vec<_> = slots.iter().flatten().copied().collect();
@@ -104,7 +104,7 @@ pub(super) fn prepare(
         .into());
     }
     if confirmed {
-        super::farms::check_recall(s, &heroes)?;
+        super::farms::check_recall(s, &heroes, at_ms)?;
         let bonuses = heroes
             .iter()
             .filter_map(|&hero| match s.chapter_recall(hero) {
@@ -123,7 +123,7 @@ pub(super) fn prepare(
         for attempt in bonuses {
             super::super::orders::finish_bonus(s, attempt, false)?;
         }
-        s.recall_for_chapter(&heroes, now)?;
+        s.recall_for_chapter(&heroes, at_ms / 1000)?;
     }
     Ok(slots)
 }

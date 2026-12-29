@@ -374,7 +374,9 @@ impl Session {
                 {
                     return Err(INVALID.into());
                 }
-                let now = super::runs::away::now()?;
+                // Отзыв и проверка заработанных минут относятся к одному решению.
+                // Старт нового назначения ниже использует собственную отметку.
+                let now = farms::clock_ms()?;
                 let slots = parties::prepare(&mut next, slots, confirmed, now)?;
                 recalled = confirmed;
                 // Состав проверяется после отзыва, но до единственной записи.
@@ -386,7 +388,11 @@ impl Session {
                 }
             }
             StopFarm { hero } => {
-                farms::stop(&mut next, HeroId::new(hero).ok_or(INVALID)?)?;
+                farms::stop(
+                    &mut next,
+                    HeroId::new(hero).ok_or(INVALID)?,
+                    farms::clock_ms()?,
+                )?;
             }
         }
         // При поражении отзыв всё равно состоялся. Без отзыва ошибочная

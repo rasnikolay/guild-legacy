@@ -283,3 +283,29 @@ fn вызов_занятого_героя_должен_дождаться_пос
     assert_eq!(result["wins"], 1);
     assert_eq!(&game.state.trails.chapters.wins[..2], &[14, 2]);
 }
+
+#[test]
+fn отзыв_в_момент_срока_должен_дождаться_оплаты() {
+    use super::super::farms::{check_recall, start};
+    let mut s = ready();
+    start(
+        &mut s,
+        Stage::new(1).unwrap(),
+        [Some(FOUNDER), None, None, None, None],
+        0,
+    )
+    .unwrap();
+    assert!(check_recall(&s, &[FOUNDER], 59999).is_ok());
+    assert!(check_recall(&s, &[FOUNDER], 60000).is_err());
+}
+
+#[test]
+fn повторный_вход_должен_оплатить_тринадцатую_попытку_один_раз() {
+    let (dir, game) = after_break();
+    let due = game.state.trails.chapters.farms[0].next_at_ms;
+    let mut game = Session::open(dir.path()).unwrap();
+    assert!(game.settle_farms(due).unwrap());
+    assert!(!game.settle_farms(due - 1).unwrap());
+    assert!(!game.settle_farms(due).unwrap());
+    assert_eq!(game.state.trails.chapters.farms[0].attempts, 13);
+}
