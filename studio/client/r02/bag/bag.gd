@@ -21,6 +21,7 @@ var _automatic := Automatic.new()
 var _reference := preload("res://r02/bag/reference.gd").new()
 var _links := MenuButton.new()
 var _hero_id := ""
+var _hero_names := {}
 var _rules_button: Button
 var _sorting: Dictionary = {}
 var _hold_notice := ""
@@ -539,6 +540,9 @@ func present(view: Dictionary, home: Dictionary = {}) -> void:
 		_reference.reset()
 		_stage.show()
 	_hero_id = view.get("hero_id", "")
+	_hero_names.clear()
+	for hero: Dictionary in home.get("heroes", []):
+		_hero_names[hero.id] = HeroPicker.Portrait.display_name(hero, home.heroes)
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_sorting = {}
@@ -946,12 +950,12 @@ func _add_row(row: Dictionary) -> void:
 		inspect.accessibility_name += " · %s · %s" % [row.effect, row.condition]
 	var protection := Art.set_protection(row)
 	var reason: String = protection if not protection.is_empty() else row.reason
-	inspect.accessibility_name += " · " + (row.owner if not row.owner.is_empty() else "На складе")
+	var owner: String = _hero_names.get(row.get("owner_id"), row.owner) if not row.owner.is_empty() else "На складе"
+	inspect.accessibility_name += " · " + owner
 	inspect.tooltip_text = inspect.accessibility_name + ("\n" + reason if not reason.is_empty() else "")
 	inspect.set_meta("item", row.id)
 	inspect.draw.connect(_icon.bind(inspect, row))
 	var color := Color.from_string(row.color, LIGHT)
-	var owner: String = row.owner if not row.owner.is_empty() else "На складе"
 	var title := _label(inspect, Rect2(50, 0, 358, 22), 17, color)
 	var power := _label(inspect, Rect2(412, 0, 124, 22), 16, LIGHT)
 	power.name = "Stat"
@@ -965,7 +969,11 @@ func _add_row(row: Dictionary) -> void:
 		title.text += " · Новая"
 	var caption := _label(inspect, Rect2(50, 22, 486, 22), 16, SOFT)
 	var status: String = reason if not row.can_salvage else "Металл +%d" % int(row.metal)
-	caption.text = "%s · %s · %s" % [row.quality, Art.set_protection(row, true) if not protection.is_empty() else status, owner]
+	if not protection.is_empty():
+		status = Art.set_protection(row, true)
+	# Номер тёзки должен читаться и в короткой строке.
+	var namesake: bool = not row.owner.is_empty() and owner != row.owner
+	caption.text = " · ".join([owner, row.quality, status] if namesake else [row.quality, status, owner])
 	if row["new"] and not tag.is_empty():
 		caption.text = "Новая · " + caption.text
 	if _can_narrow():
@@ -1099,7 +1107,7 @@ func _inspect(id: String) -> void:
 	if row.owner.is_empty():
 		_details.add_text("На складе\n")
 	else:
-		_details.add_text("Владелец · " + row.owner + "\n")
+		_details.add_text("Владелец · " + _hero_names.get(row.get("owner_id"), row.owner) + "\n")
 	if not row.effect.is_empty():
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
 	var compare: bool = row.owner.is_empty() and not _held and _offer.is_empty()
@@ -1133,7 +1141,7 @@ func _inspect(id: String) -> void:
 	if not str(row.get("busy_reason", "")).is_empty():
 		_details.add_text(row.busy_reason + "\n")
 	if compare and change.is_empty():
-		_details.add_text("\nСравнение с надетым  ·  %s\n" % heroes.current.get("name", "Герой"))
+		_details.add_text("\nСравнение с надетым  ·  %s\n" % _hero_names.get(_hero_id, heroes.current.get("name", "Герой")))
 		var hands: Array = row.get("ring_comparisons",[])
 		for part in (hands if not hands.is_empty() else [row]):
 			if not hands.is_empty():
