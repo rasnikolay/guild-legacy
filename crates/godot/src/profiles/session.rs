@@ -2,7 +2,7 @@ use super::selection;
 use guild_core::{
     Campaign, CampaignCommand, InvalidCampaign,
     battle::{Battle, BattleOutcome},
-    expedition::{Checkpoint, Expedition, ExpeditionError, RouteResult},
+    expedition::{Checkpoint, ENCOUNTERS, Expedition, ExpeditionError, RouteResult},
     progression::{Founder, Weapon, WeaponId},
     route::{self, Setup},
 };
@@ -342,6 +342,7 @@ impl Session {
         if base.snapshot().campaign().expedition().active().is_none() {
             return self.commit(CampaignCommand::BeginExpedition).await;
         }
+        check_revisions(base.snapshot(), None)?;
         // A resume has no write to detect a missing or changed checkpoint.
         let (_, saved) = self.read(&id.to_string()).await?;
         if saved.requires_copy() || saved.snapshot() != base.snapshot() {
@@ -355,9 +356,7 @@ impl Session {
     async fn commit(&mut self, command: CampaignCommand) -> Result<(), &'static str> {
         let (id, base) = self.current.as_ref().ok_or("Сначала откройте кампанию.")?;
         let id = *id;
-        if base.snapshot().revision() >= i64::MAX as u64 {
-            return Err(message(StoreError::Exhausted));
-        }
+        check_revisions(base.snapshot(), Some(&command))?;
         let mut slot = LocalSlot::new(&self.root, id);
         match advance(&mut slot, base, command).await {
             Ok(next) => {
@@ -415,6 +414,30 @@ impl Session {
         }
         Ok(view)
     }
+}
+
+/// The bridge represents revisions as signed integers. A resume itself is
+/// read-only. Independent commands must leave every remaining result writable.
+fn check_revisions(base: &Snapshot, command: Option<&CampaignCommand>) -> Result<(), &'static str> {
+    let remaining = base
+        .campaign()
+        .expedition()
+        .active()
+        .map_or(0, |p| ENCOUNTERS + 1 - p.encounter);
+    let writes = match command {
+        None => remaining,
+        Some(CampaignCommand::BeginExpedition) => 1 + ENCOUNTERS,
+        Some(CampaignCommand::FinishEncounter {
+            outcome: BattleOutcome::Defeat,
+            ..
+        }) => 1,
+        Some(CampaignCommand::FinishEncounter { .. }) => remaining.max(1),
+        Some(CampaignCommand::EquipWeapon(_) | CampaignCommand::RenameGuild(_)) => 1 + remaining,
+    };
+    if base.revision() > i64::MAX as u64 - u64::from(writes) {
+        return Err(message(StoreError::Exhausted));
+    }
+    Ok(())
 }
 
 fn next_generation() -> u64 {
@@ -499,6 +522,8 @@ mod tests {
             .unwrap()
             .block_on(test(catalog.0.clone()));
     }
+
+    mod limits;
 
     async fn confirm_without_selection(session: &mut Session, source: String) {
         session

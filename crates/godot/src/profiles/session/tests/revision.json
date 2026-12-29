@@ -1,0 +1,24 @@
+{
+  "kind": "guild-legacy",
+  "format": 2,
+  "body": {
+    "identity": {
+      "campaign_id": "00000000000000000000000000000001",
+      "story": "r01",
+      "guild": "Test",
+      "revision": 9223372036854775803
+    },
+    "equipped": {
+      "id": 1,
+      "damage": 3
+    },
+    "storage": [
+      {
+        "id": 2,
+        "damage": 4
+      }
+    ],
+    "experience": 0
+  },
+  "checksum": "5ee93edaa7ce1db5bb1e444bfb4912f863845fa970028536365729147ff0fe7f"
+}

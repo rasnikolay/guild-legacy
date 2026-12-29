@@ -1,0 +1,106 @@
+use super::*;
+
+async fn limit(root: &PathBuf, extra: bool) -> Session {
+    let source = Snapshot::decode(include_bytes!("revision.json")).unwrap();
+    assert_eq!(source.revision(), i64::MAX as u64 - 4);
+    let mut slot = LocalSlot::new(root, SlotId(NonZeroU128::MIN));
+    let before = insert(&mut slot, source).await.unwrap();
+    if extra {
+        advance(
+            &mut slot,
+            &before,
+            CampaignCommand::RenameGuild("Test2".into()),
+        )
+        .await
+        .unwrap();
+    }
+    let mut session = Session::default();
+    session.execute(Command::Init(root.clone())).await.unwrap();
+    session
+}
+
+async fn win(s: &mut Session) {
+    let ticket = s.ticket().unwrap();
+    s.execute(Command::Finish {
+        ticket,
+        outcome: BattleOutcome::Victory,
+        steps: 20,
+    })
+    .await
+    .unwrap();
+}
+
+#[test]
+fn старт_должен_отказаться_до_первой_записи_если_осталось_три() {
+    with_catalog(async |root| {
+        let mut s = limit(&root, true).await;
+        let (id, base) = s.current.clone().unwrap();
+        assert!(s.execute(Command::Begin).await.is_err());
+        let target = root.join("out.glsave");
+        s.execute(Command::Export(id.to_string(), target.clone()))
+            .await
+            .unwrap();
+        assert_eq!(
+            Snapshot::decode(&fs::read(target).unwrap()).unwrap(),
+            *base.snapshot()
+        );
+        assert_eq!(
+            s.read(&id.to_string()).await.unwrap().1.snapshot(),
+            base.snapshot()
+        );
+    });
+}
+
+#[test]
+fn четыре_ревизии_должны_сохранить_итог_после_перезапуска() {
+    with_catalog(async |root| {
+        let mut s = limit(&root, false).await;
+        s.execute(Command::Begin).await.unwrap();
+        win(&mut s).await;
+        let before = s.ticket().unwrap();
+        assert!(
+            s.execute(Command::Equip(format!("{}:2", s.generation)))
+                .await
+                .is_err()
+        );
+        assert!(s.ticket() == Some(before));
+        win(&mut s).await;
+        let mut reopened = Session::default();
+        reopened.execute(Command::Init(root)).await.unwrap();
+        reopened.execute(Command::Begin).await.unwrap();
+        win(&mut reopened).await;
+        let end = reopened.current.unwrap().1;
+        assert_eq!(end.snapshot().revision(), i64::MAX as u64);
+        assert!(
+            end.snapshot()
+                .campaign()
+                .expedition()
+                .last()
+                .unwrap()
+                .reward
+                .is_some()
+        );
+    });
+}
+
+#[test]
+fn возврат_должен_отклонить_уже_исчерпанный_резерв() {
+    with_catalog(async |root| {
+        let s = limit(&root, true).await;
+        let (id, loaded) = s.current.unwrap();
+        advance(
+            &mut LocalSlot::new(&root, id),
+            &loaded,
+            CampaignCommand::BeginExpedition,
+        )
+        .await
+        .unwrap();
+        let mut reopened = Session::default();
+        reopened.execute(Command::Init(root.clone())).await.unwrap();
+        assert!(reopened.execute(Command::Begin).await.is_err());
+        reopened
+            .execute(Command::Export(id.to_string(), root.join("out.glsave")))
+            .await
+            .unwrap();
+    });
+}
