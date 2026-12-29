@@ -263,9 +263,9 @@ struct Body {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     workshop: Option<(u64, bool, bool)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    contracts: Vec<(u64, crate::session::orders::Contract)>,
+    contracts: Vec<(u64, crate::contracts::Contract)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    bonuses: Vec<crate::session::bonus::Saved>,
+    bonuses: Vec<crate::bonus::Saved>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     decisions: Vec<decisions::Saved>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -766,8 +766,8 @@ impl Body {
                 .filter_map(|(&n, o)| Some((n, o.until_focus?.id().to_owned())))
                 .collect(),
             focus_id: state.trails.company.focus.map(|r| r.id().to_owned()),
-            bonuses: crate::session::bonus::capture(state)?,
-            contracts: crate::session::orders::capture(state)?,
+            bonuses: crate::bonus::capture(state)?,
+            contracts: crate::contracts::capture(state)?,
             workshop: {
                 let w = state.trails.company.workshop;
                 (w != Default::default()).then_some((w.alloy, w.plan_escort, w.plan_mining))
@@ -961,7 +961,7 @@ impl Body {
             .into_iter()
             .map(|r| r.restore(&state))
             .collect::<Result<_, _>>()?;
-        crate::session::bonus::restore(&mut state, self.bonuses)?;
+        crate::bonus::restore(&mut state, self.bonuses)?;
         if let Some(series) = self.series {
             series.restore(&mut state)?;
         }
@@ -991,8 +991,8 @@ impl Body {
             .preset
             .map(|p| crate::company::preset::restore(p, &state))
             .transpose()?;
-        crate::session::orders::restore(&mut state, self.contracts)?;
-        crate::session::bonus::capture(&state)?;
+        crate::contracts::restore(&mut state, self.contracts)?;
+        crate::bonus::capture(&state)?;
         for (n, origin) in self.retries {
             if state.trails.company.retries.insert(n, origin).is_some() {
                 return Err(INVALID.into());

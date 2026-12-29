@@ -46,7 +46,7 @@ fn run(before: &State, key: Key, goal: Option<ItemSpec>) -> State {
         };
         s = s.apply(s.revision, cmd).unwrap().unwrap();
     }
-    crate::session::update_journal(before, &mut s);
+    crate::book::update_journal(before, &mut s);
     s
 }
 fn copy(s: &State) -> State {

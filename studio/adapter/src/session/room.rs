@@ -2,6 +2,7 @@
 //! воспроизводим только его шаги, без накопления событий и без выдачи наград.
 use super::{Arena, State};
 use crate::arena::{Build, CLASSIC_RULES, Plan};
+use crate::company::saved::{saved_reactions, saved_reserves};
 use guild_systems::{campaign::FOUNDER, growth::PersonalProgress, room::Rules, stats::stats};
 
 fn saved_choices(
@@ -45,50 +46,6 @@ fn saved_pairs(s: &State, n: u64) -> Vec<(guild_systems::ids::HeroId, crate::are
                     guild_systems::skills::Pair::Tempo => crate::arena::Pair::Tempo,
                 },
             )
-        })
-        .collect()
-}
-pub(super) fn saved_reserves(
-    s: &State,
-    n: u64,
-) -> Result<Vec<(guild_systems::ids::HeroId, crate::arena::Secondary)>, String> {
-    s.trails
-        .company
-        .reserves
-        .iter()
-        .filter(|((attempt, _), _)| *attempt == n)
-        .map(|(&(_, id), r)| {
-            Ok((
-                id,
-                match r {
-                    guild_systems::skills::Secondary::Sweep => crate::arena::Secondary::Sweep,
-                    guild_systems::skills::Secondary::BraceHit => crate::arena::Secondary::BraceHit,
-                    _ => return Err(super::STALE.into()),
-                },
-            ))
-        })
-        .collect()
-}
-pub(super) fn saved_reactions(
-    s: &State,
-    n: u64,
-) -> Result<Vec<(guild_systems::ids::HeroId, crate::arena::Reaction)>, String> {
-    use crate::arena::Reaction;
-    use guild_systems::skills::Branch;
-    s.trails
-        .company
-        .reactions
-        .iter()
-        .filter(|((attempt, _), _)| *attempt == n)
-        .map(|(&(_, id), r)| {
-            Ok((
-                id,
-                match r {
-                    Branch::Assault => Reaction::Assault,
-                    Branch::Defense => Reaction::Defense,
-                    _ => return Err(super::STALE.into()),
-                },
-            ))
         })
         .collect()
 }

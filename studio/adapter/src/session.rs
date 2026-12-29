@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub(crate) mod atlas;
 mod automatic;
 mod bag;
-pub(crate) mod bonus;
+use crate::bonus;
 mod chapters;
 mod circle;
 mod company;
@@ -1559,20 +1559,8 @@ fn explain(error: Error) -> String {
 fn prepare_progress(before: &State, next: &mut State) -> Result<(), String> {
     runs::cycles::start(before, next)?;
     runs::away::mark(next)?;
-    update_journal(before, next);
+    book::update_journal(before, next);
     Ok(())
-}
-
-pub(crate) fn update_journal(before: &State, next: &mut State) {
-    // И предшествующий, и новый подтверждаемый исход могут содержать факты,
-    // которых больше не будет в поле last после очередной вылазки.
-    let mut journal = book::restore(before, next.journal.take());
-    book::observe(before, &mut journal);
-    book::observe(next, &mut journal);
-    let snapshot = journal.snapshot();
-    if !snapshot.rows.is_empty() {
-        next.journal = Some(snapshot);
-    }
 }
 
 fn check_workshop_revision(current: u64, supplied: Option<String>) -> Result<(), String> {

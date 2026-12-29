@@ -1,10 +1,12 @@
 //! Дополнительная встреча опирается на уже оплаченную квитанцию.
 //! Не участвует в нумерации отправок, зачёте залов и выдаче добычи.
-use super::*;
+use crate::arena::Arena;
 use crate::arena::{BattleCheckpoint, Order, Plan, Scenario};
+use guild_systems::{campaign::State, ids::ItemId, tempo::Playback};
 use guild_systems::{
     campaign::company::Bonus, formation::Formation, growth::PersonalProgress, stats::stats,
 };
+use serde::Deserialize;
 use serde::Serialize;
 
 const BAD: &str = "Не удалось сверить дополнительную встречу.";
@@ -46,8 +48,8 @@ fn plan(s: &State, n: u64, stamp: Option<&BattleCheckpoint>) -> Result<Plan, Str
     Plan::with_scenario(scenario, 3, 17, formation, members)?
         .with_specializations(crate::company::specialties::choices(s, formation)?)?
         .with_pairs(crate::company::pairs::choices(s, formation)?)?
-        .with_reserves(super::room::saved_reserves(s, n)?)?
-        .with_reactions(super::room::saved_reactions(s, n)?)?
+        .with_reserves(crate::company::saved::saved_reserves(s, n)?)?
+        .with_reactions(crate::company::saved::saved_reactions(s, n)?)?
         .with_order(Order::Blueprint)?
         .bonus()
 }

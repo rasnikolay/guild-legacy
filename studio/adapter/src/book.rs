@@ -621,3 +621,15 @@ mod tests {
         assert_eq!(view_from(&s, &book), expected);
     }
 }
+
+pub(crate) fn update_journal(before: &State, next: &mut State) {
+    // И предшествующий, и новый подтверждаемый исход могут содержать факты,
+    // которых больше не будет в поле last после очередной вылазки.
+    let mut journal = restore(before, next.journal.take());
+    observe(before, &mut journal);
+    observe(next, &mut journal);
+    let snapshot = journal.snapshot();
+    if !snapshot.rows.is_empty() {
+        next.journal = Some(snapshot);
+    }
+}

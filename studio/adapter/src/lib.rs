@@ -4,8 +4,10 @@ pub use guild_systems as domain;
 pub mod arena;
 #[cfg(feature = "prototypes")]
 pub mod bench;
+mod bonus;
 pub mod book;
 pub mod company;
+mod contracts;
 #[cfg(feature = "engine")]
 mod engine;
 #[cfg(feature = "prototypes")]

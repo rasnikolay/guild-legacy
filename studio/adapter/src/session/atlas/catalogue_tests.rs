@@ -2236,7 +2236,7 @@ fn дополнительный_источник_должен_появиться
 
 #[test]
 fn справочник_должен_подтвердить_источник_только_по_его_выдаче_один_раз() {
-    use crate::{book, session::update_journal};
+    use crate::{book, book::update_journal};
 
     let first = win(send(&start(), 0, 0, false), 100);
     let ordinary = win(send(&first, 4, 0, false), 100);
@@ -2338,7 +2338,7 @@ fn итог_должен_ссылаться_на_свой_образец_при_
     let mut s = start();
     for (r, d) in [(0, 0), (4, 0), (4, 1), (10, 0), (10, 0)] {
         let mut next = win(send(&s, r, d, false), 100);
-        crate::session::update_journal(&s, &mut next);
+        crate::book::update_journal(&s, &mut next);
         s = copy(&next);
     }
     let view = crate::book::view(&s);
@@ -2525,7 +2525,7 @@ mod shift_reports {
             } else {
                 win(active, 100)
             };
-            crate::session::update_journal(&previous, &mut s);
+            crate::book::update_journal(&previous, &mut s);
         }
         copy(&s)
     }

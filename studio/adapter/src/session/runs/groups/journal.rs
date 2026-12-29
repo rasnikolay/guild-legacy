@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    book,
-    session::{atlas, update_journal},
-};
+use crate::{book, book::update_journal, session::atlas};
 use guild_systems::drops::atlas_data;
 
 fn start(mut s: State, route: u8, level: u8, third: &str) -> State {
