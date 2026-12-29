@@ -111,12 +111,14 @@ func item_descriptions() -> String:
 	var parts := PackedStringArray([_description("Сейчас", _worn)])
 	if _stock:
 		parts.append(_description("После замены", _chosen))
-		var change := Collection.change(_chosen)
+		# Источники надетых семейств уже перечислены в сводке героя.
+		var first := Collection.family(collection,Collection.affected(_chosen)).is_empty()
+		var change := Collection.describe_change(_chosen,first)
 		if not change.is_empty():
 			parts.append(change + "\n" + Collection.totals(_chosen))
 	var summary := Collection.summary(collection,_chosen)
 	if not summary.is_empty(): parts.append("На герое\n" + summary)
-	if _chosen.has("part") and Collection.family(collection,int(_chosen.part.family)).is_empty():
+	if _chosen.has("part") and not _chosen.has("collection_change") and Collection.family(collection,int(_chosen.part.family)).is_empty():
 		parts.append(Collection.condition(_chosen))
 	return "\n\n".join(parts)
 

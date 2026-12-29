@@ -95,15 +95,20 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 	_score = rating(chosen) if stock else {}
 	var change := Collection.change(chosen) if stock else ""
 	var affected := not change.is_empty()
-	if not stock: change = Collection.worn(collection,worn)
+	var entry := Collection.result(chosen) if stock else Collection.family(collection,int(worn.get("part",{}).get("family",-1)))
+	if not stock: change = Collection.progress(entry)
+	var status := Collection.effects(entry,chosen if stock else worn,true)
+	var footer := 0
 	if not change.is_empty():
 		var ink := Art.GOLD
 		if affected:
 			var swap: Dictionary = chosen.collection_change
 			var effect := Collection.bonus(swap.after.bonus,swap.before.bonus)
 			if not effect.is_empty(): ink = TONES.loss if effect.begins_with("−") else TONES.gain
-		_text("Collection",Rect2(0,size.y-30,size.x,30),change,17,ink,MID,true)
-	_bottom = int(size.y) - (64 if not _score.is_empty() else 0) - (32 if not change.is_empty() else 0)
+		footer = 50 if not status.is_empty() else 32
+		_text("Collection",Rect2(0,size.y-footer+1,size.x,26),change,17,ink,MID,true)
+		_text("Threshold",Rect2(0,size.y-23,size.x,23),status,16,Art.PAPER)
+	_bottom = int(size.y) - (64 if not _score.is_empty() else 0) - footer
 	# Под номером оставляем место для защиты набора над значком.
 	# Даже при выборе руки внизу должны поместиться три сравнения.
 	_radius = clampi((_bottom-_top-262)/2,26,60)

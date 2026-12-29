@@ -277,9 +277,7 @@ func present(problem: String) -> void:
 		if _right.has("part"):
 			var family := Collection.family(gear._board.collection,int(_right.part.family))
 			if not family.is_empty():
-				note = Collection.progress(family)
-				var effect := Collection.bonus(family.get("next_bonus",_right.get("pair_bonus",{})))
-				if not effect.is_empty(): note += "\n" + ("Действует · " if family.count==2 else "За обе части · ") + effect
+				note = Collection.progress(family) + "\n" + Collection.effects(family,_right)
 	else:
 		_left = gear._worn()
 		_right = gear._chosen()

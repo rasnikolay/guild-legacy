@@ -208,7 +208,7 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 			_: _accessory(slot, color)
 	_canvas.draw_set_transform(Vector2.ZERO)
 	if not _empty:
-		if item.has("part"): _part(at, radius, item.part)
+		if item.has("part"): _part(at, radius, item)
 		_marks(at, radius, item, color)
 		if has_trait:
 			var side := minf(20.0, radius * 0.62)
@@ -218,13 +218,22 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 					Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side), false)
 
 
-# Две половины ромба. Подсвечена сторона данной части. Левый край
-# свободен от значков качества, закрепления, владельца и заточки.
-func _part(at: Vector2, radius: float, part: Dictionary) -> void:
+# Подсвечен сектор данной части. В старом снимке у ромба две половины.
+func _part(at: Vector2, radius: float, item: Dictionary) -> void:
+	var part: Dictionary = item.part
 	var center := at + Vector2(3-radius,0)
 	var unit := clampf(radius*0.30,5,10)
 	var ink := Color("ffa483") if part.family==1 else Color("aaceff")
 	_canvas.draw_circle(center,unit+1,INK)
+	if part.index>2 or item.get("thresholds",[]).any(func(level): return level.count>2):
+		var directions := [Vector2.LEFT,Vector2.UP,Vector2.RIGHT,Vector2.DOWN]
+		for i in 4:
+			var a: Vector2 = directions[i]
+			var b: Vector2 = directions[(i+1)%4]
+			var offset := center + (a+b)*0.6
+			var sector := PackedVector2Array([offset,offset+a*unit,offset+b*unit])
+			_canvas.draw_colored_polygon(sector,ink if part.index==i+1 else SLATE)
+		return
 	for i in 2:
 		var x := -unit if i==0 else unit
 		var point := center + Vector2(x,0)

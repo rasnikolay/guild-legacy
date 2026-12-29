@@ -10,10 +10,12 @@ static func forecast(modal: Control, rows: Array, source: Button, board: Control
 	var marked := rows.filter(func(row): return row.get("item",{}).has("part")).size()
 	modal.open_panel("Награды  ·  "+stage,source,board,298+rows.size()*56+marked*24)
 	var sheet: Panel = modal.sheet
-	UI.text(sheet,Rect2(32,99,560,42),
-		"Первый приз получен. На повторах шансы независимы." if cleared
-		else "За первую победу гарантирована одна вещь. На повторах шансы независимы.",
-		16,UI.INK,false,false,true)
+	var repeats := rows.all(func(row): return row.first_pct==0)
+	var intro := "Первый приз получен. На повторах шансы независимы." if cleared \
+		else "За первую победу гарантирована одна вещь. На повторах шансы независимы."
+	if repeats:
+		intro = "Только на повторах. Шанс проверяется за каждую победу."
+	UI.text(sheet,Rect2(32,99,560,42),intro,16,UI.INK,false,false,true).name="Intro"
 	UI.text(sheet,Rect2(32,154,318,28),"Вещь",16,UI.MUTED)
 	for i in 2:
 		var active := (i==1)==cleared
@@ -37,7 +39,8 @@ static func forecast(modal: Control, rows: Array, source: Button, board: Control
 	var bottom := y
 	UI.line(sheet,Rect2(32,bottom,560,1))
 	UI.text(sheet,Rect2(32,bottom+9,560,66),
-		"0 % в столбце «Впервые» — только на повторах. В серии ×5 за каждую победу можно получить несколько вещей или ни одной.",
+		"В серии ×5 одна часть может выпасть несколько раз. Для бонуса нужны разные части на одном герое." if repeats
+		else "0 % в столбце «Впервые» — только на повторах. В серии ×5 за каждую победу можно получить несколько вещей или ни одной.",
 		16,UI.MUTED,false,false,true)
 	modal.seal("Close")
 

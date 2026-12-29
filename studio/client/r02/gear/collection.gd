@@ -29,23 +29,34 @@ static func source(item: Dictionary) -> String:
 	return label if place.is_empty() else label + " · повтор " + place
 
 
-static func bonus(value: Dictionary, old := {}) -> String:
+static func bonus(value: Dictionary, old := {}, compact := false) -> String:
 	var result := PackedStringArray()
 	for i in METRICS.size():
 		var key: String = METRICS[i]
 		var delta := int(value.get(key,0))-int(old.get(key,0))
-		if delta: result.append(("%+d %s" % [delta,BONUS[i]]).replace("-","−"))
+		if delta:
+			var label: String = ["урона при 1 враге","урона при 2+ врагах","ОЗ"][i] if compact else BONUS[i]
+			result.append(("%+d %s" % [delta,label]).replace("-","−"))
 	return " · ".join(result)
+
+
+static func _attack(value: Dictionary) -> bool:
+	return value.get("single",0) != 0 or value.get("group",0) != 0
 
 
 static func condition(item: Dictionary) -> String:
 	if tag(item).is_empty(): return ""
-	var value: Dictionary = item.get("pair_bonus",{})
-	var effect := bonus(value)
-	if effect.is_empty(): return "Наденьте обе части на одного героя"
-	var text := "За обе части на герое · "+effect
-	if value.get("single",0) or value.get("group",0): text += "\n" + ACTION
-	return text
+	var levels: Array = item.get("thresholds",[])
+	if levels.is_empty() and item.has("pair_bonus"):
+		levels = [{"count":2,"bonus":item.pair_bonus}]
+	if levels.is_empty(): return "Наденьте обе части на одного героя"
+	var text := PackedStringArray(["Разные части на одном герое"])
+	var attack := false
+	for level: Dictionary in levels:
+		text.append("За %d · %s%s" % [level.count,"ещё " if level.count>2 else "",bonus(level.bonus)])
+		attack = attack or _attack(level.bonus)
+	if attack: text.append(ACTION)
+	return "\n".join(text)
 
 
 static func family(view: Dictionary, id: int) -> Dictionary:
@@ -54,77 +65,145 @@ static func family(view: Dictionary, id: int) -> Dictionary:
 	return {}
 
 
+# В прежней версии с двумя частями не было next_threshold и бонуса семьи.
+# Размер комплекта нельзя получать из missing: там только открытые источники.
+static func capacity(entry: Dictionary) -> int:
+	if entry.has("next_threshold") or entry.has("bonus") or entry.count>2: return 4
+	return 2
+
+
 static func progress(entry: Dictionary) -> String:
 	if entry.is_empty(): return ""
-	var status := "%s %d/2" % [entry.name,entry.count]
+	return "%s %d/%d" % [entry.name,entry.count,capacity(entry)]
+
+
+static func _active(entry: Dictionary, item: Dictionary) -> Dictionary:
+	if entry.is_empty(): return {}
+	if entry.has("bonus"): return entry.bonus
+	if entry.count==2 and item.get("part",{}).get("family")==entry.family:
+		return item.get("pair_bonus",{})
+	return {}
+
+
+static func effects(entry: Dictionary, item := {}, compact := false) -> String:
+	if entry.is_empty(): return ""
+	var current := bonus(_active(entry,item),{},compact)
+	var lines := PackedStringArray()
+	if not current.is_empty(): lines.append("Действует "+current)
+	elif entry.count<2: lines.append("Без бонуса")
+	var next := bonus(entry.get("next_bonus",{}),{},compact)
+	if not next.is_empty():
+		lines.append("За %d части %s%s" % [entry.get("next_threshold",2),"ещё " if entry.count>=2 else "",next])
+	return ("   ·   " if compact else "\n").join(lines)
+
+
+# Это список мест для повтора, не история находок. Часть может быть на складе.
+static func sources(entry: Dictionary, skip := -1) -> String:
+	var rows := PackedStringArray()
 	for part: Dictionary in entry.get("missing",[]):
+		if part.code==skip: continue
 		var place := stage(part)
 		var slot := int(part.slot)
-		if not place.is_empty() and slot >= 0 and slot < SLOTS.size():
-			status += " · нужна часть %d · %s · повтор %s" % [part.index,SLOTS[slot],place]
-	return status
+		if place.is_empty() or slot < 0 or slot >= SLOTS.size(): continue
+		var text := "Часть %d · %s · %s" % [part.index,SLOTS[slot],place]
+		if part.has("repeat_pct"): text += " · %d %%" % part.repeat_pct
+		rows.append(text)
+	if rows.is_empty(): return ""
+	return "Не надето · шанс на повторе\n" + "\n".join(rows)
 
 
-static func worn(view: Dictionary, item: Dictionary) -> String:
-	if not item.has("part"): return ""
-	var entry := family(view,int(item.part.family))
-	var text := progress(entry)
-	var effect := bonus(item.get("pair_bonus",{}))
-	if entry.get("count")==2 and not effect.is_empty(): text += " · " + effect
-	return text
+static func preview(view: Dictionary, item: Dictionary) -> String:
+	var part: Dictionary = item.part
+	var entry := family(view,int(part.family))
+	if entry.is_empty(): return condition(item)
+	var state := "Надето %d/%d" % [entry.count,capacity(entry)]
+	if entry.worn.any(func(p): return p.code==part.code):
+		state += " · эта часть уже надета"
+	elif entry.missing.any(func(p): return p.code==part.code):
+		state += " · эта часть подходит"
+	var lines := PackedStringArray([state])
+	var status := effects(entry,item)
+	if not status.is_empty(): lines.append(status)
+	var other := sources(entry,int(part.code))
+	if not other.is_empty(): lines.append(other)
+	if _attack(_active(entry,item)) or _attack(entry.get("next_bonus",{})): lines.append(ACTION)
+	return "\n".join(lines)
 
 
 static func summary(view: Dictionary, selected := {}) -> String:
 	var lines := PackedStringArray()
-	var attack := false
-	var part: Dictionary = selected.get("part",{})
-	var swap: Dictionary = selected.get("collection_change",{})
+	var attack := _attack(view.get("bonus",{}))
+	var legacy := false
+	var active_count := 0
 	for entry: Dictionary in view.get("families",[]):
 		lines.append(progress(entry))
-		var next: Dictionary = entry.get("next_bonus",{})
-		if next.is_empty(): continue
-		attack = attack or next.get("single",0) or next.get("group",0)
-		if entry.family == part.get("family") and not swap.is_empty() and swap.before.bonus != swap.after.bonus:
-			continue # Прибавка уже указана в строке замены.
-		lines.append("За обе части · "+bonus(next))
-	var current := bonus(view.get("bonus",{}))
-	if not current.is_empty():
-		lines.append("Действует · "+current)
-		attack = attack or view.bonus.single or view.bonus.group
-	if attack: lines.append(ACTION)
+		legacy = legacy or not entry.has("bonus")
+		if not bonus(entry.get("bonus",{})).is_empty(): active_count += 1
+		var status := effects(entry)
+		if not status.is_empty(): lines.append(status)
+		var missing := sources(entry)
+		if not missing.is_empty(): lines.append(missing)
+		attack = attack or _attack(entry.get("next_bonus",{}))
+	if legacy or active_count>1:
+		var total := bonus(view.get("bonus",{}))
+		if not total.is_empty(): lines.append("Всего от комплектов · "+total)
+	if attack and not _attack_change(selected): lines.append(ACTION)
 	return "\n".join(lines)
 
 
-# Показываем только затронутое семейство. При замене на другой экземпляр
-# той же части количество не меняется и повторной прибавки нет.
-static func change(item: Dictionary) -> String:
+# У обычного предмета, который вытесняет часть, нет собственной метки.
+static func affected(item: Dictionary) -> int:
 	var swap: Dictionary = item.get("collection_change",{})
-	if swap.is_empty(): return ""
+	if swap.is_empty(): return -1
+	if item.has("part"): return int(item.part.family)
+	for entry: Dictionary in swap.before.families:
+		if family(swap.after,int(entry.family)).get("count",0) != entry.count:
+			return int(entry.family)
+	return -1
+
+
+static func result(item: Dictionary) -> Dictionary:
+	var id := affected(item)
+	if id<0: return {}
+	return family(item.collection_change.after,id)
+
+
+static func change(item: Dictionary) -> String:
+	var id := affected(item)
+	if id<0: return ""
+	var swap: Dictionary = item.collection_change
+	var before := family(swap.before,id)
+	var after := family(swap.after,id)
+	if after.is_empty(): return "%s 0/%d · последняя часть уйдёт на склад" % [before.name,capacity(before)]
+	var was := int(before.get("count",0))
+	if was==after.count:
+		if capacity(after)==2 and was==2: return progress(after)+" · эффект сохранится"
+		return progress(after)+" · та же часть, бонус не меняется"
 	var delta := bonus(swap.after.bonus,swap.before.bonus)
-	for side: Dictionary in [swap.after,swap.before]:
-		for entry: Dictionary in side.families:
-			var id := int(entry.family)
-			var was := int(family(swap.before,id).get("count",0))
-			var now := int(family(swap.after,id).get("count",0))
-			if was == now: continue
-			if not delta.is_empty(): return "%s %d/2 · %s" % [entry.name,now,delta]
-			if now == 0: return "%s 0/2 · последняя часть уйдёт на склад" % entry.name
-			return progress(entry)
-	if item.has("part"):
-		var same := family(swap.after,int(item.part.family))
-		return progress(same) + (" · эффект сохранится" if same.get("count")==2 else "")
-	return ""
+	var status := "%s %d → %d/%d" % [after.name,was,after.count,capacity(after)]
+	if not delta.is_empty(): return status + " · " + delta
+	return status + (" · бонус сохранится" if after.count>=2 else "")
 
 
-static func describe_change(item: Dictionary) -> String:
+static func describe_change(item: Dictionary, details := false) -> String:
 	var text := change(item)
 	if text.is_empty(): return ""
-	var swap: Dictionary = item.collection_change
-	if swap.before.bonus == swap.after.bonus:
-		if item.has("part"): text += "\n" + condition(item)
-	elif swap.before.bonus.single != swap.after.bonus.single or swap.before.bonus.group != swap.after.bonus.group:
-		text += "\n" + ACTION
+	var entry := result(item)
+	var status := effects(entry,item,not details)
+	if not status.is_empty(): text += "\n" + status
+	if details:
+		var missing := sources(entry)
+		if not missing.is_empty(): text += "\n" + missing
+	if _attack_change(item): text += "\n" + ACTION
 	return text
+
+
+static func _attack_change(item: Dictionary) -> bool:
+	var swap: Dictionary = item.get("collection_change",{})
+	if swap.is_empty(): return false
+	var entry := result(item)
+	return _attack(entry.get("next_bonus",{})) or _attack(_active(entry,item)) or (
+			swap.before.bonus.single != swap.after.bonus.single or swap.before.bonus.group != swap.after.bonus.group)
 
 
 static func rows(item: Dictionary) -> Array:

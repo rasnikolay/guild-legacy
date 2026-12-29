@@ -235,25 +235,15 @@ func _fill(row: Dictionary) -> void:
 
 
 # И доска, и диалог принадлежат странице глав. В автономном предпросмотре
-# можно показать условие пары даже без сведений о текущем герое.
+# можно показать условия комплекта даже без сведений о текущем герое.
 func _part(item: Dictionary, y: int) -> int:
 	UI.line(self,Rect2(16,y,WIDTH-32,1),UI.BRONZE)
 	y+=5
 	UI.text(self,Rect2(16,y,WIDTH-32,25),Collection.source(item),17,UI.GOLD).name="Part"
 	y+=26
-	var info := Collection.condition(item)
 	var page := get_parent().get_parent()
 	var view: Variant=page.get("view") if page else null
-	if view is Dictionary:
-		var family := Collection.family(view.get("collection",{}),int(item.part.family))
-		if not family.is_empty():
-			var state := "Надето %d/2"%family.count
-			for missing: Dictionary in family.get("missing",[]):
-				if missing.code==item.part.code:
-					state+=" · нужна эта часть"
-				else:
-					state+=" · %s · %s"%[Collection.SLOTS[int(missing.slot)],Collection.stage(missing)]
-			info=state+"\n"+info
+	var info := Collection.preview(view.get("collection",{}) if view is Dictionary else {},item)
 	var details := UI.text(self,Rect2(16,y,WIDTH-32,24),info,15,UI.INK,false,false,true)
 	details.name="Condition"
 	details.size.y=details.get_line_count()*(details.get_line_height()+details.get_theme_constant("line_spacing"))

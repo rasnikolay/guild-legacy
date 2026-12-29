@@ -1103,7 +1103,7 @@ func _inspect(id: String) -> void:
 	if not row.effect.is_empty():
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
 	var compare: bool = row.owner.is_empty() and not _held and _offer.is_empty()
-	var change := Collection.describe_change(row) if compare else ""
+	var change := Collection.describe_change(row,true) if compare else ""
 	if row.has("part"):
 		_details.push_color(GOLD)
 		_details.add_text(Collection.source(row) + "\n")
