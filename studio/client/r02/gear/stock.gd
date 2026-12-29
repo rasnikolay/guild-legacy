@@ -90,10 +90,12 @@ func card_at(row: Dictionary, worn: Dictionary) -> Dictionary:
 	var card := row.duplicate()
 	card.slot = ring
 	card.erase("score")
+	card.erase("collection_change")
 	for option: Dictionary in row.get("ring_comparisons",[]):
 		if option.slot == ring and option.worn_id == worn.get("id",""):
 			card.comparison = option.comparison
 			if option.has("score"): card.score = option.score
+			if option.has("collection_change"): card.collection_change = option.collection_change
 			card.note = option.note
 			return card
 	card.can_equip = false

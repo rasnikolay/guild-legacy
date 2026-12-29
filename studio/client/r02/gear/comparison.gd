@@ -3,6 +3,7 @@ extends Control
 # Два экземпляра и один набор последствий для выбранного героя.
 # До, после, знак и цвет приходят из одного сравнения адаптера.
 const Art := preload("res://r02/gear/art.gd")
+const Collection := preload("collection.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Caption := preload("res://r02/gear/find_review.gd").Caption
 const TONES := {"gain": Color("80e8bf"), "loss": Color("ff9c89")}
@@ -83,7 +84,7 @@ func _text(key: String, box: Rect2, value: String, base: int, color: Color,
 	label.show()
 
 
-func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, stock: bool, zoom: float) -> void:
+func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, stock: bool, zoom: float, collection := {}) -> void:
 	_slot = slot
 	_zoom = zoom
 	_items = [worn,chosen if stock else {}]
@@ -92,22 +93,35 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 	_text("Place",Rect2(0,0,180,42),"Кольцо" if ring else title,22,Art.PAPER,START,true)
 	_top = 100 if ring else 50
 	_score = rating(chosen) if stock else {}
-	_bottom = int(size.y) - (64 if not _score.is_empty() else 0)
+	var change := Collection.change(chosen) if stock else ""
+	var affected := not change.is_empty()
+	if not stock: change = Collection.worn(collection,worn)
+	if not change.is_empty():
+		var ink := Art.GOLD
+		if affected:
+			var swap: Dictionary = chosen.collection_change
+			var effect := Collection.bonus(swap.after.bonus,swap.before.bonus)
+			if not effect.is_empty(): ink = TONES.loss if effect.begins_with("−") else TONES.gain
+		_text("Collection",Rect2(0,size.y-30,size.x,30),change,17,ink,MID,true)
+	_bottom = int(size.y) - (64 if not _score.is_empty() else 0) - (32 if not change.is_empty() else 0)
 	# Под номером оставляем место для защиты набора над значком.
 	# Даже при выборе руки внизу должны поместиться три сравнения.
 	_radius = clampi((_bottom-_top-262)/2,26,60)
 	_divider = _top+104+2*_radius
-	var lines: Array = chosen.get("comparison",[])
+	var lines: Array = Collection.rows(chosen) if affected else chosen.get("comparison",[])
+	var metric: String = "Удар без щита и ОЗ" if affected else chosen.get("metric","")
 	for i in 2:
-		_card(i,chosen.get("metric",""),lines,stock)
+		_card(i,metric,lines,stock)
 	if not _score.is_empty():
 		var ink: Color = TONES.get(_score.tone,Art.PAPER)
 		var y := _bottom + 7
 		var hint: String = _score.get("hint","")
-		_text("Before",Rect2(0,y,130,41),_score.before,22,Art.PAPER,MID,true,hint)
-		_text("Score",Rect2(130,y,210,26),"Оценка с бонусами",16,Art.PAPER,MID,false,hint)
+		var edge := 101 if affected else 130
+		var title_score := "Сравнение с учётом комплекта" if affected else "Оценка с бонусами"
+		_text("Before",Rect2(0,y,edge,41),_score.before,22,Art.PAPER,MID,true,hint)
+		_text("Score",Rect2(edge,y,470-2*edge,26),title_score,16,Art.PAPER,MID,false,hint)
 		_text("Delta",Rect2(130,y+26,210,28),_score.delta,19,ink,MID,true,hint)
-		_text("After",Rect2(340,y,130,41),_score.after,22,ink,MID,true,hint)
+		_text("After",Rect2(470-edge,y,edge,41),_score.after,22,ink,MID,true,hint)
 	queue_redraw()
 
 
@@ -135,15 +149,22 @@ func _card(index: int, metric: String, lines: Array, stock: bool) -> void:
 		var rank: String = item.get("rank","")
 		if not rank.is_empty() and rank != "+0": title += " " + rank
 		var hint := ItemUI.title(item)
+		if item.has("part"): hint += "\n" + Collection.source(item) + "\n" + Collection.condition(item)
 		if item.get("pinned",false): hint += "\nЗакреплено"
 		var protection := Art.set_protection(item,true)
 		if not protection.is_empty(): hint += "\n" + protection
 		_text(key+"Name",Rect2(x+9,_divider-61,width,32),title,20,_art.tint(item),MID,true,hint)
-		_text(key+"Quality",Rect2(x+9,_divider-28,width,24),item.get("quality",""),15,Art.SOFT)
+		var tag := Collection.tag(item)
+		if tag.is_empty() and _items[1-index].has("part"): tag = "Без комплекта"
+		if not tag.is_empty(): hint += "\n" + item.get("quality","")
+		_text(key+"Quality",Rect2(x+9,_divider-28,width,24),item.get("quality","") if tag.is_empty() else tag,
+				15,Art.GOLD if item.has("part") else Art.SOFT,MID,false,hint if not tag.is_empty() else "")
 		_text(key+"Stat",Rect2(x+9,_divider+2,width,27),item.get("stat",""),17,Art.PAPER,MID,true)
 		var extra: String = item.get("effect","")
 		if not item.get("condition","").is_empty():
 			extra = (extra+" · " if not extra.is_empty() else "") + item.condition
+		if extra.is_empty() and item.has("part"):
+			extra = "%s · повтор %s" % [item.get("quality",""),Collection.stage(item.part)]
 		if extra.is_empty():
 			extra = protection
 			if extra.is_empty(): extra = item.get("source","")

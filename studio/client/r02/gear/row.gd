@@ -1,5 +1,6 @@
 extends Button
 
+const Collection := preload("collection.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Art := preload("res://r02/gear/art.gd")
 
@@ -16,6 +17,7 @@ func configure(slot: int, title: String, item: Dictionary, marked: bool) -> void
 	_marked = marked
 	tooltip_text = title if item.is_empty() else "%s  %s  %s\n%s · %s" % [
 		item.get("name", ""), item.get("rank", ""), ItemUI.number(item), item.get("quality", ""), item.get("stat", "")]
+	if item.has("part"): tooltip_text += "\n" + Collection.source(item) + "\n" + Collection.condition(item)
 	if item.get("pinned", false):
 		tooltip_text += "\nЗакреплено · защита от разбора"
 	var protection := Art.set_protection(item)

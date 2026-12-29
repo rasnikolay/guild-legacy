@@ -650,6 +650,8 @@ func _display(notice: String = "") -> void:
 	_bar.value = _offsets[_slot]
 	_bar.set_block_signals(false)
 	_grid()
+	_board.collection = _latest.get("collection",{})
+	if _board.collection.get("hero_id",_sets.hero_id) != _sets.hero_id: _board.collection = {}
 	_board.compare(_slot, _worn(), item, _stock)
 	# При несовпадении номера надетого кольца прежний прогноз из сумки
 	# не должен подменять причину отказа и попадать в «Подробнее».
@@ -712,7 +714,9 @@ func _controls() -> void:
 	_pin.tooltip_text = item.get("busy_reason", "")
 	_pin.icon = Art.material("pin") if _pin.tooltip_text.is_empty() else Art.material("guard")
 	_forge.tooltip_text = _pin.tooltip_text
-	_more.disabled = busy or (item.is_empty() and _board.result.is_empty())
+	var has_collection: bool = not _board.collection.get("families",[]).is_empty()
+	_more.disabled = busy or (item.is_empty() and _board.result.is_empty() and not has_collection)
+	_more.tooltip_text = "Свойства и комплекты героя" if has_collection else ""
 	_prev.visible = _total() > _items().size()
 	_next.visible = _prev.visible
 	_prev.disabled = busy or _start() == 0

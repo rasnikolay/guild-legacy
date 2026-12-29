@@ -2,6 +2,7 @@ extends Button
 
 # Карточка читает только строку своего окна. В прогнозе ещё нет экземпляра,
 # а в итоге нет шанса, с которым он был выдан.
+const Collection := preload("res://r02/gear/collection.gd")
 const UI := preload("skin.gd")
 const Art := preload("res://r02/gear/art.gd")
 const WIDTH := 336
@@ -52,6 +53,7 @@ func icon(parent: Control, id: String, at: Vector2, row: Dictionary) -> Button:
 	var b := UI.button(parent,id,Rect2(at,Vector2(44,44)),"",_activate.bind(parent,id,row),"plain")
 	b.accessibility_name="Свойства · "+str(row.title)
 	if row.has("item_id"): b.accessibility_name+=" · №"+row.item_id
+	if item.has("part"): b.accessibility_name+=" · "+Collection.source(item)
 	_portrait(b,Rect2(3,3,38,38),item)
 	b.mouse_entered.connect(_preview.bind(b,row))
 	b.mouse_exited.connect(_leave.bind(b))
@@ -226,6 +228,33 @@ func _fill(row: Dictionary) -> void:
 	if not str(item.get("property","")).is_empty():
 		UI.text(self,Rect2(16,y,WIDTH-32,26),item.property,16,UI.INK).name="Property"
 		y+=31
+	if item.has("part"): y=_part(item,y)
 	UI.line(self,Rect2(16,y,WIDTH-32,1))
 	_hint=UI.text(self,Rect2(16,y+5,WIDTH-32,28),"Нажмите, чтобы закрепить",15,UI.MUTED,true)
 	size=Vector2(WIDTH,y+40)
+
+
+# И доска, и диалог принадлежат странице глав. В автономном предпросмотре
+# можно показать условие пары даже без сведений о текущем герое.
+func _part(item: Dictionary, y: int) -> int:
+	UI.line(self,Rect2(16,y,WIDTH-32,1),UI.BRONZE)
+	y+=5
+	UI.text(self,Rect2(16,y,WIDTH-32,25),Collection.source(item),17,UI.GOLD).name="Part"
+	y+=26
+	var info := Collection.condition(item)
+	var page := get_parent().get_parent()
+	var view: Variant=page.get("view") if page else null
+	if view is Dictionary:
+		var family := Collection.family(view.get("collection",{}),int(item.part.family))
+		if not family.is_empty():
+			var state := "Надето %d/2"%family.count
+			for missing: Dictionary in family.get("missing",[]):
+				if missing.code==item.part.code:
+					state+=" · нужна эта часть"
+				else:
+					state+=" · %s · %s"%[Collection.SLOTS[int(missing.slot)],Collection.stage(missing)]
+			info=state+"\n"+info
+	var details := UI.text(self,Rect2(16,y,WIDTH-32,24),info,15,UI.INK,false,false,true)
+	details.name="Condition"
+	details.size.y=details.get_line_count()*(details.get_line_height()+details.get_theme_constant("line_spacing"))
+	return y+int(details.size.y)+6

@@ -10,6 +10,7 @@ signal requested(request: Dictionary)
 
 const Automatic := preload("res://r02/bag/automatic.gd")
 const Art := preload("res://r02/gear/art.gd")
+const Collection := preload("res://r02/gear/collection.gd")
 const SLOTS := preload("res://r02/gear/board.gd").SLOTS
 const PAGE := 8
 const GOLD := Color("f1c986")
@@ -938,6 +939,8 @@ func _add_row(row: Dictionary) -> void:
 	if worn_ring:
 		var place: String = SLOTS[int(row.slot)]
 		title_name = place if row.name == "Кольцо" else row.name + " · " + place
+	var tag := Collection.tag(row)
+	if not tag.is_empty(): title_name += " · " + tag
 	inspect.accessibility_name = "%s %s · %s · №%s · %s" % [title_name, row.rank, row.quality, row.id, row.stat]
 	if not row.effect.is_empty():
 		inspect.accessibility_name += " · %s · %s" % [row.effect, row.condition]
@@ -958,11 +961,13 @@ func _add_row(row: Dictionary) -> void:
 	title.text = "№%s   %s   %s" % [row.id, row.rank, title_name]
 	if not trait_label.is_empty():
 		title.text += " · " + trait_label
-	if row["new"]:
+	if row["new"] and tag.is_empty():
 		title.text += " · Новая"
 	var caption := _label(inspect, Rect2(50, 22, 486, 22), 16, SOFT)
 	var status: String = reason if not row.can_salvage else "Металл +%d" % int(row.metal)
 	caption.text = "%s · %s · %s" % [row.quality, Art.set_protection(row, true) if not protection.is_empty() else status, owner]
+	if row["new"] and not tag.is_empty():
+		caption.text = "Новая · " + caption.text
 	if _can_narrow():
 		var skip := CheckBox.new()
 		skip.text = "Исключить"
@@ -1097,8 +1102,17 @@ func _inspect(id: String) -> void:
 		_details.add_text("Владелец · " + row.owner + "\n")
 	if not row.effect.is_empty():
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
-	if not row.get("source","").is_empty():
+	var compare: bool = row.owner.is_empty() and not _held and _offer.is_empty()
+	var change := Collection.describe_change(row) if compare else ""
+	if row.has("part"):
+		_details.push_color(GOLD)
+		_details.add_text(Collection.source(row) + "\n")
+		_details.pop()
+		if change.is_empty(): _details.add_text(Collection.condition(row) + "\n")
+	elif not row.get("source","").is_empty():
 		_details.add_text(row.source + "\n")
+	if not change.is_empty():
+		_details.add_text("Если надеть · " + change + "\n" + Collection.totals(row) + "\n")
 	if row.pinned and row.reason != "Закреплено":
 		_details.add_text("Закреплено\n")
 	var protection := Art.set_protection(row)
@@ -1118,7 +1132,7 @@ func _inspect(id: String) -> void:
 		_details.add_text(row.reason + "\n")
 	if not str(row.get("busy_reason", "")).is_empty():
 		_details.add_text(row.busy_reason + "\n")
-	if row.owner.is_empty() and not _held and _offer.is_empty():
+	if compare and change.is_empty():
 		_details.add_text("\nСравнение с надетым  ·  %s\n" % heroes.current.get("name", "Герой"))
 		var hands: Array = row.get("ring_comparisons",[])
 		for part in (hands if not hands.is_empty() else [row]):
