@@ -10,6 +10,8 @@ var _chapters_copy := false
 var _founder_story := preload("res://studio/founder_story.gd").new()
 var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
+const Lands := preload("res://studio/lands/lands.gd")
+var _lands: Lands
 var _settings_origin: Control
 var muted := false
 var page := "home"
@@ -108,6 +110,12 @@ func _ready() -> void:
 	get_tree().root.close_requested.connect(_quit)
 	$Outdoors.home = true
 	_setup_settings()
+	_lands = Lands.new()
+	add_child(_lands)
+	_lands.requested.connect(_send)
+	_lands.closed.connect(_lands_closed)
+	if "_ledger" in $Home and $Home._ledger.has_signal(&"land_requested"):
+		$Home._ledger.land_requested.connect(_open_lands)
 	$Home.reports.find_requested.connect(_open_list_find)
 	$Home.reports.selected.connect(_read_report)
 	$Home.reports.shift_requested.connect(_compare_reports)
@@ -188,6 +196,22 @@ func _ready() -> void:
 		return
 	_bridge = ClassDB.instantiate(&"GuildStudio")
 	_send({"op":"init","root":studio_root})
+
+
+func _open_lands(index: int) -> void:
+	if page != "home" or not $Home.visible or pending not in ["", "settle"] or not _after_settle.is_empty() \
+			or snapshot.get("storage_hold", false) or snapshot.get("away_pending", false) or _closing or _quit_after_save:
+		return
+	$Home.hide()
+	$Outdoors.hide()
+	$Ambience.set_rain(0.0)
+	$Ambience.set_place("lands")
+	_lands.open(index)
+
+
+func _lands_closed() -> void:
+	_show_page("home", {"ok":true, "home":snapshot, "view":null})
+	$Home._ledger.lands.grab_focus.call_deferred()
 
 
 func _setup_settings() -> void:
@@ -304,7 +328,7 @@ func _settled(answer: Dictionary) -> void:
 	if not _shift.is_empty() and not Reports.same_shift(snapshot,_shift):
 		_shift = {}
 	_live_dirty = not snapshot.get("runs", []).is_empty()
-	if page == "home":
+	if page == "home" and (_lands == null or not _lands.visible):
 		_present_home(snapshot, false)
 		$Home.refresh_live(snapshot, muted)
 	elif page == "fight":
@@ -536,6 +560,11 @@ func _process(delta: float) -> void:
 		_delayed_error = ""
 		_show_page("saves",answer)
 		return
+	if op in ["lands", "land"]:
+		if answer.get("home") is Dictionary:
+			snapshot = answer.home
+		if _lands.receive(answer):
+			return
 	# Явный выбор уже внутри снаряжения заменяет временный выбор из строя.
 	if ok and op == "select_hero" and _return_chapters:
 		$Chapters.party_origin.erase("previous")
@@ -2025,6 +2054,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
+	if _lands != null:
+		_lands.reset()
 	var former := page
 	if reset:
 		$Chapters.reset_profile()
@@ -2670,6 +2701,9 @@ func _battle_failed(text: String) -> void:
 
 
 func _blocked(text: String) -> void:
+	if _lands != null:
+		_lands.reset()
+	$Ambience.set_place("home")
 	_quit_after_save = false
 	if _covering:
 		_reveal()
@@ -2715,6 +2749,8 @@ func _quit() -> void:
 		_send({"op":"home"})
 		return
 	_closing=true
+	if _lands != null:
+		_lands.reset()
 	_preferences.flush()
 	$Fight.stop()
 	_sound(true)
