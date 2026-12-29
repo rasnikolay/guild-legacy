@@ -200,8 +200,12 @@ func _ready() -> void:
 
 
 func _chapter_place(chapter: int, watching: bool) -> void:
-	if page == "chapters":
-		$Ambience.set_place(("dungeon_%02d" if watching else "chapter_%02d") % chapter)
+	if page != "chapters":
+		return
+	if chapter == 0:
+		$Ambience.set_place("world")
+		return
+	$Ambience.set_place(("dungeon_%02d" if watching else "chapter_%02d") % chapter)
 
 
 func _open_lands(index: int) -> void:
