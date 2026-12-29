@@ -28,13 +28,19 @@ fn complete(s: &mut Session, mut fight: Value, speed: u8) -> Value {
         if fight["page"] != "fight" {
             break;
         }
-        assert!(s.set_auto(true));
-        for _ in 0..3000 {
-            if s.pulse(speed).unwrap()["finished"] == true {
-                break;
-            }
-        }
+        assert!(!s.set_auto(true));
         let key = fight["key"].clone();
+        let ack = call(
+            s,
+            json!({"op":"set_run_tempo","key":key,"speed":speed,"paused":false}),
+        );
+        assert_eq!(ack["view"]["run"]["speed"], speed);
+        assert!((0..3000).any(|_| {
+            let frame = s.pulse(1).unwrap();
+            assert_eq!(frame["finished"], frame["settle"] == true);
+            frame["finished"] == true
+        }));
+        assert_eq!(call(s, json!({"op":"settle"}))["page"], "run_ack");
         fight = call(s, json!({"op":"finish","key":key}));
         assert_eq!(s.request(json!({"op":"finish","key":key}))["ok"], false);
     }
@@ -156,13 +162,45 @@ fn одинаковая_попытка_должна_дать_ту_же_вещь_
         .unwrap()
         .initialize(&active)
         .unwrap();
+    let offer = fight["offer"].clone();
+    let run_id = active.assignment(active.active.unwrap().attempt);
     let fast = complete(&mut s, fight, 4);
     assert_eq!(fast["view"]["won"], true);
     let mut reopened = Session::open(other.path()).unwrap();
-    let continued = start(&mut reopened, 1);
+    let mut continued = call(
+        &mut reopened,
+        json!({"op":"observe","run_id":run_id.to_string()}),
+    );
+    continued["offer"] = offer;
     assert_eq!(continued["home"]["revision"], active.revision.to_string());
     let slow = complete(&mut reopened, continued, 1);
-    assert_eq!(fast, slow);
+    // Смена темпа добавляет одну запись. Время зависит от темпа,
+    // а предыдущая комната существует только внутри исходного сеанса.
+    let mut expected = slow.clone();
+    for path in ["/home/revision", "/home/lands/revision"] {
+        let value = expected.pointer_mut(path).unwrap();
+        assert_eq!(*value, (active.revision + 3).to_string());
+        *value = (active.revision + 4).to_string().into();
+    }
+    let previous = &fast["home"]["reports"][1];
+    let room = &previous["last_room"];
+    assert_eq!(room["attempt_id"], previous["attempt_id"]);
+    assert_eq!(room["battle"]["room"], 2);
+    assert!(expected["home"]["reports"][1].get("last_room").is_none());
+    expected["home"]["reports"][1]["last_room"] = room.clone();
+    let steps = slow["view"]["steps"]
+        .as_str()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    let timing = &mut expected["view"]["timing"];
+    assert_eq!(timing["active_units"], (4 * steps).to_string());
+    assert_eq!(timing["activity"]["active_units"], timing["active_units"]);
+    assert_eq!(timing["activity"]["other_units"], "0");
+    timing["active_units"] = steps.to_string().into();
+    timing["activity"]["active_units"] = steps.to_string().into();
+    timing["activity"]["other_units"] = ((4 - steps % 4) % 4).to_string().into();
+    assert_eq!(fast, expected);
     assert_eq!(slow["home"]["gold"], "12");
     assert_eq!(slow["view"]["experience"], "+40 опыта");
     assert_eq!(
@@ -228,11 +266,37 @@ fn неверная_история_не_должна_открывать_пути
 #[cfg(feature = "prototypes")]
 #[test]
 fn пробный_отряд_должен_сохранить_счётчики_и_последний_маршрут() {
-    let (dir, mut s) = open();
-    prepare(&mut s);
-    win(&mut s, 1);
-    let base = Store::open(dir.path()).unwrap().read().unwrap().unwrap();
+    // Стенд v5 читает прежнюю одиночную историю, без данных группы Studio.
+    let mut base = State::new(1.try_into().unwrap(), "test", "А", "Б").unwrap();
+    for route in [0, 1] {
+        base = base
+            .apply(base.revision, Command::Depart(route))
+            .unwrap()
+            .unwrap();
+        for _ in 0..guild_systems::campaign::ENCOUNTERS {
+            let cmd = Command::Finish {
+                point: base.active.unwrap(),
+                won: true,
+                steps: 97,
+            };
+            base = base.apply(base.revision, cmd).unwrap().unwrap();
+        }
+    }
+    assert_eq!(base.trails.current, 1);
     let group = wire::squad::Campaign::migrate(&base, 2).unwrap();
     let copy = wire::squad::Campaign::decode(&group.encode().unwrap(), 3).unwrap();
     assert_eq!(copy.solo().unwrap().trails, base.trails);
+}
+
+#[cfg(feature = "prototypes")]
+#[test]
+fn пробный_отряд_не_должен_терять_историю_группы_при_переносе() {
+    let (dir, mut s) = open();
+    prepare(&mut s);
+    win(&mut s, 1);
+    let store = Store::open(dir.path()).unwrap();
+    let base = store.read().unwrap().unwrap();
+    assert_ne!(base.trails.company, Default::default());
+    assert!(wire::squad::Campaign::migrate(&base, 2).is_err());
+    assert_eq!(store.read().unwrap(), Some(base));
 }
