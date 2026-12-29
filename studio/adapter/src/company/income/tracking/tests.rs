@@ -149,9 +149,64 @@ fn посторонняя_победа_должна_пополнить_казн�
     assert_eq!(absent["groups"][1]["status"], "unknown");
 }
 
+fn with_remainder() -> State {
+    use guild_systems::circle::{Circle, level};
+    let mut s = setup();
+    let wins = s.treasury.wins();
+    s.circle = Circle::restore(&[(178, 4)], level(wins), 80, wins).unwrap();
+    s.validate().unwrap();
+    s
+}
+
+#[test]
+fn вклад_должен_совпасть_с_начислением_и_отчётом_после_открытия() {
+    use crate::{library::Library, session::Session, wire};
+    let s = with_remainder();
+    let before = s.treasury.balance().metal;
+    let first = send(&s, 3, 0, 1);
+    let id = first.sequence();
+    let mut plan = Tracking::new(
+        &s,
+        Research::GuildDrill,
+        [
+            Group::new(
+                latest(3, 0).unwrap(),
+                first.run().unwrap().formation.slots(),
+                6,
+            ),
+            Group::new(
+                latest(6, 1).unwrap(),
+                [HeroId::new(2), None, None, None, None],
+                9,
+            ),
+        ],
+    );
+    plan.groups[0].bind(&first, id).unwrap();
+    let second = send(&first, 6, 1, 2);
+    plan.groups[1].bind(&second, second.sequence()).unwrap();
+    let mut paid = finish(finish(second, false), true);
+    wire::set_tracking(&mut paid, plan).unwrap();
+    let bytes = wire::encode(&paid).unwrap();
+    let saved = wire::decode(&bytes).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    library.insert_next("next-1", &saved).unwrap();
+    library.select("next-1").unwrap();
+    let mut game = Session::open(dir.path()).unwrap();
+    let report = game.request(json!({"op":"report","run_id":id.to_string()}));
+    assert_eq!(report["view"]["circle_metal"], "1");
+    assert_eq!(saved.treasury.balance().metal, before + 1);
+    let plan = wire::tracking(&saved).unwrap().unwrap();
+    let total = plan.contribution(&saved);
+    assert_eq!(total["groups"][1]["metal"], "0");
+    assert_eq!(total["groups"][0]["metal"], "1");
+    assert_eq!(total["metal"], "1");
+    assert!(wire::encode(&saved).unwrap() == bytes);
+}
+
 #[test]
 fn серия_должна_учесть_только_прирост_без_второго_зачёта_последней_квитанции() {
-    let s = setup();
+    let s = with_remainder();
     let mut s = send(&s, 6, 0, 1);
     let first = s.sequence();
     s.enable_series(None).unwrap();
@@ -160,7 +215,11 @@ fn серия_должна_учесть_только_прирост_без_вт�
     let ctx = s.context(first).unwrap();
     let mut d = s.target_departure(first).unwrap();
     let mut s = finish(s, true);
-    let base = Totals::read(&s.trails.company.series.orders[&first].income);
+    let base = Totals::read(
+        &s.trails.company.series.orders[&first].income,
+        s.circle.series_income(first),
+    )
+    .unwrap();
     d.completed += 1;
     s.repeat_cycle(first, Mission::new(d).unwrap(), ctx.playback, ctx.rules)
         .unwrap();
@@ -175,10 +234,12 @@ fn серия_должна_учесть_только_прирост_без_вт�
     let s = finish(s, true);
     let mut start = group.start.unwrap();
     assert_eq!(group.credit(&s, start).unwrap().0.gold, 12);
+    assert_eq!(group.credit(&s, start).unwrap().0.metal, 1);
+    assert_eq!(base.metal, 1);
     start.baseline = Some(base);
     let (delta, running) = group.credit(&s, start).unwrap();
     assert_eq!(running, Credit::Done);
-    assert_eq!((delta.wins, delta.gold), (1, 6));
+    assert_eq!((delta.wins, delta.gold, delta.metal), (1, 6, 0));
     start.baseline.as_mut().unwrap().gold = 13;
     assert!(group.credit(&s, start).is_none());
 }
@@ -319,4 +380,33 @@ fn новая_отправка_должна_оставить_металл_без
         assert_eq!(restored.contribution(&state), data);
         assert_eq!(state, saved);
     }
+}
+
+#[test]
+fn отмена_разбора_не_должна_отменять_отдельное_начисление() {
+    use guild_systems::sorting::{Rule, Rules, automatic::Change as Sort};
+    let mut s = with_remainder();
+    s.sort_rules = Rules {
+        automatic: true,
+        gray: Rule::Salvage,
+        green: Rule::Salvage,
+        blue: Rule::Salvage,
+    };
+    let before = s.treasury.balance().metal;
+    let first = send(&s, 3, 0, 1);
+    let mut group = Group::new(
+        latest(3, 0).unwrap(),
+        first.run().unwrap().formation.slots(),
+        6,
+    );
+    group.bind(&first, first.sequence()).unwrap();
+    let paid = finish(first, true);
+    let item = paid.last.unwrap().reward.unwrap().id;
+    let start = group.start.unwrap();
+    let metal = |s: &State| group.credit(s, start).unwrap().0.metal;
+    assert_eq!(metal(&paid), 2);
+    let undo = Sort::restore(&paid, &paid.sort_history, item).unwrap();
+    let returned = step(&paid, Command::Sorting(Box::new(undo)));
+    assert_eq!(metal(&returned), 1);
+    assert_eq!(returned.treasury.balance().metal, before + 1);
 }

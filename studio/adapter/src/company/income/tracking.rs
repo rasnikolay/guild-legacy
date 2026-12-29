@@ -54,14 +54,14 @@ enum Credit {
 }
 
 impl Totals {
-    fn read(income: &Income) -> Self {
+    fn read(income: &Income, extra: u64) -> Option<Self> {
         let v = income.snapshot();
-        Self {
+        Some(Self {
             wins: v.wins,
             losses: v.losses,
             gold: v.gold,
-            metal: v.metal,
-        }
+            metal: v.metal.checked_add(extra)?,
+        })
     }
 
     fn delta(self, before: Self) -> Option<Self> {
@@ -124,7 +124,12 @@ impl Group {
         let start = Start {
             assignment: s.assignment(n),
             attempt: n,
-            baseline: c.series.orders.get(&n).map(|o| Totals::read(&o.income)),
+            baseline: match c.series.orders.get(&n) {
+                Some(order) => Some(
+                    Totals::read(&order.income, s.circle.series_income(order.id)).ok_or(CHANGED)?,
+                ),
+                None => None,
+            },
         };
         if start.assignment != n || self.credit(s, start).is_none() {
             return Err(CHANGED);
@@ -151,7 +156,8 @@ impl Group {
             {
                 return None;
             }
-            let delta = Totals::read(&order.income).delta(base)?;
+            let delta =
+                Totals::read(&order.income, s.circle.series_income(order.id))?.delta(base)?;
             // Последняя квитанция уже входит в накопительные счётчики.
             return Some((
                 delta,
@@ -205,7 +211,7 @@ impl Group {
                     Totals {
                         wins: 1,
                         gold: g.gold,
-                        metal: g.metal.checked_add(auto)?,
+                        metal: g.metal.checked_add(auto)?.checked_add(s.circle.payout(n))?,
                         losses: 0,
                     },
                     status,
