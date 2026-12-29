@@ -25,6 +25,7 @@ func _has_portrait(button: Button, side: int) -> bool:
 func _portraits() -> bool:
 	root.size=Vector2i(1808,1028)
 	await process_frame
+	if not _press("Target") or not await _to_gate(10): return false
 	screen._pick(10)
 	if not _press("Drops"): return false
 	var modal=screen.modal
@@ -276,8 +277,7 @@ func _identities() -> bool:
 	sample.free()
 	screen.show()
 	screen.present(screen.view,screen.home)
-	await process_frame
-	return true
+	return await _finish_first(screen)
 
 
 func _actual() -> bool:

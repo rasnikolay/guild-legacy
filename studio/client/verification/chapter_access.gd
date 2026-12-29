@@ -30,11 +30,11 @@ func _run() -> void:
 				_show(cleared)
 				if not _navigation(): return
 				if not _availability(cleared): return
-				if not _blocked(cleared): return
+				if not _blocked(cleared) or not _preparation(cleared): return
 				if cleared==2 and not _gestures(): return
 				if cleared==10 and not _sections(): return
 			if not _boundary(): return
-			if not _stale(): return
+			if not _stale() or not _stale_preparation(): return
 			if not _still(): return
 	if not _check(sent.is_empty() and not errors.failed,"осмотр пути не должен отправлять команды"): return
 	print("GL_CHAPTER_ACCESS_OK")
@@ -114,11 +114,36 @@ func _blocked(cleared: int) -> bool:
 		if n<=last: continue
 		screen._pick(n)
 		screen._forecast(n)
-		screen._repeat(n,1)
-		screen._order({"kind":"fight","stage":n})
-		if not _check(not screen.modal.visible and not screen.world.visible and screen.selected==last,
-				"программное открытие и прогноз недоступны при %d"%cleared): return false
+		for kind in ["deploy","farm"]:
+			screen._dispatch.open(screen,n,kind=="farm","Action")
+			screen._order({"kind":kind,"stage":n,"slots":[1,0,0,0,0],"confirmed":false})
+		if not _check(not screen.modal.visible and not screen.world.visible and not screen.lineup.visible
+				and screen.selected==last and sent.is_empty(),"прогноз и приказы недоступны при %d"%cleared): return false
 	return true
+
+func _preparation(cleared: int) -> bool:
+	var stage := screen.selected
+	var first := stage>cleared
+	var action: Button=screen.labels.get_node("Action")
+	if not _check(action.text=="В бой" and screen.labels.has_node("Farm")==(stage<=cleared),
+			"бой доступен на цели и пройденном этапе, фарм только на пройденном"): return false
+	_click(action)
+	if not _check(screen.lineup.visible and screen.lineup._first==first and not screen.lineup._farm
+			and sent.is_empty(),"подготовка не должна отправлять приказ"): return false
+	_key(KEY_ESCAPE)
+	if not _check(not screen.lineup.visible and action.has_focus() and screen.selected==stage,
+			"отмена возвращает к кнопке боя"): return false
+	if first:
+		screen._dispatch.open(screen,stage,true,"Farm")
+		screen._order({"kind":"farm","stage":stage,"slots":[1,0,0,0,0],"confirmed":false})
+		return _check(not screen.lineup.visible and sent.is_empty(),"фарм цели закрыт")
+	var farm: Button=screen.labels.get_node("Farm")
+	_click(farm)
+	if not _check(screen.lineup.visible and screen.lineup._farm and not screen.lineup._first
+			and sent.is_empty(),"подготовка фарма без назначения"): return false
+	_click(screen.lineup.cancel)
+	return _check(not screen.lineup.visible and farm.has_focus() and screen.selected==stage
+			and sent.is_empty(),"отмена фарма сохраняет выбор без приказа")
 
 func _button(p: Vector2,down: bool,index := MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
@@ -155,6 +180,7 @@ func _gestures() -> bool:
 	_click(screen.field.layer.get_child(0))
 	if not _check(screen.selected==1 and screen.field.goal==2 and screen.field.target==0,
 			"при выборе повтора золотая цель остаётся на следующем этапе"): return false
+	if not _preparation(2): return false
 	_key(KEY_HOME)
 	return _check(screen.selected==3 and current.has_focus(),"Home возвращает к открытой цели")
 
@@ -167,8 +193,12 @@ func _sections() -> bool:
 	return _check(screen.selected==11 and screen.field.layer.get_child(0).has_focus(),"стрелка должна остановиться на цели")
 
 func _boundary() -> bool:
-	if not _check(screen.labels.has_node("Action"),"доступен переход к карте"): return false
-	_click(screen.labels.get_node("Action"))
+	_click(screen.field.layer.get_child(8))
+	if not _check(screen.selected==39 and not screen.labels.has_node("NextChapter"),
+			"переход к новой главе доступен только на последнем этапе"): return false
+	_click(screen.field.layer.get_child(9))
+	if not _check(screen.labels.has_node("NextChapter"),"доступен переход к карте"): return false
+	_click(screen.labels.get_node("NextChapter"))
 	if not _check(screen.world.visible and screen.world.stage==41 and sent.is_empty(),"смена главы должна требовать карты"): return false
 	screen.world._select(40)
 	_click(screen.world.get_node("Go"))
@@ -205,3 +235,20 @@ func _stale() -> bool:
 	screen.present(data,other)
 	_key(KEY_ESCAPE)
 	return _check(screen.world.visible and not screen._watching,"повреждённая запись не должна блокировать выход")
+
+func _stale_preparation() -> bool:
+	# Номер этапа совпадёт в обеих кампаниях. В старой это повтор, в новой — цель.
+	_show(2)
+	_click(screen.field.layer.get_child(0))
+	_click(screen.labels.get_node("Action"))
+	if not _check(screen.selected==1 and screen.lineup.visible and not screen.lineup._first,
+			"подготовка повтора до смены кампании"): return false
+	var other := account.duplicate()
+	other.campaign_id="test-new"
+	var data := screen.view.duplicate()
+	data.cleared=0
+	data.goal=1
+	screen.present(data,other)
+	screen.lineup.submitted.emit([1,0,0,0,0],false)
+	return _check(not screen.lineup.visible and screen.selected==1 and sent.is_empty(),
+			"устаревшее подтверждение после смены кампании не отправляет приказ")

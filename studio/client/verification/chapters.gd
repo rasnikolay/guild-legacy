@@ -134,8 +134,22 @@ func _gear_geometry(dims: Vector2i,zoom: float) -> bool:
 			and board.size.distance_to(design*(dims.x/design.x))<1.0,"раскладка снаряжения в окне"): return false
 	if not _check(gear._slots.size()==16 and gear._slots.all(func(slot): return not slot.disabled)
 			and not gear._back.disabled,"доступны 16 мест и выход"): return false
+	var common: Array=gear._slots+[gear._back,gear._fit_menu]
+	if narrow:
+		common.append_array([gear._inventory_tab,gear._compare_tab])
+		if not _gear_controls(board,common+[gear._equip]): return false
+		if not _check(not gear._filter.visible and not gear._sort.visible,"сравнение открыто без фильтров"): return false
+		if not _click(gear._inventory_tab) or not _gear_controls(board,common+[gear._filter,gear._sort]): return false
+		if not _check(not gear._equip.visible,"инвентарь без кнопки надевания"): return false
+		if not _click(gear._compare_tab): return false
+		return _check(gear._equip.is_visible_in_tree() and not gear._filter.visible and not gear._sort.visible,
+				"возврат к сравнению")
+	return _gear_controls(board,common+[gear._equip,gear._filter,gear._sort])
+
+func _gear_controls(board: Rect2,controls: Array) -> bool:
+	var transform := root.get_final_transform()
 	var used: Array[Rect2]=[]
-	for control in gear._slots+[gear._back,gear._equip,gear._filter,gear._fit_menu]:
+	for control in controls:
 		var rect: Rect2=transform*control.get_global_rect()
 		if not _check(control.is_visible_in_tree() and rect.has_area() and board.encloses(rect),"границы снаряжения "+control.name): return false
 		for other in used:
@@ -264,12 +278,12 @@ func _chapter_first(number: int) -> bool:
 
 
 func _advance() -> bool:
-	if not _press("Action") or not _check(screen.world.is_visible_in_tree() and game.pending=="","смена главы только с карты"): return false
+	if not _press("NextChapter") or not _check(screen.world.is_visible_in_tree() and game.pending=="","смена главы только с карты"): return false
 	return _click(screen.world.get_node("Go")) and await _page("chapters") and _check(screen.board.visible,"путь новой главы")
 
 
 func _sections() -> bool:
-	if not _check(not screen.labels.has_node("Chapter2"),"у этапа нет перехода к закрытой главе"): return false
+	if not _check(not screen.labels.has_node("NextChapter"),"у этапа нет перехода к закрытой главе"): return false
 	# Обмеряем все панорамы только на копии с пройденной главой.
 	var original_view: Dictionary=screen.view
 	var completed := original_view.duplicate()
@@ -283,7 +297,8 @@ func _sections() -> bool:
 		if not _box(): return false
 		if not _click(screen.field.layer.get_child(9)): return false
 		await process_frame
-		if not _check(screen.selected==j*10+10,"последний этап участка") or not _box(): return false
+		if not _check(screen.selected==j*10+10 and screen.labels.has_node("NextChapter")==(j==3),
+				"переход к следующей главе только на последнем этапе") or not _box(): return false
 	screen.present(original_view,screen.home)
 	return _check(screen.selected==1 and screen.view.cleared==0,"возврат к данным кампании")
 
@@ -488,7 +503,7 @@ func _run() -> void:
 	_key(KEY_RIGHT)
 	if not _check(screen.selected==8,"следующий этап от фокуса"): return
 	if not _press("Target") or not _check(screen.view.goal==10 and screen.selected==10,"первая остановка"): return
-	if not _press("Action") or not await _page("chapters"): return
+	if not _deploy() or not await _page("chapters"): return
 	if not _check(screen._watching and screen.receipt.last.status=="timeout","время"): return
 	if not _press("Pause"): return
 	if not _check(screen.field.paused,"пауза"): return
@@ -508,15 +523,11 @@ func _run() -> void:
 		if t==16 and not _check(screen.field.actors[1].flash>0,"контакт"): return
 		if t==600 and not _check(screen.field.actors[1].hp==screen.receipt.last.rest,"остаток здоровья"): return
 		await process_frame
-	var balance=screen.view.gold
-	if not _press("Done") or not _press("Replay"): return
-	if not _check(screen.view.gold==balance and game.pending=="","запись не начисляет деньги"): return
-	if not _press("Done") or not _press("Lessons"): return
-	if not _press("Train0") or not await _page("chapters"): return
+	if not _finish_view() or not _return_without_fight(): return
+	if not _press("Lessons") or not _press("Train0") or not await _page("chapters"): return
 	if not _check(screen.modal.visible and screen.view.lessons[0]==1,"обучение"): return
-	if not _press("Earn") or not await _page("chapters"): return
-	if not _check(screen.view.goal==10 and screen.receipt.wins==5,"повтор"): return
-	if not _press("Target") or not _press("Action") or not await _page("chapters"): return
+	if not _press("Close") or not await _earn(5): return
+	if not _press("Target") or not _deploy() or not await _page("chapters"): return
 	if not _check(screen.view.goal==11 and screen._watching,"продолжение"): return
 	if not _finish_view(): return
 	for dims in [WINDOWS[1],WINDOWS[0]]:
@@ -537,22 +548,51 @@ func _run() -> void:
 	print("GL_CHAPTERS_OK")
 	quit()
 
+# Два стенда используют разные способы ввода координат одного и того же окна.
+static func deploy(test,click: Callable) -> bool:
+	var page=test.screen
+	var stage: int=page.selected
+	var key: String=page.view.key
+	if not test._press("Action"): return false
+	if not test._check(page.lineup.is_visible_in_tree() and not page.lineup._farm
+			and page.lineup._first==(stage>page.cleared) and page.selected==stage
+			and page.view.key==key and not page._watching and test.game.pending.is_empty(),
+			"подготовка выбранного боя без приказа"): return false
+	return click.call(page.lineup.start) and test._check(not page.lineup.visible,"подтверждение боя")
+
+func _deploy() -> bool:
+	return deploy(self,_click)
+
+static func finish_view(test) -> bool:
+	var page=test.screen
+	if not test._check(page._watching,"ожидается показ боя"): return false
+	page.field.frame=page.receipt.last.ticks+25
+	page.field._simulate()
+	return test._press("Done") and test._check(not page._watching and page.board.visible,"возврат на путь")
+
 func _finish_view() -> bool:
-	if not _check(screen._watching,"ожидается показ боя"): return false
-	screen.field.frame=screen.receipt.last.ticks+25
-	screen.field._simulate()
-	return _press("Done")
+	return finish_view(self)
+
+func _return_without_fight() -> bool:
+	var state: Dictionary=game.snapshot.duplicate(true)
+	var result: Dictionary=screen.receipt.duplicate(true)
+	var stage: int=screen.selected
+	if not _press("Back") or not _enter_stage(): return false
+	return _check(not screen._watching and not screen.lineup.visible and screen.selected==stage
+			and game.pending.is_empty() and game.snapshot==state and screen.receipt==result,
+			"смена экрана не должна запускать бой или повторять выдачу")
 
 func _first_fights() -> bool:
 	var orders := []
 	var track := func(command): orders.append(command.order)
 	screen.requested.connect(track)
 	for n in [1,2]:
-		if not _check(screen.selected==n and screen.labels.get_node("Action").text=="В бой  ·  I–%d"%n
-				and not screen.labels.has_node("Single"),"единственная кнопка первого боя"): return false
-		if not _press("Action") or not await _page("chapters"): return false
+		if not _check(screen.selected==n and screen.labels.get_node("Action").text=="В бой"
+				and not screen.labels.has_node("Farm"),"один вход в подготовку первого боя"): return false
+		if not _deploy() or not await _page("chapters"): return false
+		var expected := {"kind":"deploy","stage":n,"slots":[1,0,0,0,0],"confirmed":false}
 		if not _check(screen._watching and screen.receipt.wins==1 and screen.cleared==n and screen.target==n+1
-				and orders.size()==n and orders.back()=={"kind":"fight","stage":n},"один приказ и одна победа"): return false
+				and orders.size()==n and orders.back()==expected,"один приказ и одна победа"): return false
 		if not _press("Pause"): return false
 		_key(KEY_ESCAPE)
 		screen._pick(n+1)
@@ -561,72 +601,88 @@ func _first_fights() -> bool:
 		if not _press("Pause") or not _press("Speed"): return false
 		if not _check(not screen.field.paused,"показ продолжается"): return false
 		if not _press("Speed") or not _press("Speed"): return false
+		var state: Dictionary=game.snapshot.duplicate(true)
 		if not _finish_view(): return false
 		for i in 2: _key(KEY_ENTER)
-		if not _check(not screen._watching and screen.selected==n+1 and orders.size()==n
-				and game.pending=="","возврат и повторный Enter не начинают следующий бой"): return false
-		if not _press("Replay"): return false
-		_key(KEY_ESCAPE)
-		if not _check(not screen._watching,"повторный просмотр можно закрыть сразу"): return false
+		if not _check(not screen._watching and not screen.lineup.visible and screen.selected==n+1 and orders.size()==n
+				and game.pending=="" and game.snapshot==state,"возврат и повторный Enter не начинают следующий бой"): return false
+		if not _return_without_fight() or not _check(orders.size()==n,"возврат без приказа"): return false
 	screen.requested.disconnect(track)
 	return true
 
+static func to_gate(test,n: int) -> bool:
+	var page=test.screen
+	for stage in range(int(page.view.goal),n):
+		if not test._check(page.selected==stage and page.view.goal==stage,"по одному открытому этапу"): return false
+		if not test._deploy() or not await test._page("chapters"): return false
+		if not test._check(page.receipt.first and page.receipt.wins==1 and page.receipt.last.stage==stage
+				and page.view.goal==stage+1,"один бой до рубежа"): return false
+		if not test._finish_view(): return false
+	return test._check(page.selected==n and page.view.goal==n,"доступен рубеж %d"%n)
+
 func _to_gate(n: int) -> bool:
-	for stage in range(int(screen.view.goal),n):
-		if not _check(screen.selected==stage and screen.view.goal==stage,"по одному открытому этапу"): return false
-		if not _press("Action") or not await _page("chapters"): return false
-		if not _check(screen.receipt.wins==1 and screen.view.goal==stage+1,"один бой до рубежа"): return false
+	return await to_gate(self,n)
+
+func _earn(count: int) -> bool:
+	var goal: int=screen.view.goal
+	var stage: int=screen.cleared
+	screen._pick(stage)
+	if not _check(screen.selected==stage and screen.labels.get_node("Action").text=="В бой","выбор для повтора"): return false
+	for i in count:
+		if not _deploy() or not await _page("chapters"): return false
+		if not _check(screen._watching and not screen.receipt.first and screen.receipt.wins==1
+				and screen.receipt.last.stage==stage and screen.view.goal==goal,"одиночный повтор без продвижения"): return false
 		if not _finish_view(): return false
-	return _check(screen.selected==n and screen.view.goal==n,"доступен рубеж %d"%n)
+	return true
 
 func _train(index: int, level: int) -> bool:
 	for attempt in 8:
 		if int(screen.view.lessons[index])>=level: return true
 		if not screen.modal.visible and not _press("Lessons"): return false
 		if int(screen.view.gold)<int(screen.view.prices[index]):
-			if not _press("Earn"): return false
-		elif not _press("Train%d"%index): return false
-		if not await _page("chapters"): return false
+			if not _press("Close") or not await _earn(5): return false
+		elif not _press("Train%d"%index) or not await _page("chapters"): return false
 	return _check(false,"нет оплаты обучения")
 
 func _fight() -> bool:
 	if screen.modal.visible and not _press("Close"): return false
-	if not _press("Target") or not _press("Action") or not await _page("chapters"): return false
-	if not _check(screen._watching,"открытие записи"): return false
+	if not _press("Target") or not _deploy() or not await _page("chapters"): return false
+	if not _check(screen._watching,"показ боя"): return false
 	screen.field.frame=92.0
 	screen.field._simulate()
 	await process_frame
 	return _finish_view()
 
-func _confirmation(ids: Array) -> bool:
+func _short_lineup(ids: Array) -> bool:
+	if not _press("Action"): return false
 	await process_frame
 	await process_frame
-	var dialog=screen.modal
-	if not _check(dialog.visible,"предупреждение о составе"): return false
-	var sheet: Control=dialog.sheet
-	var people := sheet.get_children().filter(func(node): return node is ScrollContainer)
-	if not _check(people.size()==ids.size(),"число отправляемых героев"): return false
-	for i in ids.size():
-		var marker := sheet.get_node("Row%d"%i) as Label
-		if not _check(marker.text==("Впереди" if i==0 else "Тыл"),"место в походе"): return false
-		if not _check(people[i].name=="Person%d"%ids[i] and people[i].position.y==marker.position.y,"порядок имён"): return false
-		if not _name_fits(sheet,ids[i]): return false
-	return _fits(sheet)
+	var lineup=screen.lineup
+	if not _check(lineup.visible and lineup._limit==ids.size() and game.pending.is_empty(),
+			"подготовка сокращённого состава"): return false
+	var slots := [ids[0],0,ids[1] if ids.size()>1 else 0,0,0]
+	for i in slots.size():
+		var place=lineup._places[i]
+		if not _check(place.is_visible_in_tree() and place.identity==slots[i]
+				and place.accessibility_name.begins_with("Передний ряд" if i<2 else "Задний ряд"),
+				"показан порядок мест в строю"): return false
+	for id in ids:
+		var card=lineup._cards[id]
+		if not _check(card.is_visible_in_tree() and card.heading.text==lineup._heroes[id].name
+				and card.heading.get_line_count()==card.heading.get_visible_line_count(),"полное имя в списке"): return false
+	return _click(lineup.start) and await _page("chapters") and _check(screen._watching,"показ боя сокращённого состава")
 
 func _shorter_party() -> bool:
 	for front in [2,3]:
 		if screen.view.line[0]!=front:
 			if not _press("Party") or not _press("Front%d"%front) or not await _page("chapters"): return false
 			if not _press("Close"): return false
-		if not _chapter_first(4) or not _press("Action"): return false
-		if not await _confirmation([front,1]): return false
-		if not _press("Go") or not await _page("chapters"): return false
+		if not _chapter_first(4) or not await _short_lineup([front,1]): return false
 		var heroes: Array=screen.receipt.last.heroes.map(func(h): return int(h.hero_id))
 		if not _check(heroes==[front,1] and screen.view.line.size()==3,"исполнен показанный состав"): return false
-		if not _press("Replay"): return false
-		if not _check(screen.chapter==4 and screen.field.land.place==12 and screen.labels.get_node("Region").text.begins_with("IV "),"глава записи"): return false
-		if not _press("Done") or not _press("Target") or not _enter_stage(): return false
-		if not _check(screen.chapter==5 and screen.selected==161 and not screen.labels.has_node("Replay"),"возврат через карту без записи другой главы"): return false
+		if not _check(screen.chapter==4 and screen.field.land.place==12 and screen.labels.get_node("Region").text.begins_with("IV "),"глава боя"): return false
+		if not _finish_view() or not _press("Target") or not _enter_stage(): return false
+		if not _check(screen.chapter==5 and screen.selected==161 and not screen._watching,"возврат через карту без показа другой главы"): return false
 	return true
 
 func _journey() -> bool:
@@ -646,11 +702,9 @@ func _journey() -> bool:
 				if not _press("Front2") or not await _page("chapters"): return false
 				if not _check(screen.view.line[0]==2,"порядок"): return false
 			if not _press("Close"): return false
-			if not _chapter_first(1) or not _press("Action"): return false
-			if not await _confirmation([1]): return false
-			if not _press("Go") or not await _page("chapters"): return false
+			if not _chapter_first(1) or not await _short_lineup([1]): return false
 			if not _check(screen.receipt.last.heroes.size()==1 and screen.view.line.size()==screen.view.capacity,"возврат состава"): return false
-			if not _press("Target") or not _enter_stage(): return false
+			if not _finish_view() or not _press("Target") or not _enter_stage(): return false
 			if n==170 and not await _shorter_party(): return false
 		if not await _to_gate(n): return false
 		if not await _train(0,n/10): return false

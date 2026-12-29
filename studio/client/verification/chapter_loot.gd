@@ -1,5 +1,7 @@
 extends "res://verification/loot_route.gd"
 
+const Chapters := preload("res://verification/chapters.gd")
+
 var screen
 var gear
 
@@ -8,6 +10,18 @@ func _press(id: String) -> bool:
 	var place: Control = screen.modal.sheet if screen.modal.visible else screen.labels
 	var button := place.get_node_or_null(NodePath(id)) as Button
 	return _check(button != null,"нет кнопки " + id) and _tap(button)
+
+
+func _deploy() -> bool:
+	return Chapters.deploy(self,_tap)
+
+
+func _finish_view() -> bool:
+	return Chapters.finish_view(self)
+
+
+func _to_gate(n: int) -> bool:
+	return await Chapters.to_gate(self,n)
 
 
 func _forecast(cleared: bool) -> bool:
@@ -33,14 +47,22 @@ func _forecast(cleared: bool) -> bool:
 
 func _threshold() -> bool:
 	if not _check(not screen.labels.has_node("Drops") and not screen.labels.has_node("Loot"),"обычный этап без вещевой награды"): return false
-	if not _press("Target") or not _press("Action") or not await _page("chapters"): return false
+	if not _press("Target") or not await _to_gate(10): return false
 	if not _check(screen.target == 10 and screen.receipt.loot.is_empty(),"дорога до рубежа"): return false
 	if not await _forecast(false): return false
-	if not _press("Action") or not await _page("chapters"): return false
+	if not _deploy() or not await _page("chapters"): return false
 	if not _check(screen._watching and screen.receipt.loot.is_empty() and not screen.labels.has_node("Loot"),"после поражения нет находки"): return false
 	if not _press("Done") or not _press("Lessons") or not _press("Train0") or not await _page("chapters"): return false
-	if not _press("Close") or not _press("Action") or not await _page("chapters"): return false
+	if not _press("Close") or not _deploy() or not await _page("chapters"): return false
 	if not _check(screen._watching and screen.receipt.first and screen.receipt.loot.size() == 1,"один первый приз"): return false
+	if not _check(screen.labels.get_node("Loot").disabled,"сравнение закрыто до конца первого боя"): return false
+	var before: Dictionary = game.snapshot.duplicate(true)
+	var issued: Dictionary = screen.receipt.duplicate(true)
+	if not await _finish_first(screen): return false
+	# Повторный расчёт последнего кадра снова посылает сигнал завершения.
+	screen.field._simulate()
+	if not _check(screen._watching and game.pending.is_empty() and game.snapshot == before and screen.receipt == issued,
+			"конец показа не повторяет бой и выдачу"): return false
 	var row: Dictionary = screen.receipt.loot[0]
 	return _check(row.stage == 10 and row.win == 1 and row.item_id is String and not row.title.is_empty(),"экземпляр с номером победы")
 
@@ -82,48 +104,52 @@ func _first() -> bool:
 	if not _check(gear._worn_id == row.item_id and gear._review._right.id == row.item_id and not gear._equip.visible,"повторное открытие надетой вещи"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("chapters"): return false
-	if not _press("Replay") or not _press("Done"): return false
+	if not _check(screen.selected == 10 and screen.receipt == issued and not screen._watching
+			and not screen.lineup.visible and game.pending.is_empty(),"возврат без повторного запуска боя"): return false
 	for key in ["revision","gold","metal","equipment"]:
 		if not _check(game.snapshot[key] == equipped[key],"без повторной выдачи · "+key): return false
 	return true
 
 
+func _inspect_repeat(issued: Dictionary) -> bool:
+	if issued.loot.is_empty():
+		return _check(not screen.labels.has_node("Loot"),"пустой итог без сравнения")
+	var before: Dictionary = game.snapshot.duplicate(true)
+	var index: int = issued.loot.size()-1
+	if not _press("Loot"): return false
+	if index>0:
+		for i in range(index/5):
+			if not _press("Next"): return false
+		if not _press("Item%d"%index): return false
+	if not await _page("gear"): return false
+	if not _check(gear._review._right.id == issued.loot[index].item_id,"последний выданный номер"): return false
+	_key(KEY_ESCAPE)
+	if not await _page("chapters"): return false
+	if index>0:
+		if not _check(screen.modal.visible and screen.modal.sheet.get_node("Item%d"%index).has_focus(),
+				"возврат к выбранной строке"): return false
+		_key(KEY_ESCAPE)
+	return _check(screen.receipt == issued and game.snapshot == before and not screen._watching
+			and screen.labels.get_node("Loot").has_focus(),"просмотр находок не повторяет выдачу")
+
+
 func _series() -> bool:
 	var original: Dictionary = screen.receipt.loot[0]
-	if not _press("Single") or not await _page("chapters"): return false
-	var issued: Dictionary = screen.receipt.duplicate(true)
-	if not _check(not issued.first and issued.wins == 5 and issued.last.heroes[0].equipment == game.snapshot.equipment,
-			"пять повторов обновлённым составом"): return false
 	var seen := {}
-	var last := 2
-	for row in issued.loot:
-		if not _check(row.stage == 10 and row.item_id != original.item_id and not seen.has(row.item_id)
-				and row.win >= last and row.win <= 6, "порядок выдачи серии"): return false
-		seen[row.item_id] = true
-		last = int(row.win)
-	var before: Dictionary = game.snapshot.duplicate(true)
-	if issued.loot.is_empty():
-		if not _check(not screen.labels.has_node("Loot"),"пустой итог без сравнения"): return false
-	else:
-		var index: int = issued.loot.size()-1
-		if not _press("Loot"): return false
-		if index>0:
-			for i in range(index/5):
-				if not _press("Next"): return false
-			if not _press("Item%d"%index): return false
-		if not await _page("gear"): return false
-		if not _check(gear._review._right.id == issued.loot[index].item_id,"последний выданный номер"): return false
-		_key(KEY_ESCAPE)
-		if not await _page("chapters"): return false
-		if index>0:
-			if not _check(screen.modal.visible and screen.modal.sheet.get_node("Item%d"%index).has_focus(),
-					"возврат к выбранной строке"): return false
-			_key(KEY_ESCAPE)
-		if not _check(screen.receipt == issued and game.snapshot == before and screen.labels.get_node("Loot").has_focus(),
-				"просмотр серии не повторяет выдачу"): return false
+	for win in range(2,7):
+		if not _deploy() or not await _page("chapters"): return false
+		var battle: Dictionary = screen.receipt.duplicate(true)
+		if not _check(not battle.first and battle.wins == 1 and battle.last.stage == 10
+				and battle.last.heroes[0].equipment == game.snapshot.equipment,
+				"один повтор обновлённым составом"): return false
+		for row in battle.loot:
+			if not _check(row.stage == 10 and row.item_id != original.item_id and not seen.has(row.item_id)
+					and row.win == win, "экземпляр выдан за свой повтор"): return false
+			seen[row.item_id] = true
+		if not _finish_view() or not await _inspect_repeat(battle): return false
 	if not await _explicit(): return false
-	before=game.snapshot.duplicate(true)
-	issued=screen.receipt.duplicate(true)
+	var before: Dictionary = game.snapshot.duplicate(true)
+	var issued: Dictionary = screen.receipt.duplicate(true)
 	# Даже со свежим ключом старый номер не должен открывать соседний экземпляр.
 	game._send({"op":"chapter_gear","key":screen.view.key,"id":original.item_id})
 	for i in 200:
@@ -135,12 +161,25 @@ func _series() -> bool:
 
 
 func _explicit() -> bool:
-	var point := _bounds(screen.labels.get_node("Action")).get_center()
-	if not _press("Action") or not await _page("chapters"): return false
-	var before: Dictionary = game.snapshot.duplicate(true)
+	var revision := int(game.snapshot.revision)
+	if not _press("Action") or not _check(screen.lineup.visible,"подготовка повтора"): return false
+	var point := _bounds(screen.lineup.start).get_center()
+	var sent := []
+	var track := func(command): sent.append(command)
+	screen.requested.connect(track)
+	if not _tap(screen.lineup.start): return false
 	_mouse(point,true)
+	if not await _page("chapters"): return false
+	if not _check(sent.size() == 1 and sent[0].order.kind == "deploy" and sent[0].order.stage == 10
+			and screen._watching and not screen.receipt.first and screen.receipt.wins == 1
+			and int(game.snapshot.revision) == revision+1,"двойное нажатие отправляет один приказ"): return false
+	var before: Dictionary = game.snapshot.duplicate(true)
+	var issued: Dictionary = screen.receipt.duplicate(true)
+	_key(KEY_ESCAPE)
 	await process_frame
-	return _check(game.pending.is_empty() and game.snapshot == before,"двойное нажатие не запускает второй бой")
+	screen.requested.disconnect(track)
+	return _check(sent.size() == 1 and not screen._watching and not screen.lineup.visible and screen.selected == 10 and game.pending.is_empty()
+			and game.snapshot == before and screen.receipt == issued,"повтор закрывается сразу без повторной выдачи")
 
 
 # Отдельная панель без подключения к адаптеру. Длинный список не зависит от случайной серии.

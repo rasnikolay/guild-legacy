@@ -27,8 +27,7 @@ func _prepare() -> bool:
 		if not _click(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
 		if screen.world.visible and not _enter_stage(): return false
 	for n in range(10,161,10):
-		if not _press("Action") or not await _page("chapters"): return false
-		if not _check(screen.view.goal==n,"подход к рубежу %d"%n): return false
+		if not await _to_gate(n): return false
 		if not await _train(0,n/10) or not await _train(1,n/10): return false
 		if not await _fight() or not _check(screen.view.cleared==n,"рубеж %d"%n): return false
 		if n==130 and not await _check_loot(): return false

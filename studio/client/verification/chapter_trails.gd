@@ -211,6 +211,8 @@ func _run() -> void:
 	deadline=Time.get_ticks_msec()+60000
 	screen=game.get_node("Chapters")
 	# Номера и нажатия всех путей проверяются только на открытой копии.
+	var sent := []
+	screen.requested.connect(func(command): sent.append(command))
 	_all_sections(screen)
 	var before: Dictionary=game.snapshot.duplicate(true)
 	for dims in WINDOWS:
@@ -231,6 +233,7 @@ func _run() -> void:
 					for i in 10:
 						if not _rim(place,i): return
 				if not _formation(place) or not _march(place): return
-	if not _check(game.snapshot==before and game.pending=="","просмотр карты без отправки"): return
+				if not _check(not screen.lineup.visible and not screen._watching,"осмотр пути без подготовки боя"): return
+	if not _check(sent.is_empty() and game.snapshot==before and game.pending=="","просмотр карты без отправки"): return
 	print("CHAPTER_TRAILS_OK")
 	quit(0)
