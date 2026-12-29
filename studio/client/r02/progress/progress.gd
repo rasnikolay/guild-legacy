@@ -936,6 +936,7 @@ func _read_options(entries: Variant) -> void:
 
 
 func _refresh() -> void:
+	var active_index := -1
 	var blocked := _pending or _closing or _path_stale or _wrong_hero()
 	for i in _buttons.size():
 		var button := _buttons[i]
@@ -953,6 +954,7 @@ func _refresh() -> void:
 		_effects[i].text = option.effect
 		button.tooltip_text = option.effect
 		if option.active:
+			active_index = i
 			_states[i].text = "Действует"
 		elif i == _selected:
 			_states[i].text = "Выбрано"
@@ -963,7 +965,7 @@ func _refresh() -> void:
 		button.accessibility_name = option.effect + ". " + _states[i].text
 		button.modulate = Color(0.7, 0.76, 0.8) if button.disabled and not option.active else Color.WHITE
 	_fill(%Next, _options[_selected].effect if _selected >= 0 else "—")
-	$Page.comparison(_selected, not _view.get("current", "").is_empty())
+	$Page.comparison(_selected, not _view.get("current", "").is_empty(), active_index)
 	%Cancel.disabled = blocked or _selected < 0
 	_apply.disabled = blocked or _selected < 0 or _buttons[_selected].disabled
 	_apply.mouse_default_cursor_shape = CURSOR_ARROW if _apply.disabled else CURSOR_POINTING_HAND

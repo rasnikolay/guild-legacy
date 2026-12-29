@@ -545,7 +545,8 @@ func _exercise() -> void:
 	_screen.choose_requested.connect(func(key: String): _requests.append(key))
 	_screen.close_requested.connect(func(): _closed += 1)
 	_screen.skill_requested.connect(func(command): _selection.append(command))
-	root.notify_mouse_entered()
+	if not _frames.is_empty():
+		root.notify_mouse_entered()
 	var first := _request("progress")
 	if first.is_empty():
 		return
