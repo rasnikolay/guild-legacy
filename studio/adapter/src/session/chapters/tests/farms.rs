@@ -1,0 +1,285 @@
+use super::*;
+use guild_systems::lands::Action;
+
+fn send(game: &mut Session, cmd: Value) -> Value {
+    game.request(json!({"op":"chapter","key":game.prefix,"order":cmd}))
+}
+
+#[test]
+fn фарм_не_должен_запустить_новый_уровень_или_мгновенный_пакет() {
+    let (dir, mut game) = open(&ready());
+    let saved = game.state.clone();
+    for stage in [10, 11, 41] {
+        let reply = send(
+            &mut game,
+            json!({"kind":"farm","stage":stage,"slots":[1,0,0,0,0],"confirmed":false}),
+        );
+        assert_eq!(reply["ok"], false);
+    }
+    for cmd in [
+        json!({"kind":"repeat","stage":1,"count":5}),
+        json!({"kind":"farm","stage":1,"slots":[1,0,0,0,0],"confirmed":false,"now":100}),
+        json!({"kind":"farm","stage":1,"slots":[0,0,0,0,0],"confirmed":false}),
+        json!({"kind":"farm","stage":1,"slots":[1,2,0,0,0],"confirmed":false}),
+        json!({"kind":"deploy","stage":10,"slots":[2,0,0,0,0],"confirmed":false}),
+    ] {
+        assert_eq!(send(&mut game, cmd)["ok"], false);
+    }
+    assert_eq!(game.state, saved);
+    assert_eq!(Session::open(dir.path()).unwrap().state, saved);
+}
+
+#[test]
+fn первая_выплата_должна_дождаться_минуты_и_пережить_перезапуск_без_дубля() {
+    let (dir, mut game) = open(&ready());
+    let old = game.state.clone();
+    let due = farm(&mut game, 1, 1);
+    let at = &game.state.trails.chapters.farms[0];
+    assert_eq!(due - at.started_at_ms, 60_000);
+    assert_eq!(game.state.treasury, old.treasury);
+    assert!(!game.settle_farms(due - 1).unwrap());
+    assert_eq!(game.state.trails.chapters.wins, old.trails.chapters.wins);
+    assert!(game.settle_farms(due).unwrap());
+    let mut resumed = Session::open(dir.path()).unwrap();
+    assert_eq!(resumed.state, game.state);
+    assert!(!resumed.settle_farms(due).unwrap());
+    assert_eq!(resumed.state.trails.chapters.wins[0], 2);
+    assert_eq!(resumed.state.trails.chapters.cleared(), 9);
+    assert!(resumed.settle_farms(due + 60_000).unwrap());
+    assert_eq!(resumed.state.trails.chapters.wins[0], 3);
+    stop(&mut resumed, 1);
+    assert!(!resumed.settle_farms(due + 120_000).unwrap());
+    assert!(resumed.state.locks().unwrap().busy().heroes.is_empty());
+}
+
+#[test]
+fn свободные_отряды_должны_фармить_свои_уровни_без_основателя_и_пересечений() {
+    let (dir, mut game) = open(&with_companion());
+    let before = game.state.clone();
+    let left = farm(&mut game, 1, 2);
+    let duplicate = send(
+        &mut game,
+        json!({"kind":"farm","stage":3,"slots":[0,2,0,0,0],"confirmed":false}),
+    );
+    assert_eq!(duplicate["ok"], false);
+    assert!(game.settle_farms(left).unwrap());
+    assert_eq!(game.state.progress, before.progress);
+    assert_eq!(
+        game.state.trails.company.companions[0]
+            .progress
+            .total_experience(),
+        before.trails.company.companions[0]
+            .progress
+            .total_experience()
+            + 2
+    );
+    chapters_view(&mut game);
+    let right = farm(&mut game, 2, 1);
+    assert_eq!(game.state.trails.chapters.farms.len(), 2);
+    assert!(game.settle_farms(left.max(right) + 60_000).unwrap());
+    let road = &game.state.trails.chapters;
+    assert_eq!(&road.wins[..3], &[3, 3, 1]);
+    assert!(road.farms.iter().all(|f| f.attempts == 2 && f.wins == 2));
+    assert_eq!(Session::open(dir.path()).unwrap().state, game.state);
+    stop(&mut game, 2);
+    assert_eq!(game.state.trails.chapters.farms.len(), 1);
+    assert!(game.settle_farms(left.max(right) + 120_000).unwrap());
+    assert_eq!(&game.state.trails.chapters.wins[..3], &[3, 4, 1]);
+}
+
+#[test]
+fn новый_бой_должен_отозвать_героя_только_после_подтверждения_по_этому_ключу() {
+    let (dir, mut game) = open(&ready());
+    farm(&mut game, 1, 1);
+    let saved = game.state.clone();
+    let mut request = json!({"kind":"deploy","stage":10,"slots":[0,0,0,1,0],"confirmed":false});
+    assert_eq!(send(&mut game, request.clone())["ok"], false);
+    assert_eq!(game.state, saved);
+    request["confirmed"] = true.into();
+    let key = game.prefix.clone();
+    let result = send(&mut game, request.clone());
+    assert_eq!(result["view"]["receipt"]["slots"], json!([0, 0, 0, 1, 0]));
+    assert_eq!(game.state.revision, saved.revision + 1);
+    assert!(game.state.trails.chapters.farms.is_empty());
+    assert_eq!(
+        game.request(json!({"op":"chapter","key":key,"order":request}))["ok"],
+        false
+    );
+    assert_eq!(Session::open(dir.path()).unwrap().state, game.state);
+}
+
+#[test]
+fn неподходящий_состав_не_должен_снять_караул_даже_при_согласии() {
+    let hero = HeroId::new(2).unwrap();
+    let now = crate::session::runs::away::now().unwrap();
+    let state = with_companion();
+    let state = state
+        .apply_land(state.revision, now, Action::Assign(0, hero))
+        .unwrap()
+        .unwrap();
+    let (_dir, mut game) = open(&state);
+    let cmd = json!({"kind":"deploy","stage":10,"slots":[0,2,0,0,0],"confirmed":true});
+    assert_eq!(send(&mut game, cmd)["ok"], false);
+    assert_eq!(game.state, state);
+    let receipt = order(
+        &mut game,
+        json!({"kind":"deploy","stage":1,"slots":[0,2,0,0,0],"confirmed":true}),
+    );
+    assert_eq!(receipt["wins"], 1);
+    assert!(!game.state.on_guard(hero));
+    assert_eq!(game.state.progress, state.progress);
+}
+
+#[test]
+fn прерванная_вылазка_не_должна_начислить_награду_или_оставить_живую_арену() {
+    let state = ready();
+    let state = state
+        .apply(state.revision, Command::Begin)
+        .unwrap()
+        .unwrap();
+    let (_dir, mut game) = open(&state);
+    for _ in 0..3 {
+        game.pulse(1).unwrap();
+    }
+    let mut cmd = json!({"kind":"deploy","stage":1,"slots":[1,0,0,0,0],"confirmed":false});
+    assert_eq!(send(&mut game, cmd.clone())["ok"], false);
+    assert_eq!(game.state, state);
+    cmd["confirmed"] = true.into();
+    let outcome = order(&mut game, cmd);
+    assert_eq!(outcome["wins"], 1);
+    assert!(game.state.active.is_none());
+    assert_eq!(game.state.treasury.wins(), state.treasury.wins());
+    assert_eq!(
+        game.state.treasury.balance().gold,
+        state.treasury.balance().gold + Stage::new(1).unwrap().prize(false).0
+    );
+    assert!(game.pulse(1).is_ok());
+}
+
+#[test]
+fn нехватка_места_должна_отложить_попытку_до_разгрузки_без_потери_минуты() {
+    use guild_systems::{inventory::Inventory, salvage::Review};
+    let mut s = ready();
+    s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+    for _ in 0..guild_systems::campaign::ENCOUNTERS {
+        s = s
+            .apply(
+                s.revision,
+                Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 50,
+                },
+            )
+            .unwrap()
+            .unwrap();
+    }
+    super::super::farms::start(
+        &mut s,
+        Stage::new(1).unwrap(),
+        [Some(FOUNDER), None, None, None, None],
+        100,
+    )
+    .unwrap();
+    let due = s.trails.chapters.farms[0].next_at_ms;
+    let count = (guild_profiles::MAX_BYTES - crate::wire::encode(&s).unwrap().len() - 1024) / 32;
+    let old = Inventory::migrate(
+        FOUNDER,
+        (1, 3),
+        (0..count as u64).map(|i| (u64::MAX - i, u32::MAX)),
+    )
+    .unwrap();
+    let mut stock = s.inventory.storage().to_vec();
+    stock.extend_from_slice(old.storage());
+    s.inventory = Inventory::restore(
+        old.last_item_id(),
+        s.inventory.heroes().map(|(h, e)| (h, e.clone())),
+        stock,
+    )
+    .unwrap();
+    let (dir, mut game) = open(&s);
+    assert!(!game.settle_farms(due).unwrap());
+    assert_eq!(game.state, s);
+    assert_eq!(
+        game.request(json!({"op":"chapters"}))["home"]["farm_hold"],
+        true
+    );
+    assert_eq!(Session::open(dir.path()).unwrap().state, s);
+    assert_eq!(
+        send(&mut game, json!({"kind":"stop_farm","hero":1}))["ok"],
+        false
+    );
+    assert_eq!(game.state, s);
+    let ids = old.storage()[..128]
+        .iter()
+        .map(|i| i.id())
+        .collect::<Vec<_>>();
+    let review = Review::new(&s, &ids).unwrap();
+    let freed = s
+        .apply(s.revision, Command::Salvage(Box::new(review)))
+        .unwrap()
+        .unwrap();
+    game.persist(freed).unwrap();
+    assert!(game.settle_farms(due).unwrap());
+    assert_eq!(game.state.trails.chapters.farms[0].attempts, 1);
+    assert!(!game.settle_farms(due).unwrap());
+    assert_eq!(Session::open(dir.path()).unwrap().state, game.state);
+}
+
+// При открытии сохранения пересчёт идёт порциями. Между двумя порциями
+// можно успеть отозвать бойца или назначить его на другое дело.
+fn after_break() -> (TempDir, Session) {
+    use guild_systems::chapters::FARM_INTERVAL_MS;
+    let mut s = ready();
+    let now = super::super::farms::clock_ms().unwrap();
+    super::super::farms::start(
+        &mut s,
+        Stage::new(1).unwrap(),
+        [Some(FOUNDER), None, None, None, None],
+        now - 13 * FARM_INTERVAL_MS,
+    )
+    .unwrap();
+    let (dir, mut game) = open(&s);
+    assert!(game.settle_farms(now).unwrap());
+    assert_eq!(game.state.trails.chapters.farms[0].attempts, 12);
+    chapters_view(&mut game);
+    (dir, game)
+}
+
+#[test]
+fn отзыв_между_порциями_не_должен_списать_ещё_не_оплаченную_минуту() {
+    let (dir, mut game) = after_break();
+    let state = game.state.clone();
+    let reply = send(&mut game, json!({"kind":"stop_farm","hero":1}));
+    assert_eq!(reply["ok"], false);
+    assert_eq!(game.state, state);
+    let next = state.trails.chapters.farms[0].next_at_ms;
+    assert!(game.settle_farms(next).unwrap());
+    stop(&mut game, 1);
+    assert!(game.state.trails.chapters.farms.is_empty());
+    assert_eq!(game.state.trails.chapters.wins[0], 14);
+    assert_eq!(Session::open(dir.path()).unwrap().state, game.state);
+}
+
+#[test]
+fn вызов_занятого_героя_должен_дождаться_последней_выплаты() {
+    let (_dir, mut game) = after_break();
+    let state = game.state.clone();
+    for kind in ["deploy", "farm"] {
+        let reply = send(
+            &mut game,
+            json!({"kind":kind,"stage":2,"slots":[1,0,0,0,0],"confirmed":true}),
+        );
+        assert_eq!(reply["ok"], false);
+        assert_eq!(game.state, state);
+    }
+    let next = state.trails.chapters.farms[0].next_at_ms;
+    assert!(game.settle_farms(next).unwrap());
+    chapters_view(&mut game);
+    let result = order(
+        &mut game,
+        json!({"kind":"deploy","stage":2,"slots":[1,0,0,0,0],"confirmed":true}),
+    );
+    assert_eq!(result["wins"], 1);
+    assert_eq!(&game.state.trails.chapters.wins[..2], &[14, 2]);
+}

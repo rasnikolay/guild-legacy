@@ -1153,6 +1153,9 @@ impl Session {
         self.live.memory.home(&mut reply["home"]);
         self.live.progress(&mut reply["home"]);
         reply["home"]["storage_hold"] = self.live.storage_hold.into();
+        if self.live.farm_hold {
+            reply["home"]["farm_hold"] = true.into();
+        }
         reply
     }
 
@@ -1387,12 +1390,17 @@ impl Session {
         self.persist(next)
     }
     fn persist_checkpoint(&mut self, next: State) -> Result<bool, String> {
-        self.persist_inner(next, self.live.resumed_attempt)
+        self.persist_inner(next, self.live.resumed_attempt, false)
     }
     fn persist(&mut self, next: State) -> Result<bool, String> {
-        self.persist_inner(next, None)
+        self.persist_inner(next, None, false)
     }
-    fn persist_inner(&mut self, mut next: State, resumed: Option<u64>) -> Result<bool, String> {
+    fn persist_inner(
+        &mut self,
+        mut next: State,
+        resumed: Option<u64>,
+        farm: bool,
+    ) -> Result<bool, String> {
         self.profiles.check_compatibility(&self.state, &next)?;
         // selected получен из проверенного каталога. Версии пройденных
         // маршрутов не определяют, где игрок решил продолжить кампанию.
@@ -1403,6 +1411,12 @@ impl Session {
             if legacy {
                 book::retain_legacy(&mut next);
             }
+        }
+        // Фоновый бой не расходует резерв, из которого ещё нужно
+        // сохранить итоги походов. Учитываем также личный прогресс.
+        if farm && storage::tight(&next)? {
+            self.live.farm_hold = true;
+            return Ok(false);
         }
         if let Err(error) =
             self.store
@@ -1463,6 +1477,7 @@ impl Session {
             self.live.memory.rename_founder(&next.founder);
         }
         self.live.time = Default::default();
+        self.live.farm_hold = false;
         self.state = next;
         Ok(true)
     }

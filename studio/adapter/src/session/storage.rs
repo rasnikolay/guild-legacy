@@ -14,7 +14,7 @@ pub(super) fn confirmed(before: &State, saved: &State, error: &str) -> bool {
     matches!(error, NO_SPACE | TOO_LARGE) && active(before) && before == saved
 }
 
-fn tight(s: &State) -> Result<bool, String> {
+pub(super) fn tight(s: &State) -> Result<bool, String> {
     match encode(s) {
         Ok(bytes) => Ok(bytes.len() > guild_profiles::MAX_BYTES.saturating_sub(outcome_reserve(s))),
         Err(e) if e == TOO_LARGE => Ok(true),

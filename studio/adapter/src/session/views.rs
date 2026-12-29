@@ -56,6 +56,7 @@ pub(super) fn home_with_land_key(s: &State, land_key: Option<&str>) -> Value {
     // У вылазок есть итог за серию, но нет постоянной ставки за минуту.
     let mut view = json!({
         "lands":super::lands::view(s, busy.heroes, land_key),
+        "farms":super::chapters::farms::view(s),
         "briefing":crate::company::chapter::view(s,None),
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8},
         "has_preset":s.trails.company.preset.is_some(),"runs":super::runs::list(s),"reports":super::runs::reports(s),

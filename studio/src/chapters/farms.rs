@@ -1,14 +1,15 @@
 use super::{FOUNDER, HeroId, INVALID, Road, Slots, Stage, State, capacity};
 use std::collections::BTreeMap;
 
-pub const FARM_INTERVAL: u64 = 60;
+/// Один повтор за минуту. Обе отметки времени хранятся в миллисекундах Unix.
+pub const FARM_INTERVAL_MS: u64 = 60_000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Farm {
     pub stage: Stage,
     pub slots: Slots,
-    pub next_at: u64,
-    pub started_at: u64,
+    pub next_at_ms: u64,
+    pub started_at_ms: u64,
     pub attempts: u64,
     pub wins: u64,
     pub gold: u64,
@@ -18,12 +19,12 @@ pub struct Farm {
 }
 
 impl Farm {
-    pub fn new(stage: Stage, slots: Slots, started_at: u64) -> Result<Self, &'static str> {
+    pub fn new(stage: Stage, slots: Slots, started_at_ms: u64) -> Result<Self, &'static str> {
         Ok(Self {
             stage,
             slots,
-            next_at: started_at.checked_add(FARM_INTERVAL).ok_or(INVALID)?,
-            started_at,
+            next_at_ms: started_at_ms.checked_add(FARM_INTERVAL_MS).ok_or(INVALID)?,
+            started_at_ms,
             attempts: 0,
             wins: 0,
             gold: 0,
@@ -36,12 +37,12 @@ impl Farm {
         let next = self
             .attempts
             .checked_add(1)
-            .and_then(|n| n.checked_mul(FARM_INTERVAL))
-            .and_then(|elapsed| self.started_at.checked_add(elapsed));
+            .and_then(|n| n.checked_mul(FARM_INTERVAL_MS))
+            .and_then(|elapsed| self.started_at_ms.checked_add(elapsed));
         let (gold, xp) = self.stage.prize(false);
         let possible = self.stage.drops().filter(|row| row.repeat_pct > 0).count() as u64;
         if self.slots.iter().flatten().count() > capacity(self.stage.chapter())
-            || next != Some(self.next_at)
+            || next != Some(self.next_at_ms)
             || self.wins > self.attempts
             || self.wins > u64::from(awarded)
             || self.gold != gold * self.wins

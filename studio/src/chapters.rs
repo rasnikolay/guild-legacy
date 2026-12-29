@@ -9,7 +9,7 @@ use crate::{
 use std::collections::BTreeMap;
 mod farms;
 mod rewards;
-pub use farms::{FARM_INTERVAL, Farm};
+pub use farms::{FARM_INTERVAL_MS, Farm};
 pub use rewards::{Drop, RoadReward};
 
 pub const LENGTH: u8 = 40;

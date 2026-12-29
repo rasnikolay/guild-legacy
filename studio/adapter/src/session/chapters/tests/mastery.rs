@@ -72,20 +72,18 @@ fn каждый_первый_бой_должен_учесть_групповое
 }
 
 #[test]
-fn пять_повторов_должны_дать_то_же_время_и_владение_что_пять_отдельных_боёв() {
+fn пять_минут_фарма_должны_дать_то_же_владение_что_пять_отдельных_боёв() {
     let mut before = ready();
     select(&mut before, FOUNDER, Secondary::Sweep);
     let (_dir, mut batch) = open(&before);
     let (_other, mut single) = open(&before);
-    let mut ticks = 0;
     for _ in 0..5 {
         let receipt = order(&mut single, json!({"kind":"repeat","stage":4,"count":1}));
         assert_eq!(receipt["wins"], 1);
-        ticks += receipt["last"]["ticks"].as_u64().unwrap();
     }
-    let receipt = order(&mut batch, json!({"kind":"repeat","stage":4,"count":5}));
-    assert_eq!(receipt["wins"], 5);
-    assert_eq!(receipt["ticks"], ticks);
+    let due = farm(&mut batch, 4, 1);
+    assert!(batch.settle_farms(due + 240_000).unwrap());
+    assert_eq!(batch.state.trails.chapters.farms[0].wins, 5);
     assert_eq!(batch.state.skills, single.state.skills);
 }
 
@@ -238,8 +236,9 @@ fn повтор_должен_ограничить_зачёт_каждой_поб
     let n = gain(&first["last"], FOUNDER, "sunder");
     assert_eq!(n, 3);
     assert_eq!(s.state.skills.schools.uses(FOUNDER), [0, n]);
-    let batch = repeat(&mut s, 5);
-    assert_eq!(batch["wins"], 5);
+    let due = farm(&mut s, 10, 1);
+    assert!(s.settle_farms(due + 240_000).unwrap());
+    assert_eq!(s.state.trails.chapters.farms[0].wins, 5);
     assert_eq!(s.state.skills.schools.uses(FOUNDER), [0, n * 6]);
 }
 

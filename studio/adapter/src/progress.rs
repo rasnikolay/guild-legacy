@@ -29,8 +29,16 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
         &[]
     };
 
-    let busy = (!s.trails.company.runs.is_empty() || !s.trails.company.bonuses.is_empty())
-        && s.locks()?.busy().heroes.contains(&hero);
+    let farming = s
+        .trails
+        .chapters
+        .farms
+        .iter()
+        .any(|f| f.slots.contains(&Some(hero)));
+    let busy = farming
+        || s.on_guard(hero)
+        || ((!s.trails.company.runs.is_empty() || !s.trails.company.bonuses.is_empty())
+            && s.locks()?.busy().heroes.contains(&hero));
     // Прежняя одиночная попытка разрешает подготовку после Esc.
     let context = if s.active.is_some() {
         ChoiceContext::HomeAfterEsc
@@ -66,6 +74,8 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
     }
     let hint = if let Some(site) = s.guard_site(hero) {
         site.guard_reason
+    } else if farming {
+        "Герой на фарме. Чтобы сменить бонус, отзовите отряд."
     } else if busy {
         "Герой в походе. Изменить бонус можно после возвращения."
     } else if options.is_empty() {

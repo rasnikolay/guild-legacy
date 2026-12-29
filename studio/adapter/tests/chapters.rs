@@ -142,8 +142,10 @@ impl Trip {
                 self.act(json!({"kind":"train","index":index}));
                 return;
             }
-            self.act(json!({"kind":"repeat","stage":n-1,"count":5}));
-            assert_eq!(self.view["receipt"]["wins"], 5);
+            for _ in 0..5 {
+                self.act(json!({"kind":"repeat","stage":n-1,"count":1}));
+                assert_eq!(self.view["receipt"]["wins"], 1);
+            }
         }
         panic!("этап {n}")
     }
@@ -183,11 +185,11 @@ fn первый_бой_должен_открыть_только_следующу
 }
 
 #[test]
-fn пройденный_этап_должен_принимать_только_один_или_пять_повторов() {
+fn ручной_повтор_должен_проводить_один_бой() {
     let mut x = Trip::new();
     x.act(json!({"kind":"fight","stage":1}));
     assert_eq!(x.send(json!({"kind":"fight","stage":1}))["ok"], false);
-    for count in [0, 2, 4, 6, 255] {
+    for count in [0, 2, 4, 5, 6, 255] {
         assert_eq!(
             x.send(json!({"kind":"repeat","stage":1,"count":count}))["ok"],
             false
@@ -196,7 +198,8 @@ fn пройденный_этап_должен_принимать_только_о
     let stage = Stage::new(1).unwrap();
     let mut balance = stage.prize(true).0;
     let (gold, xp) = stage.prize(false);
-    for count in [1_u64, 5] {
+    for _ in 0..2 {
+        let count = 1_u64;
         x.act(json!({"kind":"repeat","stage":1,"count":count}));
         let receipt = &x.view["receipt"];
         assert_eq!(receipt["first"], false);
@@ -334,7 +337,9 @@ fn старая_кнопка_не_должна_дублировать_перву
         assert_eq!(reply["ok"], false);
     }
     x.reopen();
-    x.act(json!({"kind":"repeat","stage":1,"count":5}));
+    for _ in 0..5 {
+        x.act(json!({"kind":"repeat","stage":1,"count":1}));
+    }
     let first = Stage::new(1).unwrap();
     assert_eq!(
         x.view["gold"],

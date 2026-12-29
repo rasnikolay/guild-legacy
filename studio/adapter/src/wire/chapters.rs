@@ -46,8 +46,8 @@ fn parties<'de, D: Deserializer<'de>>(d: D) -> Result<Parties, D::Error> {
 struct SavedFarm {
     stage: u8,
     slots: [u64; 5],
-    started_at: u64,
-    next_at: u64,
+    started_at_ms: u64,
+    next_at_ms: u64,
     attempts: u64,
     wins: u64,
     gold: u64,
@@ -60,8 +60,8 @@ impl SavedFarm {
         Self {
             stage: farm.stage.number(),
             slots: farm.slots.map(|id| id.map_or(0, HeroId::get)),
-            started_at: farm.started_at,
-            next_at: farm.next_at,
+            started_at_ms: farm.started_at_ms,
+            next_at_ms: farm.next_at_ms,
             attempts: farm.attempts,
             wins: farm.wins,
             gold: farm.gold,
@@ -74,8 +74,8 @@ impl SavedFarm {
         Ok(Farm {
             stage: Stage::new(self.stage)?,
             slots: self.slots.map(HeroId::new),
-            started_at: self.started_at,
-            next_at: self.next_at,
+            started_at_ms: self.started_at_ms,
+            next_at_ms: self.next_at_ms,
             attempts: self.attempts,
             wins: self.wins,
             gold: self.gold,
@@ -158,7 +158,7 @@ mod tests {
     use crate::wire::{Envelope, decode, encode};
     use guild_systems::{
         campaign::{Command, FOUNDER, State},
-        chapters::FARM_INTERVAL,
+        chapters::FARM_INTERVAL_MS,
         roster::company::Change,
     };
 
@@ -187,9 +187,9 @@ mod tests {
         let mut s = joined();
         let stage = Stage::new(1).unwrap();
         let slots = [None, None, None, None, HeroId::new(2)];
-        let mut farm = Farm::new(stage, slots, 100).unwrap();
+        let mut farm = Farm::new(stage, slots, 100_000).unwrap();
         let reward = s.earn_road_for(stage, slots).unwrap();
-        farm.next_at += FARM_INTERVAL;
+        farm.next_at_ms += FARM_INTERVAL_MS;
         farm.attempts = 1;
         farm.wins = 1;
         farm.gold = reward.gold;
@@ -199,7 +199,7 @@ mod tests {
         s.trails
             .chapters
             .farms
-            .push(Farm::new(stage, slots, 160).unwrap());
+            .push(Farm::new(stage, slots, 160_000).unwrap());
         s.finish_road_change().unwrap();
         let bytes = encode(&s).unwrap();
         let restored = decode(&bytes).unwrap();
@@ -217,10 +217,10 @@ mod tests {
         s.trails
             .chapters
             .farms
-            .push(Farm::new(Stage::new(1).unwrap(), slots, 100).unwrap());
+            .push(Farm::new(Stage::new(1).unwrap(), slots, 100_000).unwrap());
         s.finish_road_change().unwrap();
         let mut envelope: Envelope = serde_json::from_slice(&encode(&s).unwrap()).unwrap();
-        envelope.body.chapters.as_mut().unwrap().5.farms[0].next_at -= 1;
+        envelope.body.chapters.as_mut().unwrap().5.farms[0].next_at_ms -= 1;
         envelope.checksum = envelope.body.checksum().unwrap();
         assert!(decode(&serde_json::to_vec(&envelope).unwrap()).is_err());
     }

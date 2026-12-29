@@ -1,6 +1,6 @@
 use guild_systems::{
     campaign::{Command, FOUNDER, State},
-    chapters::{FARM_INTERVAL, Farm, Stage},
+    chapters::{FARM_INTERVAL_MS, Farm, Stage},
     formation::Slots,
     ids::HeroId,
     lands::Action,
@@ -57,7 +57,7 @@ fn tick(s: &mut State, index: usize) {
     farm.gold += reward.gold;
     farm.items += reward.items.len() as u64;
     farm.xp += reward.xp;
-    farm.next_at += FARM_INTERVAL;
+    farm.next_at_ms += FARM_INTERVAL_MS;
     s.trails.chapters.farms.insert(index, farm);
     s.finish_road_change().unwrap();
 }
@@ -168,19 +168,19 @@ fn независимые_отряды_на_одном_этапе_должны_�
         s.trails
             .chapters
             .farms
-            .push(Farm::new(stage(1), alone(hero), 100).unwrap());
+            .push(Farm::new(stage(1), alone(hero), 100_000).unwrap());
     }
     s.finish_road_change().unwrap();
     assert_eq!(s.treasury, before.treasury);
     assert_eq!(s.trails.chapters.wins, before.trails.chapters.wins);
-    assert_eq!(s.trails.chapters.farms[0].next_at, 160);
+    assert_eq!(s.trails.chapters.farms[0].next_at_ms, 160_000);
     assert!(s.road_party(stage(1), alone(2)).is_err());
     assert!(s.road_formation(stage(2)).is_ok());
     tick(&mut s, 0);
     tick(&mut s, 1);
     assert_eq!(s.trails.chapters.wins, [3]);
     assert_eq!(s.progress, before.progress);
-    assert_eq!(s.trails.chapters.farms[0].next_at, 220);
+    assert_eq!(s.trails.chapters.farms[0].next_at_ms, 220_000);
     s.trails.chapters.farms.remove(0);
     s.finish_road_change().unwrap();
     assert!(s.road_party(stage(1), alone(2)).is_ok());
@@ -190,7 +190,7 @@ fn независимые_отряды_на_одном_этапе_должны_�
 #[test]
 fn фарм_должен_закрыть_перенос_вещей_и_назначение_в_другую_группу() {
     let mut s = cleared(1);
-    let farm = Farm::new(stage(1), alone(2), 100).unwrap();
+    let farm = Farm::new(stage(1), alone(2), 100_000).unwrap();
     s.trails.chapters.farms.push(farm.clone());
     s.finish_road_change().unwrap();
     let item = s.inventory.equipped(id(2)).unwrap().items().next().unwrap();
@@ -224,7 +224,7 @@ fn действующий_караул_и_вылазка_должны_мешат
         busy.trails
             .chapters
             .farms
-            .push(Farm::new(stage(1), alone(2), 100).unwrap());
+            .push(Farm::new(stage(1), alone(2), 100_000).unwrap());
         assert!(busy.validate().is_err());
     }
 }
@@ -238,7 +238,7 @@ fn фарм_не_должен_допускать_новый_этап_и_недо
         (1, alone(4)),
         (1, [Some(FOUNDER), None, None, Some(id(2)), None]),
     ] {
-        s.trails.chapters.farms = vec![Farm::new(stage(n), slots, 100).unwrap()];
+        s.trails.chapters.farms = vec![Farm::new(stage(n), slots, 100_000).unwrap()];
         assert!(s.validate().is_err());
     }
 }
@@ -280,7 +280,7 @@ fn отряд_с_основателем_должен_занять_место_и_
     s.trails
         .chapters
         .farms
-        .push(Farm::new(stage(121), slots, 100).unwrap());
+        .push(Farm::new(stage(121), slots, 100_000).unwrap());
     s.finish_road_change().unwrap();
     assert!(s.apply(s.revision, Command::Begin).is_err());
     assert!(s.road_party(stage(122), alone(1)).is_err());
@@ -301,10 +301,10 @@ fn отряд_с_основателем_должен_занять_место_и_
 #[test]
 fn поражение_на_повторе_должно_оставить_следующую_попытку_без_начислений() {
     let mut s = cleared(1);
-    let farm = Farm::new(stage(1), alone(2), 100).unwrap();
+    let farm = Farm::new(stage(1), alone(2), 100_000).unwrap();
     s.trails.chapters.farms.push(Farm {
         attempts: 1,
-        next_at: 220,
+        next_at_ms: 220_000,
         ..farm
     });
     let before = s.treasury;
@@ -313,18 +313,23 @@ fn поражение_на_повторе_должно_оставить_след
     assert_eq!(s.trails.chapters.wins, [1]);
     tick(&mut s, 0);
     let f = &s.trails.chapters.farms[0];
-    assert_eq!((f.next_at, f.attempts, f.wins), (280, 2, 1));
+    assert_eq!((f.next_at_ms, f.attempts, f.wins), (280_000, 2, 1));
 }
 
 #[test]
 fn сроки_повторов_не_должны_допускать_досрочную_победу_или_переполнение() {
     assert!(Farm::new(stage(1), alone(2), u64::MAX).is_err());
     let mut s = cleared(1);
-    let farm = Farm::new(stage(1), alone(2), 100).unwrap();
-    for (attempts, next_at) in [(0, 100), (1, 160), (u64::MAX, 160), (u64::MAX / 60, 160)] {
+    let farm = Farm::new(stage(1), alone(2), 100_000).unwrap();
+    for (attempts, next_at_ms) in [
+        (0, 100_000),
+        (1, 160_000),
+        (u64::MAX, 160_000),
+        (u64::MAX / FARM_INTERVAL_MS, 160_000),
+    ] {
         s.trails.chapters.farms = vec![Farm {
             attempts,
-            next_at,
+            next_at_ms,
             ..farm
         }];
         assert!(s.validate().is_err());
@@ -337,7 +342,7 @@ fn итог_отряда_должен_соответствовать_побед�
     s.trails
         .chapters
         .farms
-        .push(Farm::new(stage(1), alone(2), 100).unwrap());
+        .push(Farm::new(stage(1), alone(2), 100_000).unwrap());
     tick(&mut s, 0);
     let farm = s.trails.chapters.farms.pop().unwrap();
     for bad in [

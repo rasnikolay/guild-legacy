@@ -182,8 +182,18 @@ pub struct ResultRow {
     pub reports: Vec<super::BattleReport>,
 }
 pub fn fight(s: &State, stage: Stage, record: bool) -> Result<ResultRow, String> {
-    let e = Encounter::new(stage);
     let formation = s.road_formation(stage)?;
+    fight_in(s, stage, formation, record)
+}
+
+/// Одинаковые противники и правила при личном запуске и работе отряда.
+pub(crate) fn fight_in(
+    s: &State,
+    stage: Stage,
+    formation: guild_systems::formation::Formation,
+    record: bool,
+) -> Result<ResultRow, String> {
+    let e = Encounter::new(stage);
     let roster = s.roster()?;
     let mut members = company::members(&roster, &s.inventory, &s.loadouts, &formation)?;
     let road = &s.trails.chapters;
@@ -204,7 +214,12 @@ pub fn fight(s: &State, stage: Stage, record: bool) -> Result<ResultRow, String>
     }
     // Ранний натиск после усиления атаки даёт лишний контакт у одиночки.
     // Компенсируем его после контакта, сохраняя темп при срыве замаха.
-    let pressure_delay = match (members.len(), stage.boss(), e.style, road.guard) {
+    let pressure_delay = match (
+        members.len(),
+        stage.boss(),
+        e.style,
+        road.guard && formation.participants().any(|id| id == FOUNDER),
+    ) {
         (1, true, Style::Rear, _) | (1, true, Style::Strike, true) => 11,
         _ => 0,
     };
