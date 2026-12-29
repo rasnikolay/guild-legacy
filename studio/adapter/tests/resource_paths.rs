@@ -41,9 +41,10 @@ fn expedition(s: &mut Session) -> Value {
     for room in 1..=ENCOUNTERS {
         assert_eq!(reply["home"]["room"], room);
         assert!(
-            (0..512).any(|_| s.pulse(4).unwrap()["finished"] == true),
+            (0..1800).any(|_| s.pulse(1).unwrap()["finished"] == true),
             "Встреча {room} не завершилась"
         );
+        assert_eq!(page(s, "settle")["page"], "run_ack");
         reply = apply(s, "finish", &reply["key"]);
         if reply["page"] == "receipt" {
             return reply;
@@ -137,6 +138,15 @@ fn герой_v3_должен_вернуться_к_победам_с_пусто
     let reward = win_and_get_reward_id(&mut s);
     assert_eq!(choose(&mut s, ATTACK)["home"]["level"], "5");
     equip(&mut s, "2");
+    // Импорт закрепляет исходную экипировку в первом наборе. Заменяем
+    // ссылку обычной командой до проверки возможности разбора.
+    let gear = page(&mut s, "gear");
+    let save = &gear["view"]["loadouts"][0]["save_key"];
+    let draft = request(
+        &mut s,
+        json!({"op":"loadout_preview","key":save,"name":"Запас"}),
+    );
+    apply(&mut s, "confirm", &draft["view"]["loadout_offer"]["key"]);
 
     // Две ступени у запасного клинка, одна у надетого. Потрачено 3 + 4 + 3.
     forge(&mut s, "3", "salvage");

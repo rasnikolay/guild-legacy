@@ -27,6 +27,7 @@ fn action(s: &mut Session, op: &str) -> Value {
 fn run_room(s: &mut Session) {
     for _ in 0..1800 {
         if s.pulse(4).unwrap()["finished"] == true {
+            assert_eq!(action(s, "settle")["page"], "run_ack");
             return;
         }
     }
@@ -105,12 +106,14 @@ fn возобновление_не_должно_принять_итог_с_пр�
     action(&mut s, "home");
     let current = action(&mut s, "begin");
     assert_ne!(old["key"], current["key"]);
+    assert_eq!(read(&dir), before);
     run_room(&mut s);
+    let settled = read(&dir);
     assert_eq!(
         s.request(json!({"op":"finish","key":old["key"]}))["ok"],
         false
     );
-    assert_eq!(read(&dir), before);
+    assert_eq!(read(&dir), settled);
     go(&mut s, json!({"op":"finish","key":current["key"]}));
     assert_eq!(read(&dir).active.unwrap().encounter, 2);
 }
@@ -142,18 +145,15 @@ fn перезапуск_должен_оставить_подтверждённо
 }
 
 #[test]
-fn приказ_на_паузе_должен_дождаться_продолжения() {
+fn автоматический_бой_не_должен_принимать_ручной_приказ() {
     let (_dir, mut s) = open();
     action(&mut s, "begin");
     let view = s.pulse(0).unwrap();
     let id = view["targets"][1]["id"].as_u64().unwrap() as u32;
-    assert!(s.select(id));
-    assert!(s.strike());
-    let paused = s.pulse(0).unwrap();
-    assert_eq!(paused["selected"], id);
-    assert_eq!(paused["tick"], 0);
-    assert_eq!(paused["can_strike"], false);
-    assert_eq!(s.pulse(4).unwrap()["tick"], 4);
+    assert!(!s.select(id));
+    assert!(!s.strike());
+    assert_eq!(s.pulse(0).unwrap(), view);
+    assert!(s.pulse(4).unwrap()["tick"].as_u64().unwrap() > 0);
 }
 
 #[test]
@@ -229,7 +229,7 @@ fn закрепление_должно_исключать_разбор_даже_
 }
 
 #[test]
-fn домашний_выбор_после_выхода_должен_сохранить_точку_и_примениться_при_повторном_входе() {
+fn домашний_выбор_не_должен_менять_уже_начатую_попытку() {
     let dir = tempdir().unwrap();
     let mut state = State::new(std::num::NonZeroU128::MIN, "test", "Тест", "Рен").unwrap();
     state.progress = PersonalProgress::restore(400, None).unwrap();
@@ -240,14 +240,12 @@ fn домашний_выбор_после_выхода_должен_сохран
     action(&mut s, "home");
     let view = action(&mut s, "progress");
     let key = &view["view"]["options"][1]["key"];
-    go(&mut s, json!({"op":"choose","key":key}));
+    assert!(key.is_string());
+    assert_eq!(s.request(json!({"op":"choose","key":key}))["ok"], false);
     action(&mut s, "home");
     let next = action(&mut s, "begin");
     assert_eq!(old["home"]["room"], next["home"]["room"]);
-    assert_eq!(
-        next["view"]["hero_max"],
-        old["view"]["hero_max"].as_u64().unwrap() + 5
-    );
+    assert_eq!(next["view"]["hero_max"], old["view"]["hero_max"]);
     assert_eq!(read(&dir).progress.total_experience(), 400);
 }
 

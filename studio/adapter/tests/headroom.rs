@@ -76,7 +76,8 @@ fn начало_должно_стать_доступным_после_освоб
     let (_dir, store, home) = setup(START_LIMIT + 1);
     let id = home.inventory.storage()[0].id();
     let pinned = commit(&store, &home, Command::Pin(id, true));
-    assert!(size(&pinned) > START_LIMIT);
+    assert!(size(&pinned) > size(&home));
+    assert!(size(&apply(&pinned, Command::Begin)) > START_LIMIT);
     let current = commit(&store, &pinned, Command::Pin(id, false));
     assert!(size(&current) <= START_LIMIT);
 
