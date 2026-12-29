@@ -84,6 +84,13 @@ static func draw(canvas: Control, at: Vector2, slot: int, item: Dictionary,
 			center.y += radius * (0.08 if marked_top else -0.08)
 	# Эскиз помещён в квадрат 76, остальное — прозрачные поля под фильтрацию.
 	var half := radius * scale * 48.0 / 38.0
+	if not vacant:
+		if detail == null: detail = Chasing.new(canvas, radius, 0.0, false, item)
+		if slot < 2:
+			# Вместе с прежним силуэтом пропускаем и его маску тени.
+			detail.atlas(center,angle,half/48.0,slot,index)
+			canvas.draw_set_transform(Vector2.ZERO)
+			return
 	var area := Rect2(-Vector2.ONE * half, Vector2.ONE * 2.0 * half)
 	canvas.draw_set_transform(center, angle)
 	if not vacant:
@@ -93,6 +100,5 @@ static func draw(canvas: Control, at: Vector2, slot: int, item: Dictionary,
 		canvas.draw_texture_rect_region(_texture, area.grow(minf(1.7,radius*0.06)), mask_region(index), Color("040b17c9"))
 	canvas.draw_texture_rect_region(_texture, area, region(index), EMPTY if vacant else Color.WHITE)
 	if not vacant:
-		if detail == null: detail = Chasing.new(canvas, radius, 0.0, false, item)
 		detail.atlas(center,angle,half/48.0,slot,index)
 	canvas.draw_set_transform(Vector2.ZERO)

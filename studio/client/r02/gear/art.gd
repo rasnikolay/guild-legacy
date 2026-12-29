@@ -4,7 +4,6 @@ const Company := preload("res://r02/insignia/company.gd")
 const Collection := preload("collection.gd")
 const Treasures := preload("treasures.gd")
 const Chasing := preload("chasing.gd")
-const Sabre := preload("res://actors/a/sabre.gd")
 # Shared presenter colours, independent of grammatical gender and page labels.
 const TIERS := {"#c6cfd3": 1, "#9ce3b9": 2, "#96caff": 3}
 const DIGITS := {
@@ -335,6 +334,17 @@ func _round_item(at: Vector2, slot: int, item: Dictionary, radius: float, color:
 		factor *= 0.91
 	elif _empty:
 		factor *= 0.79
+	# Подложка и отделка в одной системе координат. В том числе в
+	# круглом гнезде за новым эфесом и латами нет прежнего рисунка.
+	if not _empty and slot < 2:
+		var profile := Treasures.cell(slot,item)
+		_canvas.draw_set_transform(at,angle,Vector2.ONE*factor*0.8)
+		_shade = false
+		if known: _shape(shape,color)
+		else: _plate(Chasing.UNDER,Chasing.blank(profile))
+		detail.carve(slot,profile)
+		_canvas.draw_set_transform(Vector2.ZERO)
+		return
 	_modeling = true
 	for shadow in [true, false]:
 		_shade = shadow
@@ -522,175 +532,9 @@ func _boot(color: Color, wide: bool) -> void:
 
 func _shape(shape: String, color: Color) -> void:
 	match shape:
-		"a": _form_a(color)
-		"b", "c": _form_bc(color, shape == "c")
-		"d": _form_d(color)
-		"e": _form_e(color)
-		"f", "g": _form_fg(color, shape == "g")
-		"h", "i": _form_hi(color, shape == "i")
 		"j", "k": _form_jk(color, shape == "k")
 		"l", "m": _form_lm(color, shape == "m")
-
-
-func _form_a(color: Color) -> void:
-	_plate(TAN, [-4,8, 4,8, 4,25, 0,28, -4,25])
-	_plate(RUST, [1,9, 4,9, 4,25, 0,28])
-	_plate(HIDE, [-4,13, -1,14, 0,17, -4,20])
-	_edge(GOLD, [-4,23, 4,23], 2)
-	_plate(STEEL, [-5,8, -5,-16, 0,-23, 5,-16, 5,8])
-	_plate(SLATE, [0,-23, 5,-16, 5,8, 0,8])
-	_edge(GLINT, [-5,4, -5,-16, 0,-23], 1.8)
-	_plate(SLATE, [-16,-5, -11,-5, -11,3, 0,6, 11,3, 11,-5, 16,-5,
-			16,7, 5,11, -5,11, -16,7])
-	_edge(STEEL, [-16,-5, -16,7, -5,11, 5,11, 16,7, 16,-5])
-	_edge(GLINT, [-11,-4, -11,3, 0,6, 11,3, 11,-4], 1.8)
-	_plate(color, [-4,6, 0,4, 4,6, 0,11])
-
-
-func _wrap(end: int) -> void:
-	_plate(HIDE, [-3,5, 3,5, 3,end, -3,end])
-	for y in range(11, end, 4):
-		_edge(TAN, [-3,y, 3,y-2], 2)
-
-
-func _bar(color: Color, span: int, y: int) -> void:
-	_plate(BRASS, [-span,y, span,y, span,y+4, -span,y+4])
-	_edge(PALE, [-span,y, span,y], 1.8)
-	_plate(color, [-4,y-1, 4,y-1, 3,y+5, -3,y+5])
-	_stud(0, y+2)
-
-
-func _form_bc(color: Color, broad: bool) -> void:
-	_wrap(25)
-	var w := 7 if broad else 4
-	var left := -24 if broad else -14
-	var right := -17 if broad else -14
-	_plate(STEEL, [-w,6, -w,left, 0,-30, w,right, w,6])
-	_plate(SLATE, [0,-30, w,right, w,6, 0,6])
-	_plate(GLINT, [-w,5, -w,left, 0,-30, 2-w,left+1, 2-w,5])
-	_edge(color, [w,right, w,4])
-	if broad:
-		_plate(BRASS, [-7,-9, 0,-4, 7,-9, 7,-5, 0,1, -7,-5])
-		_edge(PALE, [-7,-9, 0,-4, 7,-9], 1.6)
-	else:
-		_edge(INK, [0,-15, 0,2], 1.8)
-	_bar(color, 16, 5)
-	_plate(BRASS, [-4,26, -2,23, 2,23, 4,26, 2,29, -2,29])
-	_stud(0, 26, 3.2)
-
-
-func _form_d(color: Color) -> void:
-	# Turn the model's grip upright and broaden the bevel for the bag.
-	# Keep the owner's seal, property and rank in their existing corners.
-	var pose := Transform2D(Vector2(-0.08,-1), Vector2(1.33,-0.25), Vector2(-3,10))
-	var steel := pose * PackedVector2Array(Sabre.PROFILE)
-	# A 44 px row cannot fit the full guard above the fixed rank stamp.
-	# Foreshorten just the grip on canvases smaller than a 26 px socket.
-	var compact := _canvas.size.y > 0 and _canvas.size.y < 52
-	var grip := pose
-	if compact:
-		grip.origin += grip.x * 9.0
-		grip.x *= 0.7
-		grip.y *= 0.76
-	var bow := grip * PackedVector2Array(Sabre.BOW)
-	_plate(RUST, [-7,0, -1,0, 3,21, 0,25, -4,22] if compact else [-7,6, -1,5, 3,21, 0,25, -4,22])
-	_canvas.draw_colored_polygon(steel, INK if _shade else SLATE)
-	_canvas.draw_polyline(bow, INK, 6, true)
-	if _shade:
-		return
-	_canvas.draw_colored_polygon(pose * Sabre.bevel(), STEEL)
-	_canvas.draw_polyline(steel.slice(5), GLINT, 2.1, true)
-	var ridge := pose * PackedVector2Array(Sabre.RIDGE)
-	_canvas.draw_polyline(ridge, INK, 3.6, true)
-	_canvas.draw_polyline(ridge, Sabre.INLAY, 1.8, true)
-	_canvas.draw_line(ridge[2], ridge[3], Color.WHITE, 2, true)
-	_edge(HIDE, [-5,12, 0,10, -5,16, 1,14, -4,20, 2,18], 1.8)
-	if not compact:
-		_edge(TAN, [0,20, 6,23, 3,27], 2.4)
-		_edge(GOLD, [1,20, 10,23], 1.8)
-	_stud(0,21,3.3)
-	_canvas.draw_polyline(bow, BRASS, 4.2, true)
-	_canvas.draw_polyline(bow, PALE, 1.7, true)
-	if compact:
-		_plate(color, [-12,1, -8,-3, -4,1, -8,5])
-		return
-	for i in [2,4]:
-		_stud(bow[i].x, bow[i].y, 2)
-	_plate(BRASS, [-12,6, -7,1, -2,6, -7,11])
-	_plate(color, [-10,6, -7,3, -4,6, -7,9])
-
-
-func _form_e(color: Color) -> void:
-	_wrap(26)
-	_plate(BRASS, [-4,23, 4,23, 4,27, -4,27])
-	_plate(SLATE, [-7,-28, 9,-21, 9,-9, 3,-9, 3,6, -3,6, -7,-4])
-	_plate(STEEL, [-7,-28, 0,-21, 0,5, -3,5, -7,-4])
-	_edge(GLINT, [-2,4, -6,-4, -6,-27], 2.6)
-	_edge(STEEL, [-7,-28, 9,-21, 9,-9, 3,-9], 1.6)
-	_edge(INK, [-4,1, 3,1], 2)
-	_bar(color, 9, 4)
-	_plate(GLINT, [1,-17, 7,-18, 4,-13, 1,-12])
-	_edge(STEEL, [-6,22, 6,22], 3.5)
-
-
-func _form_fg(color: Color, deep: bool) -> void:
-	var top := 17 if deep else 23
-	_plate(STEEL, [-6,4, -6,-26, -4,-28, 4,-28, 6,-26, 6,4])
-	_plate(SLATE, [2,-28, 4,-28, 6,-26, 6,4, 2,4])
-	_edge(GLINT, [-5,2, -5,-26, -4,-27, 4,-27], 2)
-	_plate(RUST, [-3,5, 3,5, 3,top-3, -3,top-3])
-	_plate(STEEL, [-2,top-3, 2,top-3, 2,top, -2,top])
-	_bar(color, 18, 2)
-	_plate(BRASS, [-8,top, 8,top, 8,28, -8,28])
-	if deep:
-		_plate(INK, [-3,-25, 4,-25, 4,-8, 0,-3, -3,-8])
-		_edge(GLINT, [0,-22, 0,-9], 2.4)
-		_plate(color, [-3,-9, 3,-9, 0,-4])
-		_plate(HIDE, [-8,23, 8,21, 8,28, -8,28])
-		_edge(BRASS, [-8,28, 8,28])
-	else:
-		for y in [-22, -15, -8]:
-			_edge(INK, [-5,y, 5,y], 3.2)
-			_edge(GLINT, [-4,y+2, 4,y+2], 1.4)
-	_edge(PALE, [-8,top, 8,top], 2)
-
-
-func _form_hi(color: Color, flat: bool) -> void:
-	# У обеих петель середина открыта, в том числе в проходе тени.
-	for y in [-11, 5]:
-		_plate(BRASS, [12,y, 22,y, 24,y+3, 24,y+8, 21,y+10, 12,y+10,
-				12,y+8, 21,y+8, 21,y+2, 12,y+2])
-		_edge(GOLD, [14,y, 22,y, 24,y+3], 1.6)
-	_plate(RUST, [-20,-11, -9,-18, 8,-18, 17,-12, 14,-9, 14,18, 0,24,
-			-2,16, -14,20, -14,-5, -20,-6])
-	_plate(HIDE, [-1,-9, 14,-9, 14,18, 0,24, -2,16])
-	_plate(STEEL, [-13,-11, 12,-11, 11,-2, -12,0])
-	_plate(SLATE, [0,-11, 12,-11, 11,-2, 0,-1])
-	_edge(TAN, [-14,18, -2,14, 0,22, 14,16], 2)
-	_edge(BRASS, [-13,9, 13,6], 4)
-	_edge(color, [-3,-7, -2,14], 3)
-	_edge(GOLD, [-8,-2, -4,-1, 13,-10], 2)
-	_stud(-8, -2, 2.4)
-	_stud(2, 7, 2)
-	if flat:
-		_plate(HIDE, [-20,-18, -9,-18, -6,-6, -20,-3])
-		_plate(TAN, [-20,-18, -9,-18, -6,-10, -20,-7])
-		for x in [-19, -14, -9]:
-			_edge(SOFT, [x,-5, x+3,-6], 2)
-		_plate(RUST, [-12,-23, 12,-23, 11,-12, 0,-8, -11,-12])
-		_plate(HIDE, [-12,-23, 12,-23, 10,-19, -9,-19])
-		_edge(TAN, [-12,-23, 12,-23], 2.5)
-		_edge(GOLD, [-11,-12, 0,-8, 11,-12])
-		for y in [1, 7]:
-			for x in [-10, -3, 4]:
-				_edge(SLATE, [x,y, x+3,y+3, x+6,y], 3.6)
-				_edge(GLINT, [x,y, x+3,y+3, x+6,y], 1.6)
-	else:
-		_plate(TAN, [-14,-18, -11,-25, -5,-21, 6,-22, 11,-25, 14,-16,
-				9,-10, 0,-7, -10,-11])
-		_plate(PAPER, [-14,-18, -11,-25, -5,-21, 6,-22, 11,-25, 14,-16,
-				8,-14, 4,-16, 0,-11, -6,-15, -10,-13])
-		_plate(HIDE, [-9,-21, 0,-18, 9,-21, 5,-17, -4,-16])
+		_: _plate(Chasing.UNDER,Chasing.blank(16 + Treasures.PROFILES.find(shape)))
 
 
 func _form_jk(color: Color, flat: bool) -> void:

@@ -91,8 +91,50 @@ func _edges() -> bool:
 	return true
 
 
+func _bounds(coords: Array) -> Rect2:
+	var points := Detail._points(coords)
+	var bounds := Rect2(points[0],Vector2.ZERO)
+	for p in points: bounds = bounds.expand(p)
+	return bounds
+
+
+func _sword_proportions() -> bool:
+	var grip := _bounds(Detail.GRIP)
+	for shape in ["b","c"]:
+		var rows := Detail.profile(Atlas.cell(0,{"shape":shape}))
+		var length := rows[-1].w-rows[0].w
+		if not _check(rows[0].z-rows[0].x < 0.4 and rows[-1].z-rows[-1].x < length*0.2,
+				"Длинное полотно должно сходиться к острию и оставаться уже пятой части длины"): return false
+		if not _check(grip.size.y > length*0.19 and grip.size.y < length*0.29,
+				"Длина хвата должна оставаться соразмерной клинку"): return false
+		for i in Detail.GUARDS.size():
+			var guard := _bounds(Detail.GUARDS[i])
+			var pommel := _bounds(Detail.POMMELS[i])
+			if not _check(guard.size.x < length*0.45 and guard.size.y < length*0.18
+					and guard.has_point(Vector2(0,rows[-1].w)) and guard.intersects(grip),
+					"Гарда должна соединять пяту с рукоятью и занимать меньше половины длины клинка"): return false
+			if not _check(pommel.intersects(grip) and pommel.size.x <= 1.7*grip.size.x and pommel.end.y < 38,
+					"Навершие должно замыкать рукоять и помещаться в значке"): return false
+	return true
+
+
+func _cuirass_proportions() -> bool:
+	var chest := 0.0
+	for row: Vector3 in Detail.TORSO: chest = maxf(chest,row.x)
+	var waist: Vector3 = Detail.TORSO[-1]
+	if not _check(waist.x > chest*0.6 and waist.x < chest*0.79,
+			"Кираса должна сужаться от рёбер к поясу"): return false
+	for cap in Detail.CAPS:
+		var box := _bounds(cap)
+		if not _check(box.position.x < chest and box.end.x > chest and box.end.x < 30.0
+				and box.end.y < -8 and box.position.x > waist.x-1,
+				"Чашка должна заходить на плечо и оставлять свободный просвет до талии"): return false
+	return true
+
+
 func _run() -> void:
 	if not _forms() or not _materials() or not _edges(): return
+	if not _sword_proportions() or not _cuirass_proportions(): return
 	var canvas := Control.new()
 	root.add_child(canvas)
 	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

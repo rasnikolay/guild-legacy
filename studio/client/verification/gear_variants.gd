@@ -33,6 +33,7 @@ class Trace:
 class Proof:
 	extends "res://r02/gear/art.gd"
 	var trace: Trace
+	var plates := []
 
 	func _init(canvas: Control) -> void:
 		super(canvas)
@@ -41,8 +42,13 @@ class Proof:
 		trace = Trace.new(_canvas,radius,light,socket,item)
 		return trace
 
+	func _plate(tone: Color, vertices: Array) -> void:
+		plates.append(vertices)
+		super._plate(tone,vertices)
+
 	func observe(view: int, item: Dictionary) -> Array:
 		trace = null
+		plates.clear()
 		var at := Vector2(90,90)
 		var slot: int = item.slot
 		match view:
@@ -50,6 +56,7 @@ class Proof:
 			1: showpiece(at,slot,item,72)
 			2: icon(at,slot,item,27)
 		if trace == null or trace.cell != Treasures.cell(slot,item): return []
+		if view == 2 and slot < 2 and plates != [Chasing.blank(trace.cell)]: return []
 		return trace.contours
 
 
@@ -135,6 +142,21 @@ func _matching(variants: Array) -> bool:
 	return true
 
 
+func _outline(item: Dictionary, contours: Array) -> bool:
+	var style := Detail.style_for(item)
+	if item.slot == 0:
+		return _check(Detail.GUARDS[style] in contours and Detail.GRIP in contours
+				and Detail.POMMELS[style] in contours, "Эфес должен сохранять все три части при уменьшении")
+	if item.slot != 1: return true
+	if not _check(Detail.CAPS[style] in contours, "Плечевая пластина должна оставаться видимой"): return false
+	for panel: Array in contours:
+		for p in Detail._points(panel):
+			if p.y < 0: continue
+			var limit := 14.5 if p.y >= 8.0 and p.y <= 17.0 else 18.0
+			if not _check(absf(p.x) <= limit, "На талии и подоле не должно быть боковых выступов"): return false
+	return true
+
+
 func _pictures(canvas: Control) -> bool:
 	var art := Proof.new(canvas)
 	for alternate in [false,true]:
@@ -152,6 +174,7 @@ func _pictures(canvas: Control) -> bool:
 				for view in 3:
 					var contours := art.observe(view,item)
 					if not _check(not contours.is_empty(),"Отделка должна быть на выбранном профиле"): return false
+					if not _outline(item,contours): return false
 					if not _stable(art,item,view,contours): return false
 					views.append(contours)
 				variants.append(views)
