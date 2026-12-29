@@ -260,14 +260,21 @@ func _run() -> void:
 		if not await _page("receipt",16): return
 		if not _check(_game.snapshot.gold=="5" and _game.snapshot.wins=="1" and _game.snapshot.metal=="2","Нет награды после подтверждения"): return
 		var shape: String = _game.get_node("Receipt")._appearance.shape
+		var prize: String = _game.get_node("Receipt")._attempt.find_id
 		await _picture("receipt")
 		_press(_game.get_node("Receipt").get_node("%Gear"))
 		if not await _page("gear"): return
-		var prize: String=gear._selected_id
 		if not _check(not shape.is_empty() and shape==gear._chosen().shape,
 				"Рисунок награды изменился в снаряжении"): return
-		if not _check(gear._chosen().stat.contains("8"),"Не выбрана полученная вещь"): return
+		if not _check(not prize.is_empty() and gear._selected_id == prize and gear._chosen().stat.contains("8"),
+				"Не выбрана полученная вещь"): return
 		await _picture("gear")
+		if not _check(gear._review.visible and gear._review._right.id == prize,
+				"Сравнение открыто для другой находки"): return
+		_press(gear._review._full)
+		if not await _page("gear"): return
+		if not _check(not gear._review.visible and gear._selected_id == prize,
+				"Потерян выбор при переходе ко всем вещам"): return
 		_press(gear._trial)
 		if not await _page("trial"): return
 		await _picture("try")
