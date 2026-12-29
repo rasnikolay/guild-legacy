@@ -20,6 +20,9 @@ const ANCHORS := {
 	14: ["wings",Vector2(136,554),Vector2(888,528),Vector2(1316,287)],
 	15: ["steps",Vector2(1494,615),Vector2(766,591),Vector2(213,254)],
 	16: ["rift",Vector2(105,488),Vector2(716,535),Vector2(1492,343)],
+	17: ["frost",Vector2(1542,440),Vector2(900,696),Vector2(183,605)],
+	18: ["mirror",Vector2(147,440),Vector2(679,534),Vector2(1413,297)],
+	19: ["crown",Vector2(1429,707),Vector2(368,773),Vector2(265,358)],
 }
 var screen
 
@@ -200,6 +203,7 @@ func _march(place: int) -> bool:
 
 func _run() -> void:
 	if not await _start() or not await _prepare(): return
+	if not _check(ANCHORS.size()==20,"пять глав по четыре панорамы"): return
 	# Обходим окружности в физических пикселях и проверяем два состава
 	# на всех 200 остановках при восьми сочетаниях окна и масштаба.
 	deadline=Time.get_ticks_msec()+60000

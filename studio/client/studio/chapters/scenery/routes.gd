@@ -198,4 +198,7 @@ const MAPS := {
 			[[9,8],[2,3],[1,0]]
 		]
 	},
+	17: preload("chapter_v.gd").SECTION_20,
+	18: preload("chapter_v.gd").SECTION_30,
+	19: preload("chapter_v.gd").SECTION_40,
 }
