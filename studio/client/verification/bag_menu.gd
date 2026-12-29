@@ -32,6 +32,51 @@ func _filters() -> bool:
 	return true
 
 
+func _mark_width(popup: PopupMenu) -> int:
+	# Проверяем и те варианты встроенной отметки, которые сами не выводим.
+	# Стандартный значок в 16 px сдвигал конец текста прямо под галочку.
+	var width := 0
+	for key in ["checked","unchecked","indeterminate","radio_checked","radio_unchecked"]:
+		for suffix in ["","_disabled"]:
+			width = maxi(width,popup.get_theme_icon(key + suffix).get_width())
+	return width
+
+
+func _width(field: Button, popup: PopupMenu) -> bool:
+	var points := popup.get_theme_font_size("font_size")
+	var font := popup.get_theme_font("font")
+	var longest := 0.0
+	for i in popup.item_count:
+		longest = maxf(longest,font.get_string_size(popup.get_item_text(i),0,-1,points).x)
+	var left := popup.get_theme_constant("item_start_padding")
+	var right := popup.get_theme_constant("item_end_padding")
+	if field is OptionButton:
+		left += _mark_width(popup) + popup.get_theme_constant("h_separation")
+		var symbol := field in [bag._slot,bag._quality]
+		if not _check(left >= (32 if symbol else 10) and right >= 22,
+				"Подпись не должна заходить на знак и галочку"): return false
+	var bars := popup.find_children("*","VScrollBar",true,false)
+	if not _check(bars.size() == 1, "У списка должна быть одна полоса прокрутки"): return false
+	var bar: VScrollBar = bars[0]
+	var row := left + longest + right
+	var panel := popup.get_theme_stylebox("panel").get_minimum_size().x
+	var scale := popup.content_scale_factor
+	var content := row + panel + (bar.size.x if bar.visible else 0.0)
+	var wanted := maxf(field.get_global_rect().size.x,content * scale) + 2 * Menu.SHADOW * scale
+	var width := mini(ceili(wanted),popup.max_size.x)
+	var x := roundi(field.get_global_rect().position.x - Menu.SHADOW * scale)
+	if not _check(popup.position.x == clampi(x,0,popup.max_size.x-popup.size.x),
+			"Рамка должна начинаться у края кнопки, пока хватает места до края окна"): return false
+	if not _check(absi(popup.size.x - width) <= 1,
+			"Ширина списка с тенью должна определяться полем и строками · %s вместо %s" % [popup.size.x,width]):
+		return false
+	var canvas := popup.find_children("*","PopupMenuItems",true,false)
+	if not _check(canvas.size() == 1, "полотно пунктов"): return false
+	var items: Control = canvas[0]
+	return _check(popup.size.x == popup.max_size.x or items.size.x + 1 >= row,
+			"После прокрутки должно хватать места для полного названия и отметки")
+
+
 func _open(field: OptionButton, keyboard := false) -> bool:
 	var closed := field.get_theme_icon("arrow")
 	if keyboard:
@@ -49,8 +94,8 @@ func _open(field: OptionButton, keyboard := false) -> bool:
 			and panel.border_color == Menu.EDGE and panel.bg_color == Menu.INK
 			and field.get_viewport_rect().grow(1).encloses(bounds) and scale * points >= 15.9,
 			"раскрытое меню " + field.accessibility_name): return false
+	if not _width(field,popup): return false
 	var canvas := popup.find_children("*","PopupMenuItems",true,false)
-	if not _check(canvas.size() == 1, "полотно пунктов"): return false
 	var marks: Control = canvas[0].get_child(1)
 	return _check(marks is Menu.Marks and marks.highlight.visible
 			and marks.highlight.position.y == field.selected * Menu.HEIGHT
@@ -72,7 +117,9 @@ func _cancel(field: OptionButton) -> bool:
 func _pick(field: OptionButton, index: int) -> bool:
 	if not await _open(field): return false
 	var popup := field.get_popup()
-	var pos := Vector2(popup.position) + Vector2(70, 12 + (index+0.5)*Menu.HEIGHT) * popup.content_scale_factor
+	var items: Control = popup.find_children("*","PopupMenuItems",true,false)[0]
+	var center := items.get_global_position() + Vector2(items.size.x / 2,(index+0.5)*Menu.HEIGHT)
+	var pos := Vector2(popup.position) + center * popup.content_scale_factor
 	var point := root.get_final_transform() * pos
 	for down in [true,false]:
 		var event := InputEventMouseButton.new()
@@ -94,7 +141,8 @@ func _rules() -> bool:
 	if not _check(rules.visible and root.content_scale_size == canvas
 			and _physical(rules).size.is_equal_approx(Vector2(root.size)),
 			"авторазбор использует весь холст"): return false
-	if not await _pick(rules._menus[0],2) or not await _cancel(rules._menus[2]): return false
+	if not await _pick(rules._menus[0],2): return false
+	if not await _cancel(rules._menus[1]) or not await _cancel(rules._menus[2]): return false
 	var field: OptionButton = rules._menus[0]
 	var text := field.get_theme_font("font").get_multiline_string_size(
 			field.text,0,_room(field),field.get_theme_font_size("font_size"))
@@ -142,6 +190,25 @@ func _long_source() -> bool:
 	return await _cancel(field)
 
 
+func _links() -> bool:
+	var id: String = bag._selected
+	var original: Dictionary = bag._rows[id]
+	bag._rows[id] = original.duplicate(true)
+	bag._rows[id].protected_by = ["Первый набор", "Второй набор"]
+	bag._rows[id].protected_links = [{"item_id":id,"preset":"first"},{"item_id":id,"preset":"second"}]
+	bag._inspect(id)
+	if not _press_mouse(bag._links): return false
+	await _frames()
+	var popup: PopupMenu = bag._links.get_popup()
+	if not _check(popup.visible and popup.item_count == 2, "Доступны обе ссылки на наборы"): return false
+	if not _width(bag._links,popup): return false
+	_key(KEY_ESCAPE)
+	await _frames()
+	bag._rows[id] = original
+	bag._inspect(id)
+	return _check(not popup.visible and game.page == "bag", "Ссылки закрываются без перехода к набору")
+
+
 func _run() -> void:
 	if not await _start(): return
 	if not _press_mouse(game.get_node("Home")._entrances.store) or not await _page("bag"): return
@@ -151,7 +218,9 @@ func _run() -> void:
 			root.size = Vector2i(width,720)
 			root.content_scale_factor = zoom
 			await _frames()
-			if not _filters() or not await _cancel(bag._slot): return
+			if not _filters(): return
+			for field in [bag._slot,bag._fresh,bag._sort,bag.heroes]:
+				if not await _cancel(field): return
 			if not await _pick(bag._quality,1): return
 			if not _check(not bag._filtered.is_empty() and bag._filtered.all(func(r): return bag._rarity(r) == 1),
 					"реальное применение фильтра редкости"): return
@@ -160,15 +229,15 @@ func _run() -> void:
 			_key(KEY_ENTER)
 			await _frames()
 			if not _check(bag._quality.selected == 0, "смена фильтра клавиатурой"): return
+			if not await _links(): return
 			if not await _rules(): return
+			if not _press_mouse(bag._extras): return
+			await _frames()
+			if not await _cancel(bag._reserve) or not await _pick(bag._reserve,2): return
+			if not _check(bag._reserve.get_selected_id()==2, "запас по исходному номеру"): return
+			_key(KEY_ESCAPE)
+			await _frames()
 			print("GL_BAG_MENU ",width," ",zoom)
-	if not await _cancel(bag.heroes) or not await _cancel(bag._sort): return
-	if not _press_mouse(bag._extras): return
-	await _frames()
-	if not await _cancel(bag._reserve) or not await _pick(bag._reserve,2): return
-	if not _check(bag._reserve.get_selected_id()==2, "запас по исходному номеру"): return
-	_key(KEY_ESCAPE)
-	await _frames()
 	if not await _long_source(): return
 	print("GL_BAG_MENU_OK")
 	quit(0)

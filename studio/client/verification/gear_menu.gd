@@ -14,6 +14,28 @@ func _caption(field: Menu.Field, value: String) -> bool:
 			"Подпись и шеврон должны помещаться в кнопку · " + value)
 
 
+func _width(field: Menu.Field) -> bool:
+	var menu = gear._choice
+	var bar: VScrollBar = menu.scroll.get_v_scroll_bar()
+	var longest := 0.0
+	for row: Menu.Option in menu.buttons:
+		var padding := row.get_theme_stylebox("normal")
+		var points := row.get_theme_font_size("font_size")
+		var text := row.get_theme_font("font").get_string_size(row.text,HORIZONTAL_ALIGNMENT_LEFT,-1,points)
+		if not _check(padding.get_margin(SIDE_LEFT) >= 32 and padding.get_margin(SIDE_RIGHT) >= 22
+				and row.size.y >= field.size.y and text.y <= row.size.y
+				and points == roundi((17 if gear._board.narrow else 15) * gear._board.text_scale),
+				"Значок и галочка должны помещаться без уменьшения текста и высоты строки"): return false
+		longest = maxf(longest,text.x + padding.get_minimum_size().x)
+	var expected := maxf(field.size.x,longest + 2 * Menu.INSET + (bar.size.x if bar.visible else 0.0))
+	var sheet: Rect2 = menu.sheet.get_rect()
+	var aligned := sheet.end.x == field.get_rect().end.x if field.kind == "quality" \
+			else sheet.position.x == field.position.x
+	return _check(aligned and is_equal_approx(sheet.size.x,expected),
+			"Список должен расширяться только до самой длинной строки с отступами · %s %s вместо %s" % [
+				field.kind,sheet.size.x,expected])
+
+
 func _panel(field: Menu.Field, values: Array) -> bool:
 	if not _tap(field): return false
 	for i in 3: await process_frame
@@ -21,6 +43,7 @@ func _panel(field: Menu.Field, values: Array) -> bool:
 	var rect := _bounds(menu.sheet)
 	var area := _bounds(menu.scroll)
 	var anchor := _bounds(field)
+	if not _width(field): return false
 	if not _check(field.expanded and not menu.heading.visible and menu.buttons.size() == values.size()
 			and rect.position.y > anchor.end.y and rect.position.y - anchor.end.y < 10
 			and Rect2(Vector2.ZERO,root.size).encloses(rect) and rect.grow(-3).encloses(area),
@@ -65,6 +88,7 @@ func _resize_open() -> bool:
 			"После обновления списка прокрутка и фокус должны остаться внизу"): return false
 	for width in [740,1280]:
 		await _resize(width,1.25)
+		if not _width(gear._filter): return false
 		var last: Button = gear._choice.buttons.back()
 		if not _check(last.has_focus() and gear._filter.expanded
 				and _bounds(gear._choice.scroll).grow(1).encloses(_bounds(last))
@@ -184,6 +208,8 @@ func _keyboard() -> bool:
 	if not _tap(game.get_node("Home")._buttons.gear) or not await _page("gear"): return false
 	gear = game.get_node("Gear")
 	for width in [1280,740]:
+		await _resize(width,1.0)
+		if not _inventory() or not _other_openers(): return false
 		await _resize(width,1.25)
 		if not _inventory(): return false
 		for step in 24:

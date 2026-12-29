@@ -8,6 +8,8 @@ const INK := Color("0a1c24")
 const GOLD := Color("ffd58c")
 const HEIGHT := 40
 const SHADOW := 10
+const SYMBOL := 32
+const CHECK := 22
 const LIMIT := 8 * HEIGHT + 12 + 2 * SHADOW
 const RARITIES := [Color("c6cfd3"), Color("9ce3b9"), Color("96caff")]
 enum Kind { PLAIN, SLOTS, QUALITY }
@@ -35,6 +37,7 @@ static func attach(button: Button, popup: PopupMenu, kind := Kind.PLAIN) -> void
 	button.clip_text = true
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	button.add_theme_font_override("font", UI.face("control"))
+	popup.add_theme_constant_override("h_separation",1)
 	var focus := UI.curved_box(Color.TRANSPARENT,UI.FOCUS,12,2)
 	focus.set_expand_margin_all(2)
 	button.add_theme_stylebox_override("focus",focus)
@@ -60,16 +63,25 @@ static func attach(button: Button, popup: PopupMenu, kind := Kind.PLAIN) -> void
 			items[0].add_child(marks.highlight)
 			items[0].add_child(marks)
 			marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			for key in ["checked","unchecked","radio_checked","radio_unchecked","radio_checked_disabled","radio_unchecked_disabled"]:
+			# При рисовании Godot резервирует место по самой широкой отметке
+			# среди всех состояний, включая неактивные и неопределённое.
+			for key in ["checked","unchecked","indeterminate","radio_checked","radio_unchecked"]:
 				popup.add_theme_icon_override(key,_blank)
-			popup.add_theme_constant_override("item_start_padding",26 if kind != Kind.PLAIN else 2)
-			popup.add_theme_constant_override("item_end_padding",44)
+				popup.add_theme_icon_override(key + "_disabled",_blank)
+			# Встроенное место под пустую отметку уже входит в отступ текста.
+			var start := SYMBOL if kind != Kind.PLAIN else 10
+			var blank := _blank.get_width() + popup.get_theme_constant("h_separation")
+			popup.add_theme_constant_override("item_start_padding",start - blank)
+			popup.add_theme_constant_override("item_end_padding",CHECK)
 			popup.visibility_changed.connect(marks.queue_redraw)
 	else:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.draw.connect(func():
 			button.draw_texture(_up if popup.visible else _down, Vector2(button.size.x - 24, floorf(button.size.y / 2) - 4)))
 	popup.prefer_native_menu = false
+	# Нужный размер задаёт _opened. Автоподгонка вернула бы место под
+	# скрытую полосу прокрутки даже в списке из нескольких строк.
+	popup.wrap_controls = false
 	var plate := UI.curved_box(INK,EDGE,14)
 	plate.set_content_margin_all(6)
 	plate.shadow_size = SHADOW
@@ -80,10 +92,9 @@ static func attach(button: Button, popup: PopupMenu, kind := Kind.PLAIN) -> void
 	popup.add_theme_color_override("font_color",UI.TITLE)
 	popup.add_theme_color_override("font_hover_color",Color("ffe2aa"))
 	popup.add_theme_font_override("font",UI.face("control"))
-	popup.add_theme_constant_override("h_separation",1)
 	resize(popup,17)
 	popup.about_to_popup.connect(_prepare.bind(button,popup))
-	popup.visibility_changed.connect(_opened.bind(button,popup,kind,button.get_theme_stylebox("normal")))
+	popup.visibility_changed.connect(_opened.bind(button,popup,button.get_theme_stylebox("normal")))
 
 
 static func resize(popup: PopupMenu, points: int) -> void:
@@ -97,7 +108,7 @@ static func _prepare(button: Button, popup: PopupMenu) -> void:
 	popup.max_size = Vector2i(floori(area.x),ceili(minf(area.y,LIMIT * scale)))
 
 
-static func _opened(button: Button, popup: PopupMenu, kind: Kind, idle: StyleBox) -> void:
+static func _opened(button: Button, popup: PopupMenu, idle: StyleBox) -> void:
 	button.add_theme_stylebox_override("normal",button.get_theme_stylebox("pressed") if popup.visible else idle)
 	button.add_theme_color_override("font_color",GOLD if popup.visible else UI.TITLE)
 	if button is OptionButton:
@@ -108,10 +119,14 @@ static func _opened(button: Button, popup: PopupMenu, kind: Kind, idle: StyleBox
 	var area := button.get_viewport_rect().size
 	var box := button.get_global_rect()
 	var scale := popup.content_scale_factor
-	var min_width := 230 if kind == Kind.SLOTS else 220 if kind == Kind.QUALITY else 0
-	var width := maxf(box.size.x,min_width * scale) + 2 * SHADOW * scale
 	var wanted := popup.get_contents_minimum_size() * scale
-	wanted.x = maxf(wanted.x,width)
+	# В Godot 4.8 минимум PopupMenu включает обе тени и полосу прокрутки
+	# даже у короткого списка. Высота известна до раскладки строк.
+	if wanted.y <= popup.max_size.y:
+		var bars := popup.find_children("*","VScrollBar",true,false)
+		if bars.size() == 1:
+			wanted.x -= bars[0].get_minimum_size().x * scale
+	wanted.x = maxf(wanted.x,box.size.x + 2 * SHADOW * scale)
 	popup.size = Vector2i(wanted.ceil()).min(popup.max_size)
 	# Внешние поля окна заняты тенью. Сама рамка начинается на 6 пикселей ниже поля.
 	var x := roundi(box.position.x - SHADOW * scale)
@@ -141,10 +156,10 @@ class Marks extends Control:
 		highlight.position = Vector2(0,selected * HEIGHT)
 		highlight.size = Vector2(size.x,HEIGHT)
 		if selected >= 0:
-			var check := Vector2(size.x-18,(selected+0.5)*HEIGHT)
+			var check := Vector2(size.x-CHECK/2.0,(selected+0.5)*HEIGHT)
 			draw_polyline(PackedVector2Array([check+Vector2(-5,0),check+Vector2(-2,3),check+Vector2(5,-4)]),GOLD,1.8,true)
 		if kind == Kind.PLAIN: return
-		var point := Vector2(20,HEIGHT/2.0)
+		var point := Vector2(SYMBOL/2.0,HEIGHT/2.0)
 		for i in 4:
 			draw_rect(Rect2(point + Vector2(10 * (i % 2) - 8,10 * floori(i/2.0) - 8),Vector2(6,6)),UI.MUTED,false,1.5,true)
 		draw_line(Vector2(8,HEIGHT),Vector2(size.x-8,HEIGHT),Color("b3935f55"),1)

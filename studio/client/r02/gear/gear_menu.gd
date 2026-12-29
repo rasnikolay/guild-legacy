@@ -80,6 +80,9 @@ class Field extends Opener:
 
 
 class Option extends Button:
+	# В первой колонке знак до 24 px, в последней — галочка 10 px.
+	const SYMBOL := 32
+	const CHECK := 22
 	var kind: String
 	var index: int
 	var selected: bool
@@ -98,8 +101,8 @@ class Option extends Button:
 			var fill := Color("57442c") if selected else Color.TRANSPARENT
 			if state != "normal": fill = Color("695235") if selected else Color("21404a")
 			var box := UI.curved_box(fill,Color.TRANSPARENT,10,0)
-			box.content_margin_left = 42
-			box.content_margin_right = 32
+			box.content_margin_left = SYMBOL
+			box.content_margin_right = CHECK
 			add_theme_stylebox_override(state,box)
 		var focus := UI.curved_box(Color.TRANSPARENT,UI.BRONZE if selected else UI.FOCUS,10)
 		add_theme_stylebox_override("focus",focus)
@@ -107,9 +110,9 @@ class Option extends Button:
 			add_theme_color_override(state,tone)
 
 	func _draw() -> void:
-		var center := Vector2(21,size.y / 2)
+		var center := Vector2(SYMBOL / 2.0,size.y / 2)
 		if selected:
-			var mark := Vector2(size.x - 17,center.y)
+			var mark := Vector2(size.x - CHECK / 2.0,center.y)
 			draw_polyline(PackedVector2Array([mark + Vector2(-5,0),mark + Vector2(-2,3),
 					mark + Vector2(5,-4)]),UI.GOLD,1.6,true)
 		if kind == "sort":
@@ -166,13 +169,14 @@ static func separator() -> HSeparator:
 static func arrange(anchor: Field, sheet: Panel, scroll: ScrollContainer, buttons: Array[Button]) -> void:
 	var board := anchor.get_parent()
 	var points := roundi((17 if board.narrow else 15) * board.text_scale)
-	var width := maxf(anchor.size.x,220 if anchor.kind == "quality" else 230)
+	var content := 0.0
 	for button in buttons:
 		button.add_theme_font_size_override("font_size",points)
 		button.custom_minimum_size.y = anchor.size.y
-		width = maxf(width,button.get_combined_minimum_size().x + 2 * INSET)
+		content = maxf(content,button.get_combined_minimum_size().x)
 	if buttons.size() > ROWS:
-		width += scroll.get_v_scroll_bar().get_combined_minimum_size().x
+		content += scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	var width := maxf(anchor.size.x,content + 2 * INSET)
 	var height := anchor.size.y * mini(ROWS,buttons.size()) + DIVIDER
 	scroll.position = Vector2.ONE * INSET
 	scroll.size = Vector2(width - 2 * INSET,height)
