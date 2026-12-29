@@ -10,7 +10,7 @@ const PALETTES := [
 	["152951","92dce3","e2fffc","718fbc","47689b","294669","b6e4ff","3c8cb7","142743"]
 ]
 const Trail := preload("trail.gd")
-const Ford := preload("ford.gd")
+const Panorama := preload("panorama.gd")
 # Настилы между берегами, сваями и островами. Индекс указывает начало пролёта.
 const SPANS := {
 	4:[1,4,7], 5:[2,5,7], 6:[1,4,6], 7:[2,5,7], 8:[0,3],
@@ -31,6 +31,7 @@ var place := 0
 var complete := 0
 var battle := false
 var trail: Trail
+var painting: Texture2D
 var crossings: Dictionary[int,Dictionary]={}
 var ink: Array[Color] = []
 var rng := RandomNumberGenerator.new()
@@ -42,11 +43,17 @@ func setup(index: int, victories: int, fighting := false) -> void:
 	ink.clear()
 	for html: String in PALETTES[index / 4]:
 		ink.append(Color(html))
-	if index==0 and not battle:
-		trail=Ford.route(size)
+	# Не загружаем все панорамы при входе и не перечитываем текущую при выборе этапа.
+	var map: Dictionary=Panorama.Maps.MAPS.get(index,{})
+	if battle or map.is_empty():
+		painting=null
+	elif painting==null or painting.resource_path!=map.path:
+		painting=load(map.path) as Texture2D
+	if painting:
+		trail=Panorama.route(index,size)
 	else:
 		trail=null if battle else Trail.new(PackedVector2Array(Trail.STOPS[index]))
-	texture_filter=TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if index==0 and not battle else TEXTURE_FILTER_PARENT_NODE
+	texture_filter=TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if painting else TEXTURE_FILTER_PARENT_NODE
 	crossings.clear()
 	queue_redraw()
 
@@ -502,12 +509,12 @@ func _draw() -> void:
 	if ink.is_empty() or size.x<=0: return
 	rng.seed=912751+place*783
 	draw_set_transform(Vector2.ZERO,0,stretch())
-	if place==0 and not battle:
-		var frame := Ford.frame(size)
-		draw_rect(Rect2(0,0,840,480),Ford.SKY)
-		draw_texture_rect(Ford.ART,frame,false)
-		_grad(Rect2(0,frame.position.y,840,100),Ford.SKY,Color(Ford.SKY,0))
-		_grad(Rect2(0,frame.end.y-106,840,106),Color(Ford.SKY,0),Ford.SKY)
+	if painting:
+		var frame := Panorama.frame(size,place)
+		draw_rect(Rect2(0,0,840,480),Panorama.SKY)
+		draw_texture_rect(painting,frame,false)
+		_grad(Rect2(0,frame.position.y,840,100),Panorama.SKY,Color(Panorama.SKY,0))
+		_grad(Rect2(0,frame.end.y-106,840,106),Color(Panorama.SKY,0),Panorama.SKY)
 		return
 	_sky()
 	for i in 13:

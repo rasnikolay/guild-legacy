@@ -1,6 +1,20 @@
 extends "res://verification/loot_route.gd"
 
 const WINDOWS := [Vector2i(740,720),Vector2i(925,720),Vector2i(1280,720),Vector2i(1808,1028)]
+# Ориентиры первого, пятого и последнего этапов на исходных PNG.
+const ANCHORS := {
+	0: ["ford",Vector2(88,457),Vector2(692,527),Vector2(1493,356)],
+	1: ["mill",Vector2(90,394),Vector2(708,384),Vector2(1549,363)],
+	2: ["heather",Vector2(78,551),Vector2(666,549),Vector2(1387,461)],
+	3: ["gate",Vector2(89,464),Vector2(692,545),Vector2(1509,351)],
+	4: ["strand",Vector2(151,410),Vector2(739,433),Vector2(1503,498)],
+	8: ["cliff",Vector2(96,588),Vector2(732,619),Vector2(1540,390)],
+	9: ["span",Vector2(192,727),Vector2(819,456),Vector2(1322,247)],
+	10: ["smelter",Vector2(1340,779),Vector2(622,667),Vector2(200,290)],
+	11: ["crater",Vector2(208,713),Vector2(955,670),Vector2(1392,331)],
+	12: ["garden",Vector2(89,404),Vector2(674,519),Vector2(1508,343)],
+	16: ["rift",Vector2(105,488),Vector2(716,535),Vector2(1492,343)],
+}
 var screen
 
 
@@ -14,7 +28,7 @@ func _stops(place: int) -> bool:
 	for i in 10:
 		var b: Button=field.layer.get_child(i)
 		var box := b.get_rect()
-		var flag: Rect2=field._flag_box(b) if place!=0 else box
+		var flag: Rect2=box if land.painting else field._flag_box(b)
 		var number := str((place%4)*10+i+1)
 		if not _check(b.name=="Stop%d"%i and b.tooltip_text.get_slice(" · ",0)=="Этап "+number
 				and _visible(b) and b.size.x>=43.99 and b.size.y>=43.99,"кнопка этапа · "+where): return false
@@ -24,8 +38,9 @@ func _stops(place: int) -> bool:
 			if not _check(not box.intersects(other.get_rect()) and not flag.intersects(other.get_rect()),
 					"знаки и флажок не перекрывают кнопки · %s/%s · %s"%[b.name,other.name,where]): return false
 		var stop: Vector2=trail.curve.sample_baked(trail.distances[i])
-		if place==0 and field.size.x<548:
-			if not _check(box.has_point(stop*land.stretch()),"узкая карта · тропа под своим знаком · "+where): return false
+		if land.painting:
+			if not _check(box.grow(-1.0).has_point((stop*land.stretch()).round()),
+					"округлённая точка тропы внутри своего знака · %s · %s"%[where,b.name]): return false
 		elif not _check(box.get_center().distance_to(stop*land.stretch())<0.1,"знак на тропе · "+where): return false
 		if i>0 and not _check(trail.distances[i]>trail.distances[i-1],"порядок этапов · "+where): return false
 	return true
@@ -33,13 +48,22 @@ func _stops(place: int) -> bool:
 
 func _crossings(place: int) -> bool:
 	var land=screen.field.land
-	if place==0:
+	if place in ANCHORS:
+		var ref: Array=ANCHORS[place]
+		var pixels := Vector2(1671 if place==9 else 1672,941)
+		if not _check(land.painting!=null and land.painting.resource_path.get_file()==ref[0]+".png"
+				and land.painting.get_size()==pixels
+				and land.painting.get_image().has_mipmaps(),"загружена панорама с уменьшенными копиями · %d"%place): return false
+		var frame := preload("res://studio/chapters/panorama.gd").frame(land.size,place)
+		var stops: PackedVector2Array=land.trail.stops
+		for i in 3:
+			var point: Vector2=(stops[[0,4,9][i]]-frame.position)*pixels/frame.size
+			if not _check(point.distance_to(ref[i+1])<0.01,"остановка на рисунке · %d/%d"%[place,i]): return false
+		if place!=0: return true
 		# Независимые точки с исходного рисунка в пикселях. Знаки 5 и 6
 		# находятся на разных берегах. Прямая между ними обошла бы настил.
 		var curve: Curve2D=land.trail.curve
-		var art := preload("res://studio/chapters/ford.png")
-		if not _check(art.get_size()==Vector2(1672,941),"размер Лисьего брода"): return false
-		var frame := preload("res://studio/chapters/ford.gd").frame(land.size)
+		var art: Texture2D=land.painting
 		var prev: float=land.trail.distances[4]
 		for pixel: Vector2 in [Vector2(712,524),Vector2(815,503),Vector2(907,515)]:
 			var point := frame.position+pixel*frame.size/art.get_size()
@@ -47,8 +71,8 @@ func _crossings(place: int) -> bool:
 			if not _check(at>prev and at<land.trail.distances[5]
 					and curve.sample_baked(at).distance_to(point)<3,"переправа у этапов 5 и 6"): return false
 			prev=at
-		var gate := frame.position+Vector2(1493,356)*frame.size/art.get_size()
-		return _check(land.trail.stops[9].distance_to(gate)<1,"этап 10 у ворот")
+		return true
+	if not _check(land.painting==null,"векторный участок · %d"%place): return false
 	var expected := 2 if place==11 else 1 if place in [1,9,10,16] else 0
 	if not _check(land.crossings.size()==expected,"переправы участка %d"%place): return false
 	for segment in land.crossings:
@@ -64,6 +88,40 @@ func _crossings(place: int) -> bool:
 	return true
 
 
+# Физические пиксели окна. Обходим край каждого круга с шагом в один
+# пиксель по дуге, нажимаем у обода и проверяем фактический выбор.
+func _rim(place: int,i: int) -> bool:
+	var b: Button=screen.field.layer.get_child(i)
+	var box := _bounds(b)
+	var radius := box.size.x*0.5-1.0
+	var steps := ceili(TAU*radius)
+	var move := InputEventMouseMotion.new()
+	for n in steps:
+		var pixel := (box.get_center()+Vector2.from_angle(n*TAU/steps)*radius).round()
+		move.position=pixel
+		move.global_position=pixel
+		root.push_input(move,false)
+		if root.gui_get_hovered_control()!=b:
+			return _check(false,"край знака · %d/%d · %s · %s × %s"%[place,i,pixel,root.size,root.content_scale_factor])
+	_mouse(move.position)
+	return _check(screen.selected==place*10+i+1 and b.has_focus(),"выбор у обода · %d/%d"%[place,i])
+
+
+func _formation(place: int) -> bool:
+	var field=screen.field
+	var first := place*10+1
+	for i in 10:
+		var n := first+i
+		field.chart(place,n-1,n,n,n,[1])
+		var anchor: Vector2=field.map_hero.position
+		field.chart(place,n-1,n,n,n,[1,2,3])
+		if not _check(field.map_hero.position.distance_to(anchor)<0.001,"строй не сдвигает ведущего · %d"%n): return false
+		for member in field.pieces.get_children():
+			if not _check(member.position.x>=23.9 and member.position.x<=field.size.x-23.9,
+					"место в строю у края · %d"%n): return false
+	return true
+
+
 func _march(place: int) -> bool:
 	var field=screen.field
 	var first := place*10+1
@@ -75,6 +133,10 @@ func _march(place: int) -> bool:
 		var lead: Vector2=field.map_hero.position/field.land.stretch()
 		if not _check(field.marching and lead.distance_to(curve.sample_baked(curve.get_baked_length()*tick/18.0))<0.1,
 				"ведущий должен идти вперёд по длине пути · %d/%d"%[place,tick]): return false
+		var offset := curve.get_baked_length()*tick/18.0
+		var forward: Vector2=(curve.sample_baked(offset+3)-curve.sample_baked(offset-3))*field.land.stretch()
+		if not _check(field.map_hero._forward.dot(forward.normalized())>0.999,
+				"взгляд по касательной · %d/%d"%[place,tick]): return false
 		for member in field.pieces.get_children():
 			var at: Vector2=member.position/field.land.stretch()
 			if not _check(at.distance_to(curve.get_closest_point(at))<0.1,
@@ -82,6 +144,11 @@ func _march(place: int) -> bool:
 	field.elapsed=2.0
 	field._process(0.0)
 	var goal: Vector2=field.layer.get_child(9).get_rect().get_center()
+	var end := curve.get_baked_length()
+	var facing: Vector2=(curve.sample_baked(end)-curve.sample_baked(end-3))*field.land.stretch()
+	for member in field.pieces.get_children():
+		if not _check(member._forward.dot(facing.normalized())>0.999,
+				"взгляд у рубежа · %d"%place): return false
 	return _check(not field.marching and absf(field.map_hero.position.x-goal.x)<0.1
 			and field.map_hero.position.y<goal.y,"остановка у рубежа · %d"%place)
 
@@ -104,7 +171,10 @@ func _run() -> void:
 					var b: Button=screen.field.layer.get_child(i)
 					if not _tap(b) or not _check(screen.selected==place*10+i+1 and b.has_focus(),
 							"нажатие должно выбрать свой этап · %d/%d"%[place,i]): return
-				if not _march(place): return
+				if place in ANCHORS:
+					for i in 10:
+						if not _rim(place,i): return
+				if not _formation(place) or not _march(place): return
 	if not _check(game.snapshot==before and game.pending=="","просмотр карты без отправки"): return
 	print("CHAPTER_TRAILS_OK")
 	quit(0)

@@ -114,9 +114,9 @@ func _flag(b: Button) -> void:
 	b.draw_line(tip+Vector2(6,0),tip+Vector2(6,8),Color("cb6b25"),1.6,true)
 	b.draw_set_transform(Vector2.ZERO)
 
-# В Лисьем броде дорога видна и без разметки. Пройденное отмечено
+# На панорамах дорога видна и без разметки. Пройденное отмечено
 # галочкой, текущий этап — двойным ободом, рубеж — щитом у ворот.
-func _ford_marker(b: Button, p: Vector2, r: float, done: bool, gate: bool, next: bool, chosen: bool) -> void:
+func _marker(b: Button, p: Vector2, r: float, done: bool, gate: bool, next: bool, chosen: bool) -> void:
 	var rim := Color("9bd8c0") if done else GOLD if gate else Color("afa384")
 	var face := Color("14493f") if done else Color("822e2e") if gate else Color("17242b")
 	if next:
@@ -134,7 +134,7 @@ func _ford_marker(b: Button, p: Vector2, r: float, done: bool, gate: bool, next:
 	if next or chosen:
 		b.draw_circle(p,r+2,rim,false,2,true)
 	if done:
-		var foot := p+Vector2(0,r-1)
+		var foot := p+Vector2(0,r-3)
 		b.draw_circle(foot,6,DARK,true,-1,true)
 		b.draw_polyline(PackedVector2Array([foot+Vector2(-3,0),foot+Vector2(-1,2.5),foot+Vector2(3.5,-3)]),
 				Color("abf7d6"),2,true)
@@ -148,8 +148,8 @@ func _stamp(b: Button,i: int) -> void:
 	var done := i<land.complete
 	var next := i==goal
 	var chosen := i==target or b.is_hovered()
-	if land.place==0:
-		_ford_marker(b,p,r,done,gate,next,chosen)
+	if land.painting!=null:
+		_marker(b,p,r,done,gate,next,chosen)
 	else:
 		var face := Color("244441") if done else Color("532e33") if gate else Color("263340")
 		var rim := Color("aa9566") if done else Color("d4ae70")
@@ -165,7 +165,7 @@ func _stamp(b: Button,i: int) -> void:
 			b.draw_line(p+Vector2(-6,r-5),p+Vector2(6,r-5),GOLD,1.6,true)
 	var font := get_theme_font("font","Button")
 	var number := str((land.place%4)*10+i+1)
-	var base := p+Vector2(-r,4 if done and land.place==0 else 6)
+	var base := p+Vector2(-r,4 if done and land.painting!=null else 6)
 	var tone := Color("bed6c8") if done and not chosen else Color("fff5d5")
 	b.draw_string_outline(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,3,DARK)
 	b.draw_string(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,tone)
@@ -184,13 +184,17 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 	target=selected-1-10*index
 	land.setup(index,clampi(cleared-index*10,0,10))
 	var stretch := land.stretch()
+	var diameter := clampf(minf(64*stretch.x,land.size.y*52.0/410),44,52)
+	var marks := PackedVector2Array()
+	if land.painting:
+		marks=Landscape.Panorama.markers(index,land.trail,land.size,diameter)
 	for i in 10:
 		var b := layer.get_child(i) as Button
 		var d := clampf(76*stretch.x,44,58 if i==9 else 52)
 		var center: Vector2=land.trail.stops[i]*stretch
-		if index==0:
-			d=clampf(64*stretch.x,44,52)
-			center=Landscape.Ford.center(i,center,land.size)
+		if land.painting:
+			d=diameter
+			center=marks[i]
 		b.size=Vector2.ONE*d
 		b.position=center-b.size*0.5
 		b.tooltip_text="Этап %d%s"%[(index%4)*10+i+1," · пройден" if i<land.complete else " · цель" if goal==i else ""]
@@ -204,25 +208,38 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 			var actor: Node2D=(Knight if int(team[j])==1 else Ally).instantiate()
 			pieces.add_child(actor)
 			actor.scale=Vector2.ONE*clampf(stretch.x*0.85,0.52,0.94)
-			actor.position=_map_position(0,j,team.size())
+			_place_member(actor,0,j,team.size())
 			if j==0: map_hero=actor
 	overlay.queue_redraw()
 
-# На тропе отряд идёт след в след. Только при выходе и остановке
-# разворачивается в строй над знаком, с запасом у левого края карты.
-func _map_position(step: float,index: int,count: int) -> Vector2:
+# Пока отряд идёт, у каждого своя касательная. У знака спутники
+# встают позади ведущего или с другой стороны, если там край поля.
+func _place_member(actor: Node2D,step: float,index: int,count: int) -> void:
 	var trail := land.trail
 	var length := _last_stop-_first_stop
 	var from := trail.distances[_first_stop]
 	var to := trail.distances[_last_stop]
-	var at := lerpf(from,to,step/maxi(1,length))
-	var point := trail.curve.sample_baked(maxf(from,at-32*index))*land.stretch()
+	var at := maxf(from,lerpf(from,to,step/maxi(1,length))-32*index)
+	var stretch := land.stretch()
+	var point := trail.curve.sample_baked(at)*stretch
 	var near := minf(step,length-step)
-	if near>=0.36: return point
-	var stop := _first_stop if step<length*0.5 else _last_stop
-	var center: Vector2=layer.get_child(stop).get_rect().get_center()
-	var rest := Vector2(maxf(center.x,24.0*count)-index*24,center.y-31+index*3)
-	return rest.lerp(point,smoothstep(0.0,0.36,near))
+	if near<0.36:
+		var stop := _first_stop if step<length*0.5 else _last_stop
+		var center: Vector2=layer.get_child(stop).get_rect().get_center()
+		# У первой отметки щит может выступить дальше её обода.
+		# Один и тот же отступ для одиночки и ведущего полного отряда.
+		center.x=clampf(center.x,24,land.size.x-24)
+		var side := -1.0 if trail.normal(trail.distances[stop]).y<=0 else 1.0
+		var end := center.x+side*24*(count-1)
+		if end<24 or end>land.size.x-24: side=-side
+		var rest := center+Vector2(index*side*24,-31+index*3)
+		var blend := smoothstep(0.0,0.36,near)
+		point=rest.lerp(point,blend)
+		at=lerpf(trail.distances[stop],at,blend)
+	actor.position=point
+	var facing := -trail.normal(at).orthogonal()*stretch
+	actor.pose("walk" if marching else "idle",fmod(elapsed*(3.3 if marching else 0.6),1.0),facing.normalized())
+
 
 func play(row: Dictionary, enemy: Dictionary) -> void:
 	_clear()
@@ -336,9 +353,7 @@ func _process(delta: float) -> void:
 		var step := minf(elapsed*5.2,_last_stop-_first_stop)
 		marching=step<_last_stop-_first_stop
 		for j in pieces.get_child_count():
-			var sprite=pieces.get_child(j)
-			sprite.position=_map_position(step,j,pieces.get_child_count())
-			sprite.pose("walk" if marching else "idle",fmod(elapsed*(3.3 if marching else 0.6),1.0),Vector2.RIGHT)
+			_place_member(pieces.get_child(j),step,j,pieces.get_child_count())
 	if replay.is_empty() and glow-last_time>0.033:
 		overlay.queue_redraw()
 		last_time=glow
@@ -346,7 +361,7 @@ func _process(delta: float) -> void:
 func _effects() -> void:
 	if land.ink.is_empty(): return
 	if replay.is_empty():
-		if land.place==0: return
+		if land.painting!=null: return
 		for i in 34:
 			var drift := Vector2(fposmod(i*187.0+glow*14,size.x),fposmod(i*91.0+(glow*20 if land.place>=16 else -glow*8),size.y))
 			var color := Color(land.ink[2],0.44+0.28*sin(glow*2+i))
