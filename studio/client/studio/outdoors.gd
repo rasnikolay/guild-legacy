@@ -51,6 +51,13 @@ func _clear_hidden_motion() -> void:
 		$Residents.clear_motion()
 
 
+func set_reduced_motion(reduced: bool) -> void:
+	if sky.reduced == reduced and $Residents.reduced_motion == reduced: return
+	sky.reduced = reduced
+	$Residents.reduced_motion = reduced
+	_apply()
+
+
 func present_home(snapshot: Dictionary, reset := false) -> void:
 	if reset:
 		seconds = 0.0
@@ -66,6 +73,7 @@ func present_home(snapshot: Dictionary, reset := false) -> void:
 	var plan = focus.get("distribution") if focus is Dictionary else null
 	_two_groups = plan is Dictionary and plan.get("groups") is Array and plan.groups.size() == 2
 	_frame_residents()
+	$Residents.reduced_motion = sky.reduced
 	$Residents.present(roster, reset, seconds, snapshot.get("hero_id"))
 	$Yard.set_briefing(snapshot.get("briefing"))
 	$Yard.workshop = yard.get("workshop", false) == true
@@ -169,7 +177,7 @@ func _apply() -> void:
 	$A.visible = _mix < 1.0
 	$Yard.visible = home and $A.visible
 	if $Yard.visible:
-		$Yard.set_environment(sky.motion, light)
+		$Yard.set_daylight(sky)
 		if _warehouse:
 			_warehouse.modulate = Color("7488a8").lerp(Color.WHITE, light.x * (1.0 - 0.48 * light.y))
 	$B.visible = _mix > 0.0

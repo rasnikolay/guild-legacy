@@ -1,5 +1,21 @@
 extends "res://places/a/yard.gd"
 
+const Daylight := preload("res://studio/daylight.gd")
+const Mill := preload("mill.gd")
+const Ranger := preload("res://actors/courtyard/ranger.gd")
+const Fittings := preload("fittings.gd")
+const Sill := preload("sill.gd")
+const Standards := preload("standards.gd")
+const Medic := preload("res://actors/courtyard/medic.gd")
+const Warden := preload("res://actors/courtyard/warden.gd")
+# Все опоры заданы в координатах брусчатки. Лучник смотрит на мишень,
+# стражница обращена к воротам.
+const BY_TARGET := Vector2(557, 453)
+const BY_GATE := Vector2(1032, 482)
+const BY_TENT := Vector2(622, 390)
+const BY_TRAINING := Vector2(735, 450)
+const BY_HEALER := Vector2(650, 395)
+const BY_WALL := Vector2(1094, 438)
 const Geometry := preload("geometry.gd")
 const PANORAMA := preload("yard.png")
 const COALS := Vector2(1459, 426) * Geometry.FRAME / Vector2(1672, 940)
@@ -10,6 +26,11 @@ const UNIT := Vector2(0.72, 0.72)
 
 var _painted := false
 var _post: PracticePost
+var _mill: Mill
+var _ranger: Ranger
+var _warden: Warden
+var _medic: Medic
+var _still := false
 
 
 class SoftLayer extends CanvasGroup:
@@ -24,6 +45,7 @@ class SoftLayer extends CanvasGroup:
 # локальные координаты и меняются вместе с ней по снимку двора.
 class PracticePost extends "res://places/a/yard.gd":
 	const BASE := TRAINING + Vector2(45, 99)
+	const CENTER := TRAINING + Vector2(45, 40)
 
 	func _init() -> void:
 		name = "PracticePost"
@@ -53,11 +75,29 @@ func install(location: Node2D) -> void:
 	var wet: Sprite2D = location.get_node("Wet")
 	wet.position = Vector2(516, 330)
 	wet.scale = Vector2(620, 148) / wet.texture.get_size()
+	_mill = Mill.new()
+	add_child(_mill)
 	_post = PracticePost.new()
 	var layer := SoftLayer.new()
 	layer.name = "Practice"
 	add_child(layer)
 	layer.add_child(_post)
+	_medic = Medic.new()
+	_medic.name = "Medic"
+	_medic.position = BY_TENT
+	_medic.scale = Vector2.ONE * 0.56
+	_medic.visible = infirmary
+	add_child(_medic)
+	_ranger = Ranger.new()
+	_ranger.name = "Ranger"
+	_ranger.position = BY_TARGET
+	_ranger.scale = Vector2.ONE * 0.62
+	add_child(_ranger)
+	_warden = Warden.new()
+	_warden.name = "Warden"
+	_warden.position = BY_GATE
+	_warden.scale = Vector2(-0.67, 0.67)
+	add_child(_warden)
 	_painted = true
 	queue_redraw()
 
@@ -66,6 +106,22 @@ func configure(forge: bool, training: bool, drill: bool, founder_role := "") -> 
 	super(forge, training, drill, founder_role)
 	if _post:
 		_post.configure(false, training, drill, founder_role)
+
+
+func set_daylight(sky: Daylight) -> void:
+	_still = sky.reduced
+	set_environment(sky.motion, sky.conditions)
+	if _painted:
+		_mill.sample(sky.motion, sky.conditions, sky.reduced)
+		# Стрела привязана к центру самой стойки при любом положении камеры.
+		var target := Vector2.ZERO
+		if _training and not sky.reduced:
+			target = _ranger.to_local(_post.to_global(PracticePost.CENTER))
+		_ranger.sample(sky.motion, sky.conditions, sky.reduced, target)
+		_warden.sample(sky.motion, sky.conditions, sky.reduced)
+		_medic.visible = infirmary
+		if infirmary:
+			_medic.sample(sky.motion, sky.conditions, sky.reduced)
 
 
 func set_environment(seconds: float, sky: Vector3) -> void:
@@ -90,17 +146,18 @@ func _draw() -> void:
 		_aid_pennant(shade)
 		draw_set_transform(Vector2.ZERO)
 	if _drill:
-		draw_set_transform(Vector2(-62, 112))
-		_standards(shade)
+		var scale_flag := Vector2.ONE * 0.56
+		draw_set_transform(Vector2(757, 350) - Vector2(801, 251) * scale_flag, 0, scale_flag)
+		Standards.paint(self, shade, _time, 0.0 if _still else _wind, _rain)
 		draw_set_transform(Vector2.ZERO)
 	if _mark != Mark.NONE:
-		_threshold(shade, day)
+		Sill.paint(self, shade, day, _mark, threshold_weight)
 	if _chimes:
-		_gate_chimes(shade)
+		Fittings.chimes(self, BY_WALL, shade, _time, 0.0 if _still else _wind)
 	if _paired:
-		_practice_rack(shade)
+		Fittings.rack(self, BY_TRAINING, shade)
 	if _bench:
-		_bandages(shade)
+		Fittings.bandages(self, BY_HEALER, shade)
 
 
 func _place_smith() -> void:
@@ -125,6 +182,7 @@ func _workshop(shade: Color, day: float) -> void:
 	draw_set_transform(HAMMER, 0, UNIT)
 	Smith.station(self, shade, _forge)
 	if workshop:
-		draw_set_transform(Vector2(1140, 332) - Vector2(212, 125) * UNIT, 0, UNIT)
+		var bench_scale := Vector2.ONE * 0.60
+		draw_set_transform(Vector2(1118, 336) - Vector2(212, 125) * bench_scale, 0, bench_scale)
 		_finishing_bench(shade, day)
 	draw_set_transform(Vector2.ZERO)

@@ -41,7 +41,12 @@ func _run() -> void:
 			and depth.texture.get_size() == Vector2(1672, 940), "Должна загрузиться полная панорама")
 	var layer := scene.get_node("Yard/Practice")
 	var post := layer.get_node("PracticePost")
-	_check(scene.get_node("Yard").get_children() == [layer] and layer.get_children() == [post],
+	var yard := scene.get_node("Yard")
+	var mill := yard.get_node("Mill")
+	var medic := yard.get_node("Medic")
+	var ranger := yard.get_node("Ranger")
+	var warden := yard.get_node("Warden")
+	_check(yard.get_children() == [mill, layer, medic, ranger, warden] and layer.get_children() == [post],
 			"На переднем плане должна остаться одна мишень без дубликата склада")
 	for zoom in [0.8, 1.0, 1.25, 2.0]:
 		camera.zoom(zoom, true)
@@ -59,12 +64,30 @@ func _run() -> void:
 	await process_frame
 	_check(layer.get_children() == [post] and post._drill,
 			"Дополнения должны появиться на той же стойке")
+	_check_target(ranger, post)
 	_check_weather(depth)
 	_check_terrace()
 	scene.free()
 	if not failed:
 		print("GL_YARD_GEOMETRY_OK")
 	quit(1 if failed else 0)
+
+
+# Центр колец post.svg с учётом сдвига группы по Y на −3.
+func _check_target(ranger: Node2D, post: Node2D) -> void:
+	for zoom in [0.8, 1.0, 2.0]:
+		camera.zoom(zoom, true)
+		camera.pan(Vector2(-1, -1))
+		scene.set_time(9.22)
+		var center := post.to_global(Vector2(620 + 45, 351 + 40))
+		var tip := ranger.to_global(ranger.arrow.origin)
+		_check(ranger.arrow_alpha > 0.99 and tip.distance_to(center) < 0.01,
+				"При изменении камеры наконечник должен оставаться в центре мишени")
+	scene.set_reduced_motion(true)
+	_check(is_zero_approx(ranger.arrow_alpha), "При снижении движения стрела должна исчезнуть")
+	scene.set_reduced_motion(false)
+	scene.present_home({"yard":{"training":false}})
+	_check(is_zero_approx(ranger.arrow_alpha), "До постройки площадки Ивар только проверяет лук")
 
 
 func _check_geometry(depth: Sprite2D) -> void:
