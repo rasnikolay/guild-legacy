@@ -202,6 +202,12 @@ pub fn fight(s: &State, stage: Stage, record: bool) -> Result<ResultRow, String>
             .clone()
             .for_chapter(level, training, road.guard && build.hero_id == FOUNDER);
     }
+    // Ранний натиск после усиления атаки даёт лишний контакт у одиночки.
+    // Компенсируем его после контакта, сохраняя темп при срыве замаха.
+    let pressure_delay = match (members.len(), stage.boss(), e.style, road.guard) {
+        (1, true, Style::Rear, _) | (1, true, Style::Strike, true) => 11,
+        _ => 0,
+    };
     let mut plan = Plan::with_party(0, 1, 17, &formation, members)?;
     plan.rules_version = if plan.needs_support() {
         SUPPORT_RULES
@@ -223,7 +229,9 @@ pub fn fight(s: &State, stage: Stage, record: bool) -> Result<ResultRow, String>
             })
             .collect(),
     };
-    let mut arena = Arena::with_clocks(plan, setup, e.shield, |_, id, i, _| e.clock(id, i))?;
+    let mut arena = Arena::with_clocks(plan, setup, e.shield, |_, id, i, _| {
+        e.clock(id, i).with_pressure_delay(pressure_delay)
+    })?;
     let opening = record.then(|| arena.view());
     let mut events = vec![];
     let ticks = arena.run(e.seconds * 60, record.then_some(&mut events));

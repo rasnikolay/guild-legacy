@@ -389,3 +389,69 @@ fn стойка_должна_изменить_показанное_и_факти
         x.view["receipt"]["last"]["heroes"][0]["max_hp"]
     );
 }
+
+#[test]
+fn пятый_урок_атаки_должен_ускорить_повтор_на_пятидесятом_этапе() {
+    let mut x = Trip::new();
+    for (n, lessons) in [(10, 1), (20, 0), (30, 2), (40, 1)] {
+        x.march(n);
+        for _ in 0..lessons {
+            x.train(n, 0);
+        }
+        x.act(json!({"kind":"fight","stage":n}));
+    }
+    x.act(json!({"kind":"advance"}));
+    x.march(50);
+    assert_eq!(x.view["attack"], 9);
+    x.act(json!({"kind":"fight","stage":50}));
+    assert_eq!(x.view["receipt"]["wins"], 1);
+    let ticks = x.view["receipt"]["ticks"].as_u64().unwrap();
+    let health = x.view["health"].clone();
+
+    x.reopen();
+    x.train(50, 0);
+    assert_eq!(x.view["attack"], 10);
+    assert_eq!(x.view["health"], health);
+    x.act(json!({"kind":"repeat","stage":50,"count":1}));
+    assert_eq!(x.view["receipt"]["wins"], 1);
+    assert!(x.view["receipt"]["ticks"].as_u64().unwrap() < ticks);
+}
+
+#[test]
+fn усиление_атаки_в_защитной_стойке_должно_сохранить_победу_на_этапе_110() {
+    let mut x = Trip::new();
+    for (n, attack, health) in [
+        (10, 1, 0),
+        (20, 0, 0),
+        (30, 2, 0),
+        (40, 1, 0),
+        (50, 0, 0),
+        (60, 2, 0),
+        (70, 1, 2),
+        (80, 0, 4),
+        (90, 1, 0),
+        (100, 1, 0),
+    ] {
+        x.march(n);
+        for _ in 0..attack {
+            x.train(n, 0);
+        }
+        for _ in 0..health {
+            x.train(n, 1);
+        }
+        x.act(json!({"kind":"fight","stage":n}));
+        if n == 40 || n == 80 {
+            x.act(json!({"kind":"advance"}));
+        }
+    }
+    x.march(110);
+    x.act(json!({"kind":"guard","on":true}));
+    assert_eq!(x.view["attack"], 15);
+    x.act(json!({"kind":"fight","stage":110}));
+    assert_eq!(x.view["receipt"]["wins"], 1);
+
+    x.train(110, 0);
+    assert_eq!(x.view["attack"], 16);
+    x.act(json!({"kind":"repeat","stage":110,"count":1}));
+    assert_eq!(x.view["receipt"]["wins"], 1);
+}

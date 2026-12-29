@@ -102,6 +102,7 @@ pub(super) struct Clock {
     pattern: Pattern,
     pub actor: u32,
     recovery: u64,
+    pressure_delay: u64,
     ready: u64,
     pending: Option<Action>,
 }
@@ -112,6 +113,7 @@ impl Clock {
             actor,
             recovery,
             pattern: Pattern::Normal,
+            pressure_delay: 0,
             ready: 0,
             pending: None,
         }
@@ -138,6 +140,11 @@ impl Clock {
             Pattern::Shield { .. } => Threat::Pressure,
         };
         enemy.attack_intent(threat)
+    }
+
+    pub fn with_pressure_delay(mut self, ticks: u64) -> Self {
+        self.pressure_delay = ticks;
+        self
     }
 
     pub fn delayed(mut self, tick: u64) -> Self {
@@ -185,8 +192,12 @@ impl Clock {
         if self.pending.as_ref()?.contact != tick {
             return None;
         }
+        let action = self.pending.take()?;
         self.ready = tick + self.recovery;
-        self.pending.take()
+        if action.intent.is_some_and(|i| i.threat == Threat::Pressure) {
+            self.ready += self.pressure_delay;
+        }
+        Some(action)
     }
 
     pub fn interrupt(&mut self, tick: u64) -> Option<Action> {
