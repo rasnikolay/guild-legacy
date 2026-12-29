@@ -635,8 +635,8 @@ func _link() -> void:
 			chain.append(b)
 	for i in chain.size():
 		var b := chain[i]
-		b.focus_previous = b.get_path_to(chain[maxi(0,i-1)])
-		b.focus_next = b.get_path_to(chain[mini(chain.size()-1,i+1)])
+		b.focus_previous = b.get_path_to(chain[i-1])
+		b.focus_next = b.get_path_to(chain[(i+1) % chain.size()])
 		if b.get_parent() == _drill:
 			continue
 		b.focus_neighbor_left = b.focus_previous

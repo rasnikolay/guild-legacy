@@ -3,7 +3,7 @@ extends Panel
 const UI := preload("../design/ui.gd")
 const Choice := preload("../design/option.gd")
 const Finish := preload("res://r02/forge/fittings.gd")
-const FACES := preload("../lands/guards.svg")
+const Portraits := preload("res://actors/portraits/portraits.gd")
 
 signal section_changed(guests: bool)
 signal selected(id: String)
@@ -56,6 +56,8 @@ func _ready() -> void:
 	_card.add_child(UI.rule())
 	var row := UI.row(UI.GAP)
 	_card.add_child(row)
+	_portrait.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_portrait.mouse_filter = MOUSE_FILTER_IGNORE
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -108,12 +110,8 @@ func notice(text: String, error := false) -> void:
 	retry.visible = error
 
 
-# Та же область атласа, что в окне назначения на землю.
-func _face(id: String) -> AtlasTexture:
-	var face := AtlasTexture.new()
-	face.atlas = FACES
-	face.region = Rect2((id.hash() % 2) * 104, 0, 104, 104)
-	return face
+func _face(id: String) -> Texture2D:
+	return Portraits.get_portrait(int(id))
 
 
 static func available(home: Dictionary, person: Dictionary) -> bool:

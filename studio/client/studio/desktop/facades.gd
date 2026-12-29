@@ -13,7 +13,7 @@ static func paint(b: Button, op: String) -> void:
 	if not b.direction.is_zero_approx():
 		# У края кадра направление к двери остаётся частью той же вывески.
 		var radius := b.size.y * 0.11
-		var middle := Vector2(b.size.x - radius * 2.8, b.size.y / 2)
+		var middle := Vector2(b.size.x - radius * 1.8, radius * 1.8)
 		var tip: Vector2 = b.direction * radius
 		b.draw_polyline(PackedVector2Array([middle - tip + tip.orthogonal(), middle + tip,
 				middle - tip - tip.orthogonal()]), EDGE if b.disabled else GOLD, 2, true)
@@ -21,13 +21,13 @@ static func paint(b: Button, op: String) -> void:
 	if not area.has_area():
 		return
 	var lit := not b.disabled and (b.has_focus() or b.is_hovered())
-	if op in ["gear", "bag"]:
+	if op in ["gear", "bag", "chapters", "tavern"]:
 		if lit:
+			b.draw_rect(area, Color(GOLD, 0.14))
 			b.draw_rect(area, GOLD, false, 2, true)
 		return
 	var width := 156 if op == "begin" else 132
 	var scale := minf(area.size.x / width, minf(1, area.size.y / 108))
-	if op == "chapters": scale = minf(1, area.size.y / 40)
 	b.draw_set_transform(Vector2(b.size.x * 0.5, 0), 0, Vector2.ONE * scale)
 	var trim := GOLD if lit else EDGE
 	match op:
@@ -35,14 +35,10 @@ static func paint(b: Button, op: String) -> void:
 			_gate(b, trim)
 		"progress":
 			_school(b, trim)
-		"tavern":
-			_tavern(b, trim)
 		"trial":
 			b.draw_rect(Rect2(-60, -8, 120, 8), STONE)
 			b.draw_texture_rect(POST, Rect2(-43, -106, 86, 106), false)
 			b.draw_line(Vector2(-60, -8), Vector2(60, -8), trim, 2)
-		"chapters":
-			_arch(b, 23, 16, trim)
 	b.draw_set_transform(Vector2.ZERO)
 
 
@@ -86,20 +82,3 @@ static func _school(b: Button, trim: Color) -> void:
 	for x in [-43, -19, 9, 33]:
 		b.draw_rect(Rect2(x, -53, 10, 48), EDGE)
 	b.draw_rect(Rect2(-54, -6, 108, 6), trim)
-
-
-static func _tavern(b: Button, trim: Color) -> void:
-	var beam := Color("754932")
-	b.draw_rect(Rect2(-52, -64, 104, 64), beam)
-	b.draw_rect(Rect2(24, -98, 15, 44), STONE)
-	var roof := PackedVector2Array([Vector2(-63, -57), Vector2(0, -104), Vector2(63, -57)])
-	b.draw_colored_polygon(roof, Color("9a4c30"))
-	b.draw_polyline(roof, trim, 4, true)
-	b.draw_line(Vector2(-58, -56), Vector2(58, -56), INK, 5)
-	for x in [-35, 35]:
-		b.draw_rect(Rect2(x - 11, -41, 22, 27), INK)
-		b.draw_rect(Rect2(x - 8, -38, 16, 21), GOLD)
-		b.draw_line(Vector2(x, -38), Vector2(x, -17), beam, 3)
-		b.draw_line(Vector2(x - 8, -29), Vector2(x + 8, -29), beam, 3)
-	_arch(b, 18, 26, trim)
-	b.draw_circle(Vector2(0, -76), 8, GOLD)

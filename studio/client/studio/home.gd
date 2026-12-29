@@ -116,7 +116,8 @@ func _ready() -> void:
 	_yard = get_node_or_null("../Outdoors") as Outdoors
 	if _yard:
 		_panorama.changed.connect(_yard.frame_yard)
-	_entrances.store.gui_input.connect(_start_drag)
+	for sign in _entrances.buildings:
+		sign.gui_input.connect(_start_drag)
 	visibility_changed.connect(_panorama.release)
 	_command("map", "Карта", Rect2(48, 548, 136, 48))
 	_buttons.map.hide()
@@ -493,7 +494,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_panorama.release()
 	if event is InputEventMouseMotion and _panorama.drag(event):
-		_entrances.store.dragged = true
+		for sign in _entrances.buildings:
+			if sign.button_pressed:
+				sign.dragged = true
 		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey or not event.pressed:

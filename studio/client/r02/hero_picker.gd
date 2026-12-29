@@ -2,6 +2,8 @@ extends OptionButton
 
 signal requested(request: Dictionary)
 
+const Portraits := preload("res://actors/portraits/portraits.gd")
+var _portrait := TextureRect.new()
 var current := {}
 var _page := ""
 var _confirmed := -1
@@ -15,6 +17,12 @@ func mount(parent: Control, area: Rect2, page: String) -> void:
 	add_theme_font_size_override("font_size", 17)
 	position = area.position
 	size = area.size
+	_portrait.mouse_filter = MOUSE_FILTER_IGNORE
+	_portrait.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	add_child(_portrait)
+	resized.connect(_fit_portrait)
+	theme_changed.connect(_fit_portrait)
 	item_selected.connect(_choose)
 	hide()
 
@@ -22,6 +30,8 @@ func mount(parent: Control, area: Rect2, page: String) -> void:
 func present(home: Dictionary) -> void:
 	clear()
 	current = {}
+	_portrait.texture = null
+	_portrait.hide()
 	_confirmed = -1
 	for hero: Dictionary in home.get("heroes", []):
 		var description := "%s  ·  ур. %s  ·  атака %s  ·  здоровье %s" % [
@@ -48,6 +58,25 @@ func _restore() -> void:
 		text += "  ·  занят"
 	tooltip_text = get_popup().get_item_tooltip(_confirmed)
 	accessibility_name = "Выбор героя. " + tooltip_text
+	_portrait.texture = Portraits.get_portrait(int(current.id))
+	_fit_portrait()
+
+
+# Не меняем область текста OptionButton и ширину раскрывающегося меню.
+# На короткой кнопке и при длинном имени остаётся только штатная надпись.
+func _fit_portrait() -> void:
+	_portrait.hide()
+	if not _portrait.texture or alignment != HORIZONTAL_ALIGNMENT_LEFT or is_layout_rtl(): return
+	var font := get_theme_font("font")
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, get_theme_font_size("font_size")).x
+	var frame := get_theme_stylebox("normal")
+	var arrow := get_theme_icon("arrow", "OptionButton")
+	var right := size.x - frame.get_margin(SIDE_RIGHT) - arrow.get_width() - get_theme_constant("arrow_margin") - 8
+	var side := minf(40, size.y - 8)
+	if side < 32 or frame.get_margin(SIDE_LEFT) + width + 8 > right - side: return
+	_portrait.size = Vector2.ONE * side
+	_portrait.position = Vector2(right - side, (size.y - side) / 2).floor()
+	_portrait.show()
 
 
 func _choose(index: int) -> void:

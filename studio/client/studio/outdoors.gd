@@ -22,11 +22,16 @@ var _transition := 1.0
 var _from: Vector3
 var _sky: Vector3
 var _mix := 0.0
-var _warehouse := preload("res://studio/desktop/warehouse.gd").new()
+var painted_yard := preload("res://studio/desktop/yard/geometry.gd").PAINTED
+var _warehouse: Node2D
 
 
 func _ready() -> void:
-	$Yard.add_child(_warehouse)
+	if painted_yard and home:
+		$Yard.install($A)
+	else:
+		_warehouse = preload("res://studio/desktop/warehouse.gd").new()
+		$Yard.add_child(_warehouse)
 	visibility_changed.connect(_clear_hidden_motion)
 	set_time(0.0)
 
@@ -168,7 +173,8 @@ func _apply() -> void:
 	$Yard.visible = home and $A.visible
 	if $Yard.visible:
 		$Yard.set_environment(seconds, _sky)
-		_warehouse.modulate = Color("7488a8").lerp(Color.WHITE, _sky.x * (1.0 - 0.48 * _sky.y))
+		if _warehouse:
+			_warehouse.modulate = Color("7488a8").lerp(Color.WHITE, _sky.x * (1.0 - 0.48 * _sky.y))
 	$B.visible = _mix > 0.0
 	for layer in [$A, $B, $Sun, $Rain]:
 		if layer != $A and layer != $B or layer.visible:

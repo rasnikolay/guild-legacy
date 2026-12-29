@@ -1,6 +1,10 @@
 extends SceneTree
 
 const Home := preload("res://studio/home.gd")
+const Geometry := preload("res://studio/desktop/yard/geometry.gd")
+const Warehouse := preload("res://studio/desktop/warehouse.gd")
+const Outdoors := preload("res://studio/outdoors.gd")
+const DOORS := {"bag":Warehouse.DOOR, "gear":Geometry.SMITH_DOOR, "tavern":Geometry.TAVERN_DOOR, "chapters":Geometry.GATE_DOOR}
 const UI := preload("res://r02/insignia/interface.gd")
 const VIEW := {
 	"guild":"Дом", "founder":"А", "level":"1", "room":0,
@@ -130,13 +134,42 @@ func _edges() -> void:
 	home._process(1.0)
 
 
-func _door() -> void:
-	home.present(VIEW, true)
+func _hit(point: Vector2, op: String) -> void:
 	sent.clear()
-	var point := home._panorama.view * preload("res://studio/desktop/warehouse.gd").DOOR
 	_mouse(point, true)
 	_mouse(point, false)
-	_expect(sent == ["bag"], "щелчок по двери должен открыть сумку в окне " + str(root.size))
+	_expect(sent == [op] and doors.actions[op].has_focus(), "вход и фокус %s через %s при %s" % [op, point, root.size])
+
+
+func _door() -> void:
+	home.present(VIEW, true)
+	for zoom in [0.8, 1.0, 1.2, 2.0]:
+		_zoom(zoom)
+		var view := home._panorama.view
+		_expect(view.is_equal_approx(Outdoors.yard_transform(zoom)), "исходный вид двора")
+		for op: String in DOORS:
+			var b = doors.actions[op]
+			var point: Vector2 = view * DOORS[op]
+			if Rect2(540, 156, 716, 484).has_point(point):
+				_expect(b.facade.has_point(point - b.position) and b.direction.is_zero_approx(), "проём " + op)
+				_hit(point, op)
+			else:
+				_expect(b.direction.dot(point - b.get_rect().get_center()) > 0, "указатель к двери " + op)
+			_hit(b.get_rect().get_center(), op)
+	home._center(1.0)
+	home._process(1.0)
+
+
+func _under_runs(runs: Dictionary) -> void:
+	var active := runs.duplicate(true)
+	for count in [1, 2]:
+		active.runs = runs.runs.slice(0, count)
+		home.present(active, true)
+		for zoom in [0.8, 0.9, 1.0]:
+			_zoom(zoom)
+			_bounds()
+			_hit(home._panorama.view * Warehouse.DOOR, "bag")
+			_hit(doors.tavern.get_rect().get_center(), "tavern")
 
 
 func _busy_view() -> Dictionary:
@@ -168,12 +201,12 @@ func _clicks() -> void:
 		_key(KEY_ENTER)
 		_expect(sent == [op], "Enter должен повторить действие фасада " + op)
 	for zoom in [0.8, 1.0, 2.0]:
-		_zoom(zoom)
-		var point := preload("res://studio/outdoors.gd").yard_transform(zoom) * Vector2(1000, 296)
-		sent.clear()
-		_mouse(point, true)
-		_mouse(point, false)
-		_expect(sent == ["gear"], "фасад должен открывать выбор вещи")
+		home._center(zoom)
+		home._process(1.0)
+		var before := home._panorama.view
+		_expect(before.is_equal_approx(Outdoors.yard_transform(zoom)), "исходный вид перед перетаскиванием")
+		var point := before * Vector2(1000, 296)
+		_hit(point, "gear")
 		sent.clear()
 		_mouse(point, true)
 		_mouse(point, false, true)
@@ -185,6 +218,10 @@ func _clicks() -> void:
 		root.push_input(motion, true)
 		_mouse(point, false)
 		_expect(sent.is_empty(), "отмена и перетаскивание не должны открывать вход")
+		var after := home._panorama.view
+		_expect(is_equal_approx(after.origin.x - before.origin.x, 0.0 if zoom == 0.8 else 18.0), "сдвиг с фасада")
+		_hit(after * Vector2(1000, 296), "gear")
+		sent.clear()
 	_key(KEY_F3)
 	_expect(sent.is_empty() and doors.gate.has_focus(), "F3 должен только поставить фокус на ворота")
 	_key(KEY_TAB, true)
@@ -259,6 +296,7 @@ func _run() -> void:
 				home._switch_weather()
 			print("GL_DESKTOP_SIZE ", root.size, " ", factor, " ", home.size, " ", root.get_final_transform() * doors.gate.get_global_rect())
 			_door()
+			_under_runs(runs)
 	_clicks()
 	_layers()
 	if not failed and not errors.failed:

@@ -3,6 +3,7 @@ extends Control
 signal requested(request: Dictionary)
 signal travel(destination: String, goal: Dictionary)
 signal closed()
+signal catalog_requested()
 signal drill_requested()
 signal bonuses_requested()
 signal pairs_requested()
@@ -78,6 +79,8 @@ var _commit: Button
 var _back: Button
 var _map: Button
 var _sets: Button
+var _destination := "К развитию"
+var _study := preload("res://r02/progress/study_card.gd").new()
 
 
 func _ready() -> void:
@@ -89,6 +92,9 @@ func _ready() -> void:
 	var background := ColorRect.new()
 	background.color = Color("#101e26")
 	_place(background, Rect2(0, 0, 1280, 720))
+	add_child(_study)
+	_study.hide()
+	_study.catalog.pressed.connect(catalog_requested.emit)
 	var heading := _label("Умения", Rect2(40, 16, 158, 52), 26, GOLD)
 	Interface.label(heading,"title")
 	heroes.mount(self, Rect2(202, 20, 370, 46), "progress")
@@ -121,7 +127,7 @@ func _ready() -> void:
 		_choices.append(button)
 	_mastery = _label("", Rect2(40, 313, 574, 93), 15, PALE, true)
 	_drill_link = _button("Ветвь Размаха", Rect2(40,358,574,44), drill_requested.emit)
-	_label("Сохранённые наборы", Rect2(40, 408, 278, 30), 18, GOLD)
+	var sets_heading := _label("Сохранённые наборы", Rect2(40, 408, 278, 30), 18, GOLD)
 	pairs_button = _button("Связки наборов", Rect2(330, 406, 284, 34), pairs_requested.emit)
 	for i in 2:
 		var panel := RichTextLabel.new()
@@ -167,6 +173,7 @@ func _ready() -> void:
 	_tree.picked.connect(_show_card)
 	_tree.closed.connect(_leave_guild_tree)
 	_tree.intent.connect(_guild_action)
+	_study.setup(self, [heading, sets_heading, _sets, _overview, pairs_button] + _arrows + _tabs + _comparisons)
 
 
 func _place(node: Control, rect: Rect2) -> void:
@@ -225,8 +232,10 @@ static func category_for(view: Dictionary, action: Dictionary) -> String:
 	return category if category in CATEGORIES else ""
 
 
-func present(view: Dictionary, account: Dictionary, target: String) -> void:
+func present(view: Dictionary, account: Dictionary, target: String, destination := "К развитию", study := false) -> void:
 	_restore_controls()
+	_study.set_active(study)
+	_destination = destination
 	_direct = false
 	_group_origin = ""
 	_view = view
@@ -487,7 +496,12 @@ func _render(message: String) -> void:
 	pairs_button.disabled = reviewing or _pending
 	_back.disabled = _pending
 	_back.visible = not reviewing
-	_back.tooltip_text = "К узлу гильдии · Esc" if not _group_origin.is_empty() else "К развитию · Esc"
+	var destination := _destination
+	if not _previous_node.is_empty():
+		destination = "К предыдущему умению"
+	elif not _group_origin.is_empty():
+		destination = "К узлу гильдии"
+	_back.tooltip_text = destination + " · Esc"
 	_back.accessibility_name = _back.tooltip_text
 	_preview.text = "Отмена · Esc" if reviewing else "Проверить выбор"
 	_commit.text = "Открыть первые умения" if selected == "training" else "Подтвердить"
@@ -503,6 +517,21 @@ func _render(message: String) -> void:
 			_preview.disabled = true
 	_commit.visible = reviewing
 	_commit.disabled = _pending or not reviewing
+	if _study.visible:
+		_study.present(self, cost)
+		arrange_study()
+
+
+func arrange_study() -> void:
+	if not _study.visible or not is_visible_in_tree() or _actions.is_empty():
+		return
+	var area: Vector2 = get_parent().size
+	if area.x <= 0 or area.y <= 0:
+		return
+	var width := clampf(roundf(720.0 * area.x / area.y), 740, 1280)
+	pivot_offset = size / 2
+	scale = Vector2.ONE * minf(area.x / width, area.y / 720)
+	_study.arrange(self, width, clampf(1.0 / scale.x, 1.0, 1.25))
 
 
 func _distribution(lines: PackedStringArray, reviewing: bool) -> void:
@@ -686,7 +715,7 @@ func _guild_action(id: String, kind: String) -> void:
 
 func _jump(id: String) -> void:
 	for node in get_children():
-		if node != _tree and node is Control:
+		if node != _tree and node != _study and node is Control:
 			node.show()
 	heroes.visible = not heroes.current.is_empty()
 	_category = _group_of(id)

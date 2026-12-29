@@ -21,6 +21,7 @@ var _portrait := Portrait.new()
 var _back := UI.button("Назад", "plain")
 var _heading := UI.label("Школы", "page")
 var _name := UI.label("", "item", UI.GOLD)
+var _level := UI.label("", "text", UI.GOLD)
 var _balance := UI.label("", "text", UI.GOLD)
 var _flags: Array[Button] = []
 var _rows: Array[Button] = []
@@ -32,9 +33,10 @@ var _current := UI.label("", "text", UI.MUTED)
 
 
 func _ready() -> void:
-	for node in [_back, _heading, _portrait, _name, _balance, _title, _detail, _price, _open, _current]:
+	for node in [_back, _heading, _portrait, _name, _level, _balance, _title, _detail, _price, _open, _current]:
 		add_child(node)
 	_back.pressed.connect(closed.emit)
+	_open.focus_entered.connect(_restore)
 	_open.pressed.connect(func(): chosen.emit(selected))
 	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_detail.focus_mode = FOCUS_ALL
@@ -45,6 +47,7 @@ func _ready() -> void:
 	for label in [_name, _balance, _current, _title, _price]:
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.mouse_filter = MOUSE_FILTER_PASS
 	for i in TONES.size():
 		var flag := UI.button("", "plain")
 		add_child(flag)
@@ -64,6 +67,9 @@ func _ready() -> void:
 		_rows.append(row)
 		row.toggle_mode = true
 		row.pressed.connect(_pick_item.bind(i))
+		row.focus_entered.connect(_pick_item.bind(i))
+		row.mouse_entered.connect(_inspect.bind(i))
+		row.mouse_exited.connect(_restore)
 		row.add_child(TextureRect.new())
 		for label in [UI.label("", "text"), UI.label("", "note")]:
 			label.clip_text = true
@@ -101,8 +107,10 @@ func configure(view: Dictionary, account: Dictionary) -> bool:
 func present(view: Dictionary, account: Dictionary, returning := "") -> void:
 	_book = view.skills
 	_portrait.present(account, view.hero_id)
-	_name.text = _portrait._name.text + "   ·   ур. " + view.hero_level
-	_name.tooltip_text = _name.text
+	_name.text = _portrait._name.text
+	_level.text = "Уровень " + view.hero_level
+	_name.tooltip_text = _name.text + " · " + _level.text
+	_name.accessibility_name = _name.tooltip_text
 	_balance.text = "%s золота   ·   %s металла" % [account.gold, account.metal]
 	_balance.tooltip_text = _balance.text
 	var equipped := PackedStringArray()
@@ -136,6 +144,18 @@ func _pick_group(index: int) -> void:
 func _pick_item(index: int) -> void:
 	selected = _groups[_index].ids[index]
 	_render()
+
+
+func _inspect(index: int) -> void:
+	if is_visible_in_tree() and _index < _groups.size() and index < _groups[_index].ids.size():
+		_describe(_actions[_groups[_index].ids[index]])
+		arrange()
+
+
+func _restore() -> void:
+	if is_visible_in_tree() and _actions.has(selected):
+		_describe(_actions[selected])
+		arrange()
 
 
 func _available(action: Dictionary) -> bool:
@@ -186,34 +206,43 @@ func _render() -> void:
 		row.get_child(2).text = state
 		row.get_child(2).add_theme_color_override("font_color", UI.GOOD if action.selected else UI.MUTED)
 		row.accessibility_name = action.title + ". " + state
-		row.tooltip_text = action.title
-	var current: Dictionary = _actions[selected]
-	var opening: bool = selected == _groups[_index].study
+		row.accessibility_description = _description(action) + "\n" + _cost(action)
+	_describe(_actions[selected])
+	_link()
+	arrange()
+
+
+func _describe(current: Dictionary) -> void:
 	_title.text = current.title
 	_title.tooltip_text = current.title
+	_detail.text = _description(current)
+	_detail.scroll_to_line(0)
+	_price.text = _cost(current)
+	_price.add_theme_color_override("font_color", UI.GOOD if current.selected else UI.GOLD)
+	_open.text = "К изучению" if current.id == _groups[_index].study else "К выбору"
+	if not _available(current):
+		_open.text = "Открыть в книге" if current.selected else "К условиям"
+	_open.accessibility_name = _open.text + ". " + current.title
+
+
+func _description(current: Dictionary) -> String:
 	var lines := PackedStringArray([current.effect])
 	if not current.selected:
 		lines.append(current.condition)
 		if not current.reason.is_empty() and not current.reason in lines:
 			lines.append(current.reason)
-	var base: String = Skills.BASE_MOVE.get(selected, selected)
+	var base: String = Skills.BASE_MOVE.get(current.id, current.id)
 	if _book.mastery.has(base) and _actions.has(base):
 		lines.append("Владение · %s  %s" % [_actions[base].title, _book.mastery[base]])
-	_detail.text = "\n\n".join(lines)
-	_detail.scroll_to_line(0)
+	return "\n\n".join(lines)
+
+
+func _cost(current: Dictionary) -> String:
 	if current.selected:
-		_price.text = "Открыто для гильдии" if opening else "Уже выбрано у героя"
-	elif int(current.gold) == 0 and int(current.metal) == 0:
-		_price.text = "Бесплатно"
-	else:
-		_price.text = "Цена   ·   %d золота   ·   %d металла" % [current.gold, current.metal]
-	_price.add_theme_color_override("font_color", UI.GOOD if current.selected else UI.GOLD)
-	_open.text = "К изучению" if opening else "К выбору"
-	if not _available(current):
-		_open.text = "Открыть в книге" if current.selected else "К условиям"
-	_open.accessibility_name = _open.text + ". " + current.title
-	_link()
-	arrange()
+		return "Открыто для гильдии" if current.id == _groups[_index].study else "Уже выбрано у героя"
+	if int(current.gold) == 0 and int(current.metal) == 0:
+		return "Бесплатно"
+	return "Цена   ·   %d золота   ·   %d металла" % [current.gold, current.metal]
 
 
 func _link() -> void:
@@ -286,9 +315,11 @@ func arrange() -> void:
 	_portrait.visible = wide and not _portrait.accessibility_name.is_empty()
 	_portrait.position = Vector2(8, 118)
 	_name.visible = not wide
+	_level.visible = not wide
 	_place(_back, Rect2(pad, 12, 92, 48), 16)
 	_place(_heading, Rect2(pad+106, 8, 148, 56), 28)
-	_place(_name, Rect2(272, 12, w-560, 48), 18)
+	_place(_name, Rect2(260, 3, w-550, 34), 18)
+	_place(_level, Rect2(260, 37, w-550, 30), 16)
 	_place(_balance, Rect2(w-pad-262, 12, 262, 48), 16)
 	var span := floorf((room + 8) / _groups.size())
 	for i in _groups.size():

@@ -148,7 +148,12 @@ func _run() -> void:
 		_key(KEY_A)
 		if not await _store(home): return
 		var point := _pixel(home._entrances.gate)
-		if width == 1280 and not _check(point == Vector2(941,604), "центр ворот при 120% " + str(point)): return
+		if width == 1280:
+			const Geometry := preload("res://studio/desktop/yard/geometry.gd")
+			var door: Vector2 = home._panorama.view * Geometry.GATE_DOOR
+			var bottom: float = home._entrances.FIELD.end.y - home._entrances.gate.size.y / 2
+			if not _check(point == Vector2(roundf(door.x), bottom) and door.y > root.size.y,
+					"вывеска должна остаться внизу над воротами за краем кадра " + str(point)): return
 		if not await _gate(home, page, point, 70): return
 		if not await _return_to(home._entrances.gate): return
 	# Два самостоятельных нажатия в той же точке, без ожидания после открытия.

@@ -182,6 +182,8 @@ func _update_hint() -> void:
 func _enter_focus(button: Button) -> void:
 	_owner = button
 	_keyboard_hint = not button.is_hovered() and not _leaving_hover
+	if _keyboard_hint:
+		_hide_tooltip(get_viewport().gui_get_hovered_control())
 	_update_hint()
 
 
@@ -194,19 +196,46 @@ func _leave_strip(button: Button) -> void:
 	_dismiss_hint()
 	if not is_inside_tree() or not button.is_visible_in_tree() or get_viewport().gui_get_hovered_control() != button:
 		return
-	# Неподвижная мышь оставляет штатную подсказку активной при Tab и Enter.
-	# Закрываем её сразу и сбрасываем ещё не истёкшее ожидание Godot.
-	for child in button.get_children(true):
-		if child is PopupPanel:
-			child.hide()
 	_leaving_hover = true
-	button.hide()
-	button.show()
+	_cancel_mouse_hint(button)
 	set_deferred("_leaving_hover", false)
 
 
+func _hide_tooltip(control: Control) -> void:
+	if not control or not bar.get_parent().is_ancestor_of(control):
+		return
+	for child in control.get_children(true):
+		if child is PopupPanel and child.theme_type_variation == &"TooltipPanel":
+			child.hide()
+
+
+func _cancel_mouse_hint(button: Button) -> void:
+	_hide_tooltip(button)
+	# Скрытие одного окна не отменяет ещё не истёкший таймер Godot.
+	button.hide()
+	button.show()
+
+
+func _cancel_other_hover() -> void:
+	# Указатель может оставаться над другой ячейкой, даже когда фокус
+	# уже у входа в здание. У такой ячейки не будет сигнала focus_exited.
+	var hovered := get_viewport().gui_get_hovered_control() as Button
+	if hovered and hovered.get_parent() == bar and not hovered.has_focus():
+		_cancel_mouse_hint(hovered)
+
+
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.keycode != KEY_ESCAPE:
+	if visible or not bar.is_visible_in_tree():
+		return
+	if event is InputEventMouseMotion and _keyboard_hint:
+		# На самой подсказке можно задержаться, не открывая кнопку под ней.
+		if not _hint.visible or not _hint.get_global_rect().has_point(event.position):
+			_dismiss_hint()
+		return
+	if not event is InputEventKey or not event.pressed:
+		return
+	_cancel_other_hover()
+	if event.keycode != KEY_ESCAPE:
 		return
 	if _owner and _owner.has_focus() and (_hint.visible or is_processing()):
 		_dismiss_hint()
@@ -238,6 +267,8 @@ func _process(delta: float) -> void:
 		_hint_left = maxf(0.0, _hint_left - delta)
 	else:
 		set_process(false)
+		# У вывески под неподвижной мышью мог истечь свой таймер.
+		_hide_tooltip(get_viewport().gui_get_hovered_control())
 		_hint.show()
 
 
@@ -309,6 +340,7 @@ func open() -> void:
 		return
 	_source = get_viewport().gui_get_focus_owner() as Button
 	if not _source or not bar.is_ancestor_of(_source): _source = strip
+	_cancel_other_hover()
 	_leave_strip(_source)
 	_pointer.y = -2
 	show()
