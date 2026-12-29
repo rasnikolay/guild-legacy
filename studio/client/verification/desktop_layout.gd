@@ -150,7 +150,7 @@ func _door() -> void:
 		for op: String in DOORS:
 			var b = doors.actions[op]
 			var point: Vector2 = view * DOORS[op]
-			if Rect2(540, 156, 716, 484).has_point(point):
+			if Rect2(540, 156, 716, 484).has_point(point) or (op == "chapters" and doors.PASSAGE.has_point(point)):
 				_expect(b.facade.has_point(point - b.position) and b.direction.is_zero_approx(), "проём " + op)
 				_hit(point, op)
 			else:

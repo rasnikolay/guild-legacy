@@ -8,6 +8,9 @@ const Art := preload("res://studio/desktop/facades.gd")
 const Signboard := preload("res://studio/design/signboard.gd")
 const TOP := 156
 const FIELD := Rect2(548, TOP, 708, 628 - TOP)
+# Проход между группами управления в координатах холста. На исходной
+# камере проём арки на рисунке занимает x=850…934 и y=637…694.
+const PASSAGE := Rect2(850, 640, 90, 80)
 signal entered(op: String)
 
 class Sign extends Button:
@@ -236,11 +239,16 @@ func _labels() -> void:
 func _arrange() -> void:
 	_labels()
 	var top := maxf(92, _overlay_bottom + 4)
-	var visible_yard := Rect2(540, top, 716, 640 - top)
+	var visible_yard := Rect2(540, top, 716, PASSAGE.position.y - top)
 	var header := Rect2(540, 92, 658, TOP - 92)
 	for b: Sign in buildings:
 		var door := _camera * b.door
-		var piece := (_camera * b.front).intersection(visible_yard)
+		var front := _camera * b.front
+		var piece := front.intersection(visible_yard)
+		if b == gate and PASSAGE.has_point(door):
+			# Только проекция ворот внутри зазора, даже после сдвига камеры.
+			var opening := Rect2(PASSAGE.position.x, top, PASSAGE.size.x, PASSAGE.end.y - top)
+			piece = front.intersection(opening)
 		piece = _uncovered(piece, header, door)
 		for other: Sign in buildings:
 			piece = _uncovered(piece, other.get_rect().grow(4), door)
