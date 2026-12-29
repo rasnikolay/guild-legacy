@@ -127,6 +127,7 @@ func _ready() -> void:
 	$Home.heroes.requested.connect(_send)
 	$Home.requested.connect(_navigate)
 	$Chapters.requested.connect(_send)
+	$Chapters.place_changed.connect(_chapter_place)
 	$Home.chapter_requested.connect(_chapter_map)
 	$Home.lesson_requested.connect(_lesson_requested)
 	$Home._briefing.help_requested.connect(_help_requested)
@@ -196,6 +197,11 @@ func _ready() -> void:
 		return
 	_bridge = ClassDB.instantiate(&"GuildStudio")
 	_send({"op":"init","root":studio_root})
+
+
+func _chapter_place(chapter: int, watching: bool) -> void:
+	if page == "chapters":
+		$Ambience.set_place(("dungeon_%02d" if watching else "chapter_%02d") % chapter)
 
 
 func _open_lands(index: int) -> void:
@@ -2240,7 +2246,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		# При смене кампании не держим прежнее содержание даже на скрытой странице.
 		$Journal.present([])
 	_screens[next].show()
-	$Ambience.set_place("dungeon" if page=="fight" else "home")
+	# Главу и просмотр боя определяет сама страница после выбора этапа.
+	if page != "chapters" and not _return_chapters:
+		$Ambience.set_place("dungeon_01" if page == "fight" else "home")
 	$Ambience.set_paused(false)
 	match page:
 		"chapters":
