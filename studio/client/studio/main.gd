@@ -2782,9 +2782,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				_report_id = answer.view.get("run_id", _report_id)
 			_skill_goal = _route_nodes.get(_report_id, {})
 			var interval: String = $Home.reports.break_text(_report_id, snapshot, answer.view)
+			# Строка может принадлежать snapshot.runs. Поля экрана, включая
+			# ссылку на snapshot, нужны только представлению открытого отчёта.
+			answer.view = answer.view.duplicate()
 			if not interval.is_empty():
-				# Активная строка принадлежит снимку двора. Подпись нужна только открытому итогу.
-				answer.view = answer.view.duplicate()
 				answer.view.break_text = interval
 			$Home.reports.mark(_report_id, snapshot)
 			_report_item = answer.view.get("find_id", "") if answer.view.get("has_find", false) else ""

@@ -8,6 +8,9 @@ const REPORT := {"op":"report","run_id":RUN}
 
 
 class Stub extends Control:
+	var party_origin := {}
+	func advance(_delta: float) -> void: pass
+	func rainfall() -> float: return 0.0
 	func set_place(_id: String) -> void: pass
 	func set_paused(_value: bool) -> void: pass
 	func set_rain(_value: float) -> void: pass
@@ -195,7 +198,7 @@ func _review() -> bool:
 		elif change == "unrelated":
 			row.previous.attempt_id = "99"
 		_game._show_page("receipt",{"home":home,"view":row})
-		if (row.get("review_hero") == "3") != (change == "same"):
+		if row.has("review_hero") or (_receipt._attempt.get("review_hero") == "3") != (change == "same"):
 			return false
 	return true
 
@@ -280,7 +283,7 @@ func _run() -> void:
 	_map.name = "Map"
 	_game.add_child(_receipt)
 	_game.add_child(_map)
-	for id in ["Progress","Ambience","Outdoors"]:
+	for id in ["Progress","Ambience","Outdoors","Chapters"]:
 		var node := Stub.new()
 		node.name = id
 		node.hide()
