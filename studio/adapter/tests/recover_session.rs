@@ -1,4 +1,5 @@
 use guild_studio::{library::Library, session::Session, wire};
+use guild_systems::campaign::ENCOUNTERS;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use tempfile::tempdir;
@@ -76,6 +77,7 @@ fn recover(root: &Path, original: Original<'_>, session: Option<Session>) {
     };
     original.check();
     assert_eq!(menu["home"], json!({}));
+    assert_eq!(menu["view"]["requires_selection"], true);
     let rows = menu["view"]["rows"].as_array().unwrap();
     assert!(rows.iter().all(|row| row["current"] == false));
     let mut matching = rows.iter().filter(|row| row["valid"] == valid);
@@ -89,18 +91,17 @@ fn recover(root: &Path, original: Original<'_>, session: Option<Session>) {
     assert_eq!(bytes(&root.join(SELECTED)), choice);
     original.check();
 
-    let restored = go(
-        &mut s,
-        json!({"op":"confirm_copy","key":copy["key"]}),
-        "home",
-    );
+    let confirm = json!({"op":"confirm_copy","key":copy["key"]});
+    let restored = go(&mut s, confirm.clone(), "home");
+    let selected = library.selected().unwrap();
+    assert!(!before.contains(&selected));
+    assert_eq!(s.request(confirm)["ok"], false);
     drop(s);
     let mut reopened = Session::open(root).unwrap();
     let home = go(&mut reopened, json!({"op":"home"}), "home");
     assert_eq!(home["home"], restored["home"]);
     assert_eq!(home["home"]["revision"], expected.revision.to_string());
-    let selected = library.selected().unwrap();
-    assert!(!before.contains(&selected));
+    assert_eq!(library.selected().unwrap(), selected);
     assert_eq!(library.list().unwrap().len(), before.len() + 1);
     assert_eq!(
         library.slot(&selected).unwrap().read().unwrap(),
@@ -112,17 +113,27 @@ fn recover(root: &Path, original: Original<'_>, session: Option<Session>) {
 fn damage_after_expedition(root: &Path) -> Session {
     let mut s = Session::open(root).unwrap();
     let mut fight = go(&mut s, json!({"op":"begin"}), "fight");
-    for _ in 0..3 {
-        assert!((0..1800).any(|_| s.pulse(4).unwrap()["finished"] == true));
-        fight = s.request(json!({"op":"finish","key":fight["key"]}));
-        assert_eq!(fight["ok"], true, "{}", fight["error"]);
-        if fight["page"] == "receipt" {
-            fs::write(root.join(CURRENT), b"broken").unwrap();
-            return s;
-        }
-        assert_eq!(fight["page"], "fight");
+    for room in 1..=ENCOUNTERS {
+        assert_eq!(fight["home"]["room"], room);
+        assert!((0..1800).any(|_| {
+            let frame = s.pulse(1).unwrap();
+            assert_eq!(frame["finished"], frame["settle"] == true);
+            frame["finished"] == true
+        }));
+        go(&mut s, json!({"op":"settle"}), "run_ack");
+        let next = if room == ENCOUNTERS {
+            "receipt"
+        } else {
+            "fight"
+        };
+        fight = go(&mut s, json!({"op":"finish","key":fight["key"]}), next);
     }
-    panic!("Вылазка не завершилась");
+    assert_eq!(fight["view"]["won"], true);
+    let previous = wire::decode(&fs::read(root.join(BACKUP)).unwrap()).unwrap();
+    assert_eq!(previous.active.unwrap().encounter, ENCOUNTERS);
+    assert!(previous.last.is_none());
+    fs::write(root.join(CURRENT), b"broken").unwrap();
+    s
 }
 
 #[test]
@@ -179,19 +190,48 @@ fn недоступная_запись_выбора_не_должна_помеш
     go(&mut s, json!({"op":"begin"}), "fight");
     drop(s);
     let original = Original::capture(root);
+    let library = Library::open(root).unwrap();
+    let before = library.list().unwrap();
     let selection = root.join(SELECTED);
     fs::create_dir(&selection).unwrap();
     let mut s = Session::open(root).unwrap();
     let menu = go(&mut s, json!({"op":"home"}), "saves");
     let source = &menu["view"]["rows"][0];
     assert_eq!(source["current"], false);
+    // Успешный ответ здесь означает новый список с отказом в открытии.
+    let refused = go(&mut s, json!({"op":"open","key":source["key"]}), "saves");
+    assert_eq!(refused["view"]["requires_selection"], true);
+    assert_eq!(refused["home"], json!({}));
+    assert!(!refused["view"]["message"].as_str().unwrap().is_empty());
+    assert_eq!(refused["view"]["rows"][0]["current"], false);
     assert_eq!(
-        s.request(json!({"op":"open","key":source["key"]}))["ok"],
+        s.request(json!({"op":"backup","key":source["key"]}))["ok"],
         false
     );
+    assert_eq!(s.request(json!({"op":"begin"}))["ok"], false);
+    assert!(s.pulse(1).is_err());
+    assert!(library.selected().is_err());
+    assert_eq!(library.list().unwrap(), before);
+    original.check();
+
+    let refreshed = go(&mut s, json!({"op":"home"}), "saves");
+    assert_eq!(refreshed["home"], json!({}));
+    assert_eq!(refreshed["view"]["requires_selection"], true);
+    let source = &refreshed["view"]["rows"][0];
     let preview = go(&mut s, json!({"op":"backup","key":source["key"]}), "saves");
     let key = &preview["view"]["preview"]["key"];
-    let saved = go(&mut s, json!({"op":"confirm_copy","key":key}), "saves");
+    assert_eq!(library.list().unwrap(), before);
+    original.check();
+    let confirm = json!({"op":"confirm_copy","key":key});
+    let saved = go(&mut s, confirm.clone(), "saves");
+    assert_eq!(saved["home"], json!({}));
+    assert_eq!(saved["view"]["requires_selection"], true);
+    assert!(!saved["view"]["message"].as_str().unwrap().is_empty());
+    assert_eq!(s.request(confirm)["ok"], false);
+    assert!(library.selected().is_err());
+    assert!(selection.is_dir());
+    assert!(!root.join("studio-selected-next").try_exists().unwrap());
+    assert_eq!(library.list().unwrap().len(), before.len() + 1);
     let rows = saved["view"]["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
     assert!(rows.iter().all(|row| row["current"] == false));
@@ -202,10 +242,14 @@ fn недоступная_запись_выбора_не_должна_помеш
     original.check();
 
     fs::remove_dir(selection).unwrap();
-    go(&mut s, json!({"op":"open","key":copy["key"]}), "home");
-    let library = Library::open(root).unwrap();
+    let opened = go(&mut s, json!({"op":"open","key":copy["key"]}), "home");
     let selected = library.selected().unwrap();
-    assert_ne!(selected, "demo");
+    assert!(!before.contains(&selected));
+    let mut restarted = Session::open(root).unwrap();
+    let restored = go(&mut restarted, json!({"op":"home"}), "home");
+    assert_eq!(restored["home"], opened["home"]);
+    assert_eq!(library.selected().unwrap(), selected);
+    assert_eq!(library.list().unwrap().len(), before.len() + 1);
     assert_eq!(
         library.slot(&selected).unwrap().read().unwrap(),
         Some(wire::decode(&original.backup).unwrap())
