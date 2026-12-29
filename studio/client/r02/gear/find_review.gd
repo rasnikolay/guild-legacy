@@ -349,8 +349,11 @@ func _open_stock() -> void:
 	var gear = get_parent()
 	if not is_visible_in_tree() or gear._pending != null or _blocked: return
 	release()
-	gear._display()
-	gear._restore()
+	if gear._board.narrow:
+		gear._show_inventory(true)
+	else:
+		gear._display()
+		gear._restore()
 
 
 func handle(event: InputEvent) -> void:

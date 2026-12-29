@@ -119,6 +119,9 @@ var _rings: Array[Button] = []
 var _inventory_tab: Button
 var _compare_tab: Button
 var _from_grid := false
+# На широком экране стартовый фокус принадлежит первой вещи. Сам по себе
+# он не означает, что при сужении окна человек уже листал сумку.
+var _browsing := false
 var _filter: Button
 var _sort: Button
 var _goal: Button
@@ -488,6 +491,7 @@ func present(view: Dictionary, origin := {}) -> void:
 	if fresh or _pending in [_equip,_forge,_trial,_undo] or _confirmed:
 		_board.inventory_tab = false
 		_from_grid = false
+		_browsing = false
 	_blank = false
 	var focus_id: String = view.get("focus_id","")
 	if not focus_id.is_empty() and (fresh or focus_id != _selected_id or not origin.is_empty()):
@@ -885,6 +889,8 @@ func _controls() -> void:
 	_hold.tooltip_text = "Выбрано №" + _catalog.held if not _catalog.held.is_empty() else "Оставить сравнение при наведении на другие вещи"
 	_filter.text = Stock.FILTERS[_catalog.filter] + " ▾"
 	_sort.text = Stock.SORTS[_catalog.sort] + " ▾"
+	_filter.accessibility_name = "Фильтр · " + Stock.FILTERS[_catalog.filter]
+	_sort.accessibility_name = "Сортировка · " + Stock.SORTS[_catalog.sort]
 	_goal.text = Stock.GOALS[_catalog.goal] + " ▾"
 	for button in [_filter,_sort]:
 		button.disabled = busy or not _catalog.full
@@ -982,7 +988,8 @@ func _active_row() -> Button:
 	if _board.inventory_tab:
 		for row in _rows:
 			if row.visible and row._item.get("id","") == _selected_id: return row
-		return _rows[0] if _rows[0].visible else _filter
+		if _rows[0].visible: return _rows[0]
+		return _filter if _catalog.full else _compare_tab
 	if _board.narrow and _stock: return _compare_tab
 	if _catalog.full:
 		if _stock:
@@ -1024,9 +1031,17 @@ func _cycle(step: int) -> void:
 # позицию страницы, фильтр или удержание при возврате из сравнения.
 func _show_inventory(open: bool, from_grid := false) -> void:
 	if not _board.narrow or _pending != null: return
-	_board.inventory_tab = open
-	_from_grid = from_grid
-	_display()
+	_browsing = open
+	if open != _board.inventory_tab:
+		_board.inventory_tab = open
+		_from_grid = from_grid
+		if from_grid:
+			_display()
+		else:
+			_grid()
+			_board.details.visible = not open and not _catalog.full and not _summary.visible and not _board.fits()
+			_board.refresh_pair()
+			_controls()
 	if open:
 		_restore()
 	elif _stock and _slot in [12,13] and not _catalog.explicit_ring:
@@ -1048,6 +1063,7 @@ func _select_slot(index: int) -> void:
 		if _catalog.explicit_ring: _catalog.ring = index
 	_board.inventory_tab = false
 	_from_grid = false
+	_browsing = false
 	_blank = false
 	_slot = clampi(index, 0, Board.SLOTS.size() - 1)
 	_stock = false
@@ -1056,6 +1072,7 @@ func _select_slot(index: int) -> void:
 
 func _select_visible(index: int) -> void:
 	if _pending != null or not _rows[index].visible: return
+	_browsing = true
 	if _catalog.full:
 		_pick(_rows[index]._item)
 		if _board.inventory_tab:
@@ -1167,7 +1184,7 @@ func _input(event: InputEvent) -> void:
 	if event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
 		return
 	if event.keycode == KEY_ESCAPE:
-		if _pending == null and _board.narrow and _from_grid:
+		if _pending == null and _board.narrow and _from_grid and _origin.is_empty():
 			_show_inventory(true)
 		elif _pending == null and not _board.inventory_tab and not _catalog.held.is_empty() and _origin.is_empty() and _latest.get("focus_id","") != _catalog.held:
 			_clear_hold()
@@ -1360,6 +1377,7 @@ func _move_stock(index: int) -> void:
 	if _catalog.rows.is_empty(): return
 	index = clampi(index,0,_catalog.rows.size()-1)
 	_board.inventory_tab = _board.narrow
+	_browsing = true
 	_from_grid = false
 	_clear_hold()
 	_catalog.start = index - index%_catalog.count
@@ -1430,6 +1448,7 @@ func _menu(kind: String) -> void:
 func _choose(index: int, kind: String) -> void:
 	_catalog.set(kind,index)
 	if kind != "goal":
+		_browsing = true
 		var held := _catalog.held
 		_catalog.refresh()
 		_clear_fit_result()

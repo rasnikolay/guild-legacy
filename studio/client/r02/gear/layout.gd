@@ -113,7 +113,8 @@ func arrange() -> void:
 	var in_grid: bool = focused is Row and focused in g._rows
 	var changed: bool = b.narrow != narrow
 	if changed:
-		b.inventory_tab = narrow and (in_grid or focused in [g._filter,g._sort,g._prev,g._next])
+		var source: Control = g._choice.source if g._choice.visible else focused
+		b.inventory_tab = narrow and ((in_grid and g._browsing) or source in [g._filter,g._sort,g._prev,g._next])
 	b.narrow = narrow
 	b.text_scale = clampf(zoom,1.0,1.25)
 	center(g.size,b,Vector2(820,770) if narrow else Vector2(1280,720))
@@ -169,7 +170,7 @@ func arrange() -> void:
 		var found: bool = stock.reveal(id)
 		if not found: stock.start -= stock.start%stock.count
 		g._grid()
-		if in_grid:
+		if in_grid and (not narrow or b.inventory_tab):
 			var index: int = g._index_of(stock.rows,id) - stock.start
 			if found and index >= 0 and index < stock.count:
 				g._rows[index].grab_focus()
@@ -182,5 +183,5 @@ func arrange() -> void:
 	b.get_node("Details/Text").add_theme_font_size_override("font_size",b.points(18))
 	g._controls()
 	b.refresh_pair()
-	if changed and focused in [g._inventory_tab,g._compare_tab]:
+	if changed and (focused in [g._inventory_tab,g._compare_tab] or (in_grid and narrow and not b.inventory_tab)):
 		g._restore()

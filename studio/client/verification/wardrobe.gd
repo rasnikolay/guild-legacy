@@ -96,6 +96,8 @@ func _stock_route() -> bool:
 	gear.present(view,origin)
 	if not _check(gear._retry.visible and not gear._hold.visible,"сравнение показывает только возврат"): return false
 	if not _tap(gear._review._full): return false
+	if gear._board.narrow and not _check(gear._board.inventory_tab and gear._active_row().has_focus()
+			and gear._active_row()._item.id == TARGET, "Все вещи должны открыть сумку с фокусом на находке"): return false
 	for width in [740,1280,740]:
 		await _resize(width,1.25)
 		if not _check(_visible(gear._retry) and gear._hold.visible == (width == 1280),

@@ -34,6 +34,7 @@ var _pitch := 0
 var _footnote := false
 var _tiles: Array[StyleBoxFlat] = []
 var _score := {}
+var _show_score := false
 var _plates: Array[StyleBoxFlat] = []
 
 
@@ -123,8 +124,8 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 		_text("Collection",Rect2(0,size.y-footer+1,size.x,26),change,17,ink,MID,true)
 		for i in lines.size():
 			_text("Threshold" if i==0 else "NextThreshold",Rect2(0,size.y-23*(lines.size()-i),size.x,23),lines[i],16,Art.PAPER)
-	var show_score := not _score.is_empty() and (affected or not _on_cards(_score))
-	_bottom = int(size.y) - (54 if show_score else 0) - footer
+	_show_score = not _score.is_empty() and (affected or not _on_cards(_score))
+	_bottom = int(size.y) - (54 if _show_score else 0) - footer
 	var lines: Array = Collection.rows(chosen) if affected else chosen.get("comparison",[])
 	var metric: String = "Удар без щита и ОЗ" if affected else chosen.get("metric","")
 	_effects(metric,lines,stock,affected)
@@ -132,12 +133,30 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 	for i in 2:
 		_card(i)
 		for j in _properties.size(): _property(i,j)
-	if show_score:
+	if _show_score:
 		var hint: String = _score.get("hint","")
 		var title_score := "С учётом комплекта" if affected else "Оценка с бонусами"
-		_text("Score",Rect2(6,_bottom,210,48),title_score,18,Art.SOFT,START,false,hint)
-		_values(_score,-1,_bottom,48,true,hint)
+		var ink: Color = TONES.get(_score.tone,Art.PAPER)
+		_text("Before",Rect2(0,_bottom,112,40),_score.before,24,Art.PAPER,MID,true,hint)
+		_text("Score",Rect2(112,_bottom,246,24),title_score,17,Art.SOFT,MID,false,hint)
+		_text("Delta",Rect2(112,_bottom+24,246,26),_score.delta,19,ink,MID,true,hint)
+		_text("After",Rect2(358,_bottom,112,40),_score.after,24,ink,MID,true,hint)
 	queue_redraw()
+
+
+# Общая шкала только для этой пары. Более длинная полоска показывает
+# большую из двух оценок, обе длины берутся из того же ответа адаптера.
+func _score_bars() -> void:
+	if not _score.before.is_valid_int() or not _score.after.is_valid_int(): return
+	var scores := [int(_score.before),int(_score.after)]
+	var peak := maxi(scores[0],scores[1])
+	if peak <= 0 or mini(scores[0],scores[1]) < 0: return
+	for i in 2:
+		var left := Vector2(8 if i == 0 else 366,_bottom+43)
+		var ink: Color = Art.GOLD if i == 0 else TONES.get(_score.tone,Art.PAPER)
+		draw_line(left,left+Vector2.RIGHT*96,UI.RULE,4,true)
+		if scores[i] > 0:
+			draw_line(left,left+Vector2.RIGHT*96*scores[i]/peak,ink,4,true)
 
 
 # Условие входит в ключ. Например, прибавки урона по щиту и по группе
@@ -266,15 +285,13 @@ func _effects(metric: String, lines: Array, stock: bool, affected: bool) -> void
 
 
 func _values(row: Dictionary, index: int, y: int, height: int, stock: bool, hint: String) -> void:
-	var score := index < 0
 	var px := 23 if height >= 44 else 18
-	var before := "Before" if score else "WornValue"+str(index)
-	_text(before,Rect2(220,y,64,height),row.get("before",""),px,Art.PAPER,MID,true,hint)
+	_text("WornValue"+str(index),Rect2(220,y,64,height),row.get("before",""),px,Art.PAPER,MID,true,hint)
 	if not stock: return
 	var ink: Color = TONES.get(row.get("tone",""),Art.PAPER)
 	_text("Arrow"+str(index),Rect2(284,y,32,height),"→",20,Art.SOFT,MID,false,hint)
-	_text("After" if score else "BagValue"+str(index),Rect2(316,y,66,height),row.get("after",""),px,ink,MID,true,hint)
-	_text("Delta" if score else "BagDelta"+str(index),Rect2(386,y,78,height),row.get("delta",""),px-1,ink,END,true,hint)
+	_text("BagValue"+str(index),Rect2(316,y,66,height),row.get("after",""),px,ink,MID,true,hint)
+	_text("BagDelta"+str(index),Rect2(386,y,78,height),row.get("delta",""),px-1,ink,END,true,hint)
 
 
 func _card(index: int) -> void:
@@ -331,6 +348,7 @@ func _card(index: int) -> void:
 
 
 func _draw() -> void:
+	if _show_score: _score_bars()
 	for i in _items.size():
 		var x := RIGHT if i == 1 else 0
 		draw_style_box(_plates[i],Rect2(x,_top,WIDTH,_cards_end-_top))
