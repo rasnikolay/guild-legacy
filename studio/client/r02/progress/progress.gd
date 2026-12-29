@@ -37,6 +37,7 @@ var _prefer_focus := false
 var _skills := Skills.new()
 var _schools := preload("res://r02/progress/schools.gd").new()
 var _school_origin := ""
+var _school_hero := ""
 var _full_book := false
 var _lesson := preload("res://r02/progress/lesson.gd").new()
 var _from_lesson := false
@@ -91,6 +92,7 @@ func _ready() -> void:
 	add_child(_schools)
 	_schools.closed.connect(_close_schools)
 	_schools.chosen.connect(_school_card)
+	_schools.hero_requested.connect(_switch_school_hero)
 	_pairs.hide()
 	add_child(_pairs)
 	_pairs.requested.connect(_pair_request)
@@ -184,12 +186,17 @@ func _fit_sections() -> void:
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
+	var switched: bool = _schools.visible and not _school_hero.is_empty() and _school_hero == view.get("hero_id") \
+			and _school_hero == account.get("hero_id") and account.get("campaign_id") == _account.get("campaign_id")
+	if not _school_hero.is_empty():
+		_schools.set_locked(false)
+	_school_hero = ""
 	var school_card := not _school_origin.is_empty() and _skills.visible and target == _skills.selected
 	if school_card and not _skills._tree.visible and view.get("skill_offer") is Dictionary \
 			and not _skills.matches_card(view, account):
 		_skills.show_error("Герой или условия изменились. Обновите выбор.")
 		return
-	if not school_card or view.get("hero_id") != _view.get("hero_id") or view.get("hero_id") != account.get("hero_id"):
+	if not switched and (not school_card or view.get("hero_id") != _view.get("hero_id") or view.get("hero_id") != account.get("hero_id")):
 		_school_origin = ""
 	_schools.hide()
 	var reviewing: bool = $Page.visible and _from_lesson and _pending and target.is_empty()
@@ -248,6 +255,12 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	_skills.hide()
 	$Page.show()
 	_set_view(view)
+	if switched:
+		if _lesson.schools_enabled:
+			$Page.hide()
+			_schools.present(view, account, _schools.selected, _schools.detailed)
+			return
+		_school_origin = ""
 	_pairs.trial_home = {} if _from_sets else account
 	if context.has("trial_return"):
 		var preset: int = context.trial_return.preset
@@ -441,6 +454,18 @@ func _close_path() -> void:
 	path_closed.emit()
 
 
+func shortcut_available() -> bool:
+	if not is_visible_in_tree() or _pending or _closing or _refreshing or _path_stale or _wrong_hero() \
+			or _selected >= 0 or not get_window().get_embedded_subwindows().is_empty():
+		return false
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is LineEdit or focused is TextEdit or _view.get("skill_offer") is Dictionary:
+		return false
+	if _lesson._pending or _lesson._stale or _lesson._studying or not _lesson._offer.is_empty():
+		return false
+	return $Page.is_visible_in_tree() or _lesson.is_visible_in_tree() or (_schools.is_visible_in_tree() and not _schools.detailed)
+
+
 func can_refresh_live() -> bool:
 	# У рубежей, дерева гильдии и связанных наборов собственный порядок отмены.
 	if not is_visible_in_tree() or _closing or _refreshing or _from_path or _path_stale \
@@ -470,7 +495,7 @@ func _lock_choice() -> void:
 		_lesson._offer = {}
 		_lesson._render("Обновляем условия…")
 	elif _schools.visible:
-		_schools._open.disabled = true
+		_schools.set_locked(true)
 
 
 func refresh_live(home: Dictionary, view: Dictionary) -> void:
@@ -485,7 +510,7 @@ func refresh_live(home: Dictionary, view: Dictionary) -> void:
 		return
 	_refreshing = false
 	_live_focus = null
-	_schools._open.disabled = false
+	_schools.set_locked(false)
 	var draft: String = _options[_selected].effect if _selected >= 0 else ""
 	var scroll: float = _schools._detail.get_v_scroll_bar().value
 	_account = home
@@ -503,7 +528,8 @@ func refresh_live(home: Dictionary, view: Dictionary) -> void:
 				_refresh()
 				break
 	if _schools.visible:
-		_schools.present(_view, home, target)
+		_schools.present(_view, home, target, _schools.detailed)
+		_schools.set_locked(false, _selected >= 0)
 		_schools._detail.get_v_scroll_bar().value = scroll
 	elif _skills.visible:
 		_skills.refresh_live(home, _view)
@@ -682,12 +708,21 @@ func _open_schools() -> void:
 	_school_origin = "lesson" if _lesson.visible else "hero"
 	_stop_transition()
 	_schools.present(_view, _account)
+	_schools.set_locked(false, _selected >= 0)
 	_lesson.hide()
 	$Page.hide()
 
 
+func _switch_school_hero(id: String) -> void:
+	if not _schools.visible or _pending or _closing or _path_stale or _selected >= 0 or id == _view.hero_id:
+		return
+	_school_hero = id
+	_schools.set_locked(true, false, true)
+	_change_hero({"op":"select_hero", "id":id, "page":"progress"})
+
+
 func _school_card(id: String) -> void:
-	if not _schools.visible or _path_stale or _pending or _closing or id != _schools.selected:
+	if not _schools.visible or not _schools.detailed or _path_stale or _pending or _closing or id != _schools.selected:
 		return
 	_full_book = false
 	_schools.hide()
@@ -769,7 +804,8 @@ func _returns_to_schools() -> bool:
 
 func _return_to_bonus() -> void:
 	if _returns_to_schools():
-		_schools.present(_view, _account, _skills.selected)
+		_schools.present(_view, _account, _skills.selected, true)
+		_schools.set_locked(false, _selected >= 0)
 		return
 	_school_origin = ""
 	if _from_path and _milestones.visible:
@@ -824,12 +860,17 @@ func _set_view(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	if not _school_hero.is_empty():
+		_school_hero = ""
+		_schools.set_locked(false)
+		_pending = false
+		_close_schools()
 	_refresh_drill = {}
 	if _refreshing:
 		_refreshing = false
 		_live_focus = null
 		_pending = false
-		_schools._open.disabled = false
+		_schools.set_locked(false)
 		if _schools.visible:
 			_close_schools()
 		_path_stale = true
@@ -1030,7 +1071,9 @@ func _input(event: InputEvent) -> void:
 			_skills._pending = false
 			_skills.leave()
 		elif _schools.visible:
-			_close_schools()
+			_schools.leave()
+			if _schools.visible:
+				_pending = true
 			return
 		elif _lesson.visible:
 			_lesson._pending = false
@@ -1045,7 +1088,8 @@ func _input(event: InputEvent) -> void:
 	if _schools.visible:
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
-			_close_schools()
+			if _school_hero.is_empty():
+				_schools.leave()
 		return
 	if _lesson.visible:
 		if not _lesson.heroes.has_menu_input(event) and event.is_action_pressed(&"ui_cancel"):
@@ -1118,7 +1162,8 @@ func _visibility_changed() -> void:
 	else:
 		_refreshing = false
 		_live_focus = null
-		_schools._open.disabled = false
+		_school_hero = ""
+		_schools.set_locked(false)
 		_lesson.clear()
 		_schools.hide()
 		_school_origin = ""

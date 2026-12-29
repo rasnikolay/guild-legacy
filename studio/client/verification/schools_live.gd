@@ -35,7 +35,7 @@ func _fresh(remaining: int) -> bool:
 func _first_school() -> bool:
 	if not await _depart(0,game.snapshot.founder_id) or not await _open_progress(): return false
 	_click(lesson._schools)
-	_key(KEY_DOWN)
+	_key(KEY_ENTER)
 	_key(KEY_DOWN)
 	if not _check(school.visible and school.selected == "sweep" and not lesson._busy.is_empty()
 			and not school._actions.training.available, "вылазка до первой победы"): return false
@@ -43,6 +43,8 @@ func _first_school() -> bool:
 	if not _check(school.visible and school.selected == "sweep" and school._rows[1].has_focus()
 			and school._actions.training.available and "5 золота" in school._balance.text
 			and "2 металла" in school._balance.text, "первая победа должна обновить открытую школу"): return false
+	_key(KEY_ESCAPE)
+	if not _check(school._flags[0].has_focus() and not school.detailed, "Возврат к печати после расчёта"): return false
 	_key(KEY_ESCAPE)
 	if not _check(lesson._schools.has_focus() and lesson._busy.is_empty() and not lesson.heroes.disabled
 			and not lesson._apply.disabled and "5 золота" in lesson._cash.text, "герой и цена после Esc"): return false
@@ -55,6 +57,7 @@ func _two_groups() -> bool:
 	if not await _open_progress(): return false
 	_click(lesson._other)
 	_click(progress.get_node("%Skills"))
+	_click(school._circle.enter)
 	_click(school._rows[0])
 	_click(school._open)
 	await process_frame
@@ -112,6 +115,7 @@ func _stale_payment() -> bool:
 	_key(KEY_ESCAPE)
 	if not _check(school.visible and school._rows[0].has_focus(), "сохранён вход из школы"): return false
 	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
 	if not _check(progress.get_node("%Skills").has_focus(), "возврат на лист героя"): return false
 	_key(KEY_ESCAPE)
 	return await _return_to(yard._buttons.progress)
@@ -120,6 +124,16 @@ func _stale_payment() -> bool:
 func _wrong_person() -> bool:
 	if not await _open_progress(): return false
 	_click(lesson._schools)
+	_key(KEY_RIGHT)
+	_click(school._heroes[1])
+	if not await _page("progress"): return false
+	if not _check(school.visible and not school.detailed and school._active == 1 and school._flags[1].has_focus()
+			and progress._view.hero_id == game.snapshot.heroes[1].id, "Смена героя на круге сохраняет школу"): return false
+	_click(school._flags[0])
+	_click(school._heroes[0])
+	if not await _page("progress"): return false
+	if not _check(school.visible and school.detailed and school._active == 0 and school._rows[0].has_focus()
+			and progress._view.hero_id == game.snapshot.founder_id, "Медальон меняет героя на экране знамён"): return false
 	_click(school._rows[1])
 	_click(school._open)
 	await process_frame
@@ -154,6 +168,7 @@ func _wrong_person() -> bool:
 	if not await _page("progress"): return false
 	if not _check(book.selected == "sweep" and not book._refresh and not book._commit.visible
 			and book._hero_id == id and not book._actions.sweep.selected, "новое чтение без применения"): return false
+	_key(KEY_ESCAPE)
 	_key(KEY_ESCAPE)
 	_key(KEY_ESCAPE)
 	for direction in [KEY_DOWN,KEY_UP]:
