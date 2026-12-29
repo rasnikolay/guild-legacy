@@ -21,6 +21,7 @@ mod company;
 pub(crate) mod decisions;
 mod grants;
 mod journal;
+mod lands;
 pub(crate) mod moments;
 mod options;
 mod pairs;
@@ -158,6 +159,12 @@ struct Body {
         deserialize_with = "chapters::present"
     )]
     chapters: Option<chapters::Saved>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lands::present"
+    )]
+    lands: Option<lands::Saved>,
     #[serde(default, skip_serializing_if = "SavedTrails::empty")]
     trails: SavedTrails,
     #[serde(default, skip_serializing_if = "SavedTempo::empty")]
@@ -650,6 +657,7 @@ impl Body {
             ),
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
             chapters: chapters::Saved::capture(&state.trails.chapters),
+            lands: lands::Saved::capture(state.trails.lands),
             trails: SavedTrails::default(),
             atlas: Some(atlas::Atlas::capture(&state.trails)),
             plans: atlas::Plans::capture(state),
@@ -821,6 +829,11 @@ impl Body {
         state.trails.chapters = self
             .chapters
             .map(chapters::Saved::restore)
+            .transpose()?
+            .unwrap_or_default();
+        state.trails.lands = self
+            .lands
+            .map(lands::Saved::restore)
             .transpose()?
             .unwrap_or_default();
         state.trails.company.companions = companions;
@@ -1041,7 +1054,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     let extended = envelope.format == EXTENDED_FORMAT;
     outfits::check_width(&envelope.body.loadouts, extended)?;
     if envelope.format < FORMAT
-        && (envelope.body.chapters.is_some()
+        && (envelope.body.lands.is_some()
+            || envelope.body.chapters.is_some()
             || envelope.body.storage_hold
             || envelope.body.preset.is_some()
             || envelope.body.workshop.is_some()

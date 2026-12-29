@@ -33,6 +33,20 @@ pub struct Locks {
 }
 
 impl Locks {
+    // Караул занимает героя, но не резервирует вещи как добычу похода.
+    pub(crate) fn add_guards(
+        &mut self,
+        guards: impl Iterator<Item = HeroId>,
+    ) -> Result<(), &'static str> {
+        for hero in guards {
+            if self.heroes.contains(&hero) {
+                return Err("Спутник уже занят.");
+            }
+            self.heroes.push(hero);
+        }
+        Ok(())
+    }
+
     /// Не учитываем камеру, паузу и лимит новых назначений. Для каждого
     /// сохранённого строя сверяем точный набор вещей, включая повторы ID.
     pub fn collect<'a>(

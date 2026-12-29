@@ -14,6 +14,7 @@ pub struct Reward {
 
 #[derive(Default, Debug, Clone, Eq, PartialEq)]
 pub struct Trails {
+    pub lands: crate::lands::Lands,
     pub chapters: crate::chapters::Road,
     pub history: History,
     pub company: crate::campaign::company::Company,

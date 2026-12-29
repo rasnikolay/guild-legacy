@@ -652,7 +652,7 @@ impl State {
         self.validate().map_err(Error::Invalid)
     }
 
-    fn check_remaining_writes(&self) -> Result<(), Error> {
+    pub(crate) fn check_remaining_writes(&self) -> Result<(), Error> {
         for id in self.run_ids() {
             let point = self.context(id).ok_or(Error::StaleResult)?.point;
             let remaining = point.remaining_writes().ok_or(Error::StaleResult)?;

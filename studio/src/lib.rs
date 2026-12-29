@@ -16,6 +16,7 @@ pub mod growth;
 pub mod ids;
 pub mod inventory;
 pub mod journey;
+pub mod lands;
 pub mod loadouts;
 pub mod party_encounter;
 pub mod party_state;

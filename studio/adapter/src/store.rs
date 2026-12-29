@@ -352,6 +352,11 @@ impl Store {
                 )
             })?;
         }
+        if current.trails.lands == Default::default() && next.trails.lands != Default::default() {
+            self.preserve("studio-before-lands.glstudio", &current, &bytes, |s, _| {
+                s.trails.lands == Default::default()
+            })?;
+        }
         if current.trails.chapters == Default::default()
             && next.trails.chapters != Default::default()
         {

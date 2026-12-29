@@ -83,6 +83,12 @@ impl State {
     }
 
     pub fn locks(&self) -> Result<Locks, &'static str> {
+        let mut locks = self.expedition_locks()?;
+        locks.add_guards(self.trails.lands.guards())?;
+        Ok(locks)
+    }
+
+    fn expedition_locks(&self) -> Result<Locks, &'static str> {
         let roster = self.roster()?;
         let runs = &self.trails.company.runs;
         if self.active.is_some() && runs.is_empty() {
@@ -140,6 +146,7 @@ impl State {
             p.validate(self)?;
         }
         self.skills.validate_roster(&self.loadouts, &roster)?;
+        self.trails.lands.validate(self)?;
         self.validate_runs(&roster)?;
         self.validate_mission()?;
         self.validate_pairs()?;

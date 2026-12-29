@@ -23,6 +23,7 @@ fn needs_current(s: &State) -> Result<bool, String> {
     let t = &s.trails;
     let c = &t.company;
     Ok(s.inventory.extended()
+        || t.lands != Default::default()
         || t.chapters != Default::default()
         || t.history.started.is_some_and(|k| k.version > 6)
         || t.history.wins.keys().any(|k| k.version > 6)

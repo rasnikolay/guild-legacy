@@ -583,3 +583,47 @@ fn расширенный_склад_без_глав_должен_остатьс
     let state = wire::decode(&wire::encode(&state).unwrap()).unwrap();
     assert!(needs_current(&state).unwrap());
 }
+
+mod lands {
+    use super::*;
+    use guild_systems::lands::Action;
+
+    fn import(with_guard: bool) -> String {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("copy.glstudio");
+        let mut state = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let hero = HeroId::new(2).unwrap();
+        state = state
+            .apply(state.revision, Command::Company(Change::Join(hero)))
+            .unwrap()
+            .unwrap();
+        if with_guard {
+            state = state
+                .apply_land(state.revision, 100, Action::Assign(0, hero))
+                .unwrap()
+                .unwrap();
+        }
+        transfer::export_new(&path, &state).unwrap();
+        let mut game = Session::open(tmp.path()).unwrap();
+        game.request(json!({"op":"saves"}));
+        let show = game.request(json!({"op":"preview","path":path}));
+        let token = &show["view"]["preview"]["key"];
+        assert!(token.is_string(), "{:?}", show["error"]);
+        assert_eq!(
+            game.request(json!({"op":"confirm_copy","key":token}))["page"],
+            "home"
+        );
+        let reopened = Session::open(tmp.path()).unwrap();
+        assert_eq!(reopened.state, state);
+        reopened.profiles.selected
+    }
+
+    #[test]
+    fn импорт_земель_без_глав_должен_выбрать_новый_формат() {
+        assert!(import(true).starts_with("next-"));
+    }
+    #[test]
+    fn импорт_без_земель_должен_оставить_прежний_формат() {
+        assert!(import(false).starts_with("slot-"));
+    }
+}
