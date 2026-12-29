@@ -1004,7 +1004,12 @@ func _toggle_details() -> void:
 		return
 	var description: String = _board.get_node("Details/Text").text
 	if _summary.visible: description = _summary.text + "\n\n" + description
+	# При Enter мышь остаётся на подписи сравнения. Снимаем наведение
+	# до открытия окна и возвращаем карточки под ним в том же кадре.
+	var shown := _board.pair.visible
+	_board.pair.hide()
 	_choice.explain(_more,Board.SLOTS[_slot],description)
+	_board.pair.visible = shown
 
 
 func _input(event: InputEvent) -> void:
