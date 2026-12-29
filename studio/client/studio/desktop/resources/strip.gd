@@ -20,6 +20,7 @@ var rates := {}
 var icons := {}
 var planned := {}
 var pins: Array[String] = []
+var pin_slots := Ledger.NAMES.size() - 1
 var data: Ledger
 var unit := 1.0
 var _people_sign: TextureRect
@@ -69,8 +70,11 @@ func _choose(key: String) -> void:
 
 func order() -> Array:
 	var result := ["gold"]
-	for key in pins:
-		if key != "gold": result.append(key)
+	# Когда все закрепления не помещаются, сразу показываем последние.
+	# При расширении восстанавливаем порядок без изменения самого списка.
+	var hidden := maxi(0, pins.size() - pin_slots)
+	result.append_array(pins.slice(hidden))
+	result.append_array(pins.slice(0, hidden))
 	for key: String in Ledger.NAMES:
 		if key not in result: result.append(key)
 	return result
@@ -154,10 +158,11 @@ func arrange() -> void:
 		right -= 8
 	var start := people.get_rect().end.x + 6
 	var space := right - start
-	var keys := order()
 	# При 125 % на холсте 1280 оставляем место восьми ячейкам.
 	var minimum := 116 if compact else (81 if unit > 1.15 else 87)
-	var slots := clampi(floori(space / (minimum * unit)), 1, keys.size())
+	var slots := clampi(floori(space / (minimum * unit)), 1, Ledger.NAMES.size())
+	pin_slots = slots - 1
+	var keys := order()
 	# Оставляем запас для двух строк и значка, когда холст сжат до 740.
 	var width := space / slots
 	for i in keys.size():
