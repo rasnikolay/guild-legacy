@@ -1,11 +1,11 @@
 extends Control
 
+const Faces := preload("res://actors/portraits/portraits.gd")
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Nav := preload("res://studio/navigation.gd")
 # Используем тот же подтверждённый снимок, что и выбор героя.
-class GearPicker:
-	extends Button
+class GearPicker extends ItemUI.Action:
 
 	var portrait_data := {}
 	var selected := -1
@@ -25,11 +25,24 @@ class GearPicker:
 			var hero: Dictionary = roster[i]
 			if hero.id != home.get("hero_id"): continue
 			selected = i
-			text = "№%s · %s · ур. %s ▾" % [hero.id, hero.name, hero.level]
+			icon = Faces.get_portrait(int(hero.id)) if roster.size() == 1 else null
 			tooltip_text = describe(hero)
 			accessibility_name = "Выбор героя. " + tooltip_text
 			break
 		visible = selected >= 0
+		fit_caption()
+
+	func fit_caption() -> void:
+		if selected < 0: return
+		var hero: Dictionary = portrait_data.heroes[selected]
+		var suffix := " · ур. %s ▾" % hero.level
+		var caption := Portrait.display_name(hero,portrait_data.heroes)
+		var room := size.x - get_theme_stylebox("normal").get_minimum_size().x
+		if icon != null: room -= get_theme_constant("icon_max_width")+4
+		var face := get_theme_font("font")
+		if face.get_string_size(caption+suffix,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x > room:
+			caption = "№%s" % hero.id
+		text = caption+suffix
 
 
 var heroes := GearPicker.new()
@@ -144,7 +157,8 @@ func _ready() -> void:
 		row.focus_entered.connect(_hover.bind(i))
 	_setup(heroes,Rect2(),_hero_menu)
 	heroes.hide()
-	GuildUI.button(heroes,"secondary")
+	heroes.expand_icon = true
+	ItemUI.style(heroes,"normal")
 	heroes.clip_text = true
 	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heroes.add_theme_font_size_override("font_size",17)
@@ -191,6 +205,10 @@ func _ready() -> void:
 	_next = _action("»", Rect2(568, 102, 44, 44), _turn_page.bind(1))
 	_prev.tooltip_text = "Предыдущая часть склада · PgUp"
 	_next.tooltip_text = "Следующая часть склада · PgDn"
+	_prev.accessibility_name = _prev.tooltip_text
+	_next.accessibility_name = _next.tooltip_text
+	for action: Button in [_hold,_trial,_pin,_more,_collections,_others,_prev,_next]:
+		ItemUI.style(action,"plain")
 	_bar.focus_mode = Control.FOCUS_NONE
 	_board.details.add_child(_wearer)
 	_wearer.position = Vector2(664, 162)
@@ -228,26 +246,19 @@ func _setup(button: Button, box: Rect2, handler: Callable) -> void:
 	button.focus_mode = Control.FOCUS_ALL
 	button.pressed.connect(handler)
 	button.focus_entered.connect(_remember.bind(button))
-	if button is Row:
-		GuildUI.button(button, "secondary")
 
 
 func _surface(button: Button, marked: bool) -> void:
-	button.remove_theme_stylebox_override("normal")
-	if marked:
-		var frame := button.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
-		if frame != null:
-			frame.bg_color = Color("#35352e")
-			frame.border_color = Art.GOLD
-			button.add_theme_stylebox_override("normal", frame)
+	ItemUI.style(button,"selected" if marked else "tab")
 
 
 func _action(title: String, box: Rect2, handler: Callable, primary: bool = false) -> Button:
-	var button := Button.new()
+	var button := ItemUI.Action.new()
 	_setup(button, box, handler)
 	button.text = title
 	button.clip_text = true
-	GuildUI.button(button, "primary" if primary else "secondary")
+	button.set_meta("guild_role","primary" if primary else "secondary")
+	ItemUI.style(button,"primary" if primary else "normal")
 	return button
 
 
@@ -711,7 +722,6 @@ func _display(notice: String = "") -> void:
 	var count := _items().size()
 	for i in _slots.size():
 		_slots[i].configure(i, Board.SLOTS[i], _worn(i), i == _slot)
-		_surface(_slots[i], i == _slot)
 	_bar.visible = not _catalog.full and count > PAGE
 	_bar.set_block_signals(true)
 	_bar.max_value = maxi(PAGE, count)
@@ -796,6 +806,11 @@ func _controls() -> void:
 	_back.disabled = _pending == _back or (busy and not _origin.is_empty())
 	_pin.text = "Открепить" if item.get("pinned", false) else "Закрепить"
 	_equip.text = "Надеть" if _stock or item.is_empty() else ("Снять" if removable else "Надето")
+	if _stock and not _equip.disabled:
+		var name_short: String = item.get("short","")
+		if name_short.is_empty(): name_short = item.get("name","")
+		if not name_short.is_empty() and name_short.length() <= 24:
+			_equip.text += " · " + name_short
 	if not _shortcut.is_empty():
 		_equip.disabled = busy or conflict
 		_equip.text = "В какой набор?" if _shortcut.has("choices") else "В набор %d…" % (_shortcut.index + 1)
@@ -803,8 +818,8 @@ func _controls() -> void:
 	_forge.text = "В кузницу"
 	_more.text = "Подробнее"
 	if _catalog.full:
-		_prev.visible = true
-		_next.visible = true
+		_prev.visible = _catalog.rows.size() > _catalog.count
+		_next.visible = _prev.visible
 		_prev.disabled = busy or _catalog.start == 0
 		_next.disabled = busy or _catalog.start + _catalog.count >= _catalog.rows.size()
 	for i in 2:
@@ -815,7 +830,11 @@ func _controls() -> void:
 		_message("Выберите, какое кольцо заменить.",Art.GOLD)
 	for button in _party:
 		button.disabled = busy
+	_board.paged = _prev.visible
 	_board.has_retry = _retry.visible
+	_board.hint = ""
+	if _stock and _catalog.full:
+		_board.hint = "Щелчок удержит сравнение" if _catalog.held.is_empty() else "Сравнение удержано"
 	_hold.visible = _catalog.full and not _review.visible and not (_board.narrow and _retry.visible)
 	_hold.disabled = busy or not _stock
 	_hold.text = "Отпустить" if not _catalog.held.is_empty() else "Удержать"
@@ -1043,7 +1062,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		_reset_effect()
-		var bag := Rect2(0,550,332,162) if _board.narrow else Rect2(405,170,355,400)
+		var bag := Rect2(0,550,332,162) if _board.narrow else Rect2(470,170,294,354)
 		if _catalog.full and bag.has_point(_board.get_local_mouse_position()) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			get_viewport().set_input_as_handled()
 			var next: bool = event.button_index == MOUSE_BUTTON_WHEEL_DOWN
@@ -1139,15 +1158,20 @@ func _refresh_party() -> void:
 	_board.role = ""
 	for i in roster.size():
 		if roster[i].id == _sets.hero_id:
-			_board.member = 0 if i == 0 else 1 + (i-1)%2
+			_board.member = i
 			var role: Variant = roster[i].get("role")
 			if role is Dictionary: _board.role = role.get("title","")
+	_board.portrait.update_hero(heroes.portrait_data,_sets.hero_id,_board.role,_reduced_motion)
+	_board.solo = roster.size() <= 1
 	for i in _party.size():
 		var tab := _party[i]
-		tab.visible = i < roster.size()
+		tab.visible = not _board.solo and i < roster.size()
 		if tab.visible:
 			var person: Dictionary = roster[i]
 			tab.text = Portrait.display_name(person,roster)
+			tab.icon = Faces.get_portrait(int(person.id))
+			tab.expand_icon = true
+			tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			tab.tooltip_text = "№%s · %s · ур. %s" % [person.id,person.name,person.level]
 			tab.accessibility_name = tab.tooltip_text
 			_surface(tab,person.id == _sets.hero_id)
@@ -1159,12 +1183,14 @@ func _hero_menu() -> void:
 	var values := []
 	var ids := []
 	for hero: Dictionary in heroes.portrait_data.heroes:
-		values.append("%s · ур. %s · №%s" % [hero.name,hero.level,hero.id]
+		values.append("№%s · %s · ур. %s" % [hero.id,hero.name,hero.level]
 			+ (" · занят" if not hero.busy_reason.is_empty() else ""))
 		ids.append(hero.id)
 	_choice.choose(heroes,"Выбор героя",values,heroes.selected,_choose_hero.bind(ids))
 	for i in ids.size():
 		var description := heroes.describe(heroes.portrait_data.heroes[i])
+		# В видимой строке номер идёт первым, с клавиатуры ищем по имени.
+		_choice.buttons[i].set_meta("name",heroes.portrait_data.heroes[i].name)
 		_choice.buttons[i].tooltip_text = description
 		_choice.buttons[i].accessibility_description = description
 
@@ -1200,7 +1226,6 @@ func _grid() -> void:
 			var entry: Dictionary = source[i+start]
 			var marked: bool = _stock and entry.get("id","") == _selected_id
 			row.configure(int(entry.get("slot",_slot)),"",entry,marked)
-			_surface(row,marked)
 
 
 func _clear_hold() -> void:

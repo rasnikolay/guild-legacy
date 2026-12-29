@@ -68,7 +68,7 @@ static func button_size(button: Button, base: int, factor: float) -> void:
 	var points := roundi(base * factor)
 	var font := button.get_theme_font("font")
 	var available := button.size - button.get_theme_stylebox("normal").get_minimum_size()
-	if button.icon != null: available.x -= 24
+	if button.icon != null: available.x -= button.get_theme_constant("icon_max_width")+4
 	while points > 15 and (font.get_height(points) > available.y or
 			font.get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x > available.x):
 		points -= 1
@@ -80,10 +80,22 @@ func size_actions() -> void:
 	var g = host
 	if g._review.visible: return
 	var factor: float = g._board.text_scale
+	var narrow: bool = g._board.narrow
+	if g._board.solo:
+		place(g.heroes,Rect2(270,12,212,46) if narrow else Rect2(478,10,300,50))
+	else:
+		place(g.heroes,Rect2(336,12,151,46) if narrow else Rect2(708,12,192,46))
+	g.heroes.add_theme_constant_override("icon_max_width",32 if narrow else 40)
+	g.heroes.fit_caption()
+	place(g._retry,Rect2(658,703,150,50) if narrow else Rect2(654,78,106,40))
+	if narrow:
+		place(g._hold,Rect2(658,703,150,50))
+	else:
+		place(g._hold,Rect2(550,78,98,40) if g._retry.visible else Rect2(638,78,118,40))
 	for button: Button in [g._equip,g._trial,g._forge,g._goal,g._fit,g._others,g._hold,g._retry,g._pin,
 			g._more,g._undo,g._collections,g._open_sets,g._filter,g._sort,g.heroes] + g._rings + g._party:
 		if not button.visible or button.size.x <= 0: continue
-		var base := 21 if button in [g._fit,g._equip] else 17
+		var base := 21 if button == g._equip else (18 if button == g._fit else 16)
 		if button in [g._filter,g._sort]: base = 15
 		if button in [g._more,g._collections]: base = 18
 		button_size(button,base,factor)
@@ -101,40 +113,39 @@ func arrange() -> void:
 	if g._review.visible:
 		# Освобождённые кнопки получат новые координаты при release().
 		return
+	b.portrait.arrange(narrow,b.text_scale)
 	for i in g._slots.size():
 		var left: bool = i in b.LEFT
 		var row: int = (b.LEFT if left else b.RIGHT).find(i)
-		place(g._slots[i], Rect2(5 if left else 269,74+row*53,58,48) if narrow
-			else Rect2(32 if left else 317,76+row*68,72,60))
-	place(g._back,Rect2(12 if narrow else 32,16,48,44))
-	place(g.heroes,Rect2(336,12,151,46) if narrow else Rect2(676,16,194,46))
-	place(g._collections,Rect2(493,12,98,46) if narrow else Rect2(879,16,114,46))
-	place(g._open_sets,Rect2(598,12,98,46) if narrow else Rect2(1002,16,123,46))
-	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1135,16,113,46))
+		place(g._slots[i], Rect2(6 if left else 269,74+row*53,56,48) if narrow
+			else Rect2(4 if left else 390,76+row*69,76,64))
+	place(g._back,Rect2(12 if narrow else 20,13,48,44))
+	place(g._collections,Rect2(493,12,98,46) if narrow else Rect2(916,12,106,46))
+	place(g._open_sets,Rect2(598,12,98,46) if narrow else Rect2(1030,12,108,46))
+	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1146,12,114,46))
 	for i in 3:
-		place(g._party[i],Rect2(67+i*90,12,84,46) if narrow else Rect2(295+i*127,16,119,46))
-	place(g._filter,Rect2(7,505,179,42) if narrow else Rect2(417,123,176,43))
-	place(g._sort,Rect2(193,505,134,42) if narrow else Rect2(602,123,146,43))
-	place(g._prev,Rect2(7,716,53,43) if narrow else Rect2(417,576,50,43))
-	place(g._next,Rect2(274,716,53,43) if narrow else Rect2(698,576,50,43))
-	place(g._pin,Rect2(339,703,149,50) if narrow else Rect2(417,633,161,55))
-	place(g._more,Rect2(498,703,150,50) if narrow else Rect2(588,633,160,55))
-	place(g._retry,Rect2(658,703,150,50) if narrow else Rect2(518,76,108,39))
-	place(g._goal,Rect2(339,646,149,47) if narrow else Rect2(32,633,102,55))
-	place(g._fit,Rect2(498,646,150,47) if narrow else Rect2(142,633,148,55))
-	place(g._others,Rect2(658,646,150,47) if narrow else Rect2(298,633,107,55))
-	place(g._hold,Rect2(658,703,150,50) if narrow else Rect2(634,76,114,39))
+		g._party[i].add_theme_constant_override("icon_max_width",18 if narrow else 30)
+		place(g._party[i],Rect2(67+i*90,12,84,46) if narrow else Rect2(296+i*136,9,128,52))
+	place(g._filter,Rect2(7,505,179,42) if narrow else Rect2(480,126,144,40))
+	place(g._sort,Rect2(193,505,134,42) if narrow else Rect2(632,126,122,40))
+	place(g._prev,Rect2(7,716,53,43) if narrow else Rect2(480,526,46,41))
+	place(g._next,Rect2(274,716,53,43) if narrow else Rect2(708,526,46,41))
+	place(g._pin,Rect2(339,703,149,50) if narrow else Rect2(478,578,144,44))
+	place(g._more,Rect2(498,703,150,50) if narrow else Rect2(630,578,126,44))
+	place(g._goal,Rect2(339,646,149,47) if narrow else Rect2(187,652,155,50))
+	place(g._fit,Rect2(498,646,150,47) if narrow else Rect2(354,652,162,50))
+	place(g._others,Rect2(658,646,150,47) if narrow else Rect2(528,652,140,50))
 	var x := 339 if narrow else 778
 	place(g._trial,Rect2(x+188,76,137,42))
 	place(g._forge,Rect2(x+333,76,137,42))
-	place(g._equip,Rect2(x,589 if narrow else 633,470,48 if narrow else 55))
+	place(g._equip,Rect2(x,589 if narrow else 650,470,48 if narrow else 54))
 	for i in 2:
 		place(g._rings[i],Rect2(x+i*242,126,228,42))
 	place(b.pair,Rect2(x,76,470,466 if narrow else 498))
-	place(b.get_node("Notice"),Rect2(x,544 if narrow else 577,470,42 if narrow else 50))
-	place(g._stroke,Rect2(x,584 if narrow else 629,470,2))
+	place(b.get_node("Notice"),Rect2(x,544 if narrow else 577,470,42 if narrow else 52))
+	place(g._stroke,Rect2(x,584 if narrow else 645,470,2))
 	place(b.details,Rect2(x,174,470,365 if narrow else 398))
-	place(g._bar,Rect2(312,551,14,156) if narrow else Rect2(733,176,14,390))
+	place(g._bar,Rect2(312,551,14,156) if narrow else Rect2(732,176,14,343))
 	var stock = g._catalog
 	stock.columns = 6 if narrow else 5
 	stock.count = 18 if narrow else 30
@@ -142,7 +153,7 @@ func arrange() -> void:
 		var col: int = i%stock.columns
 		var row: int = i/stock.columns
 		place(g._rows[i],Rect2(8+col*54,554+row*53,48,47) if narrow
-			else Rect2(420+col*68,175+row*66,55,55))
+			else Rect2(480+col*56,178+row*57,50,50))
 	if stock.full:
 		# При смене размера страницы прежняя кнопка получит новый ID.
 		var focused := host.get_viewport().gui_get_focus_owner()

@@ -168,9 +168,39 @@ func _guarded(item: Dictionary) -> bool:
 
 
 func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
+	_draw_item(at,slot,item,radius,true)
+
+
+func tile(at: Vector2, slot: int, item: Dictionary, radius: float, compact := true) -> void:
+	_draw_item(at,slot,item,radius,false)
+	if compact and not item.is_empty():
+		_tile_marks(at,radius,item)
+
+
+# На квадратной ячейке все отметки остаются внутри рамки. На большой
+# карточке качество, ранг и защита уже перечислены рядом с изображением.
+func _tile_marks(at: Vector2, radius: float, item: Dictionary) -> void:
+	var color := tint(item)
+	var tier := int(TIERS.get(item.get("color",""),0))
+	for i in tier:
+		var point := at + Vector2(5-radius+i*6,radius-5)
+		_canvas.draw_colored_polygon(PackedVector2Array([point+3*Vector2.UP,point+2*Vector2.RIGHT,
+			point+3*Vector2.DOWN,point+2*Vector2.LEFT]),color)
+	var rank: String = item.get("rank","")
+	if rank != "+0" and not rank.is_empty():
+		caption(at.x+radius-3,at.y+radius-2,rank,13,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	var count := _references(item).size()
+	if count > 0 or _guarded(item):
+		_canvas.draw_texture_rect(material("guard"),Rect2(at-Vector2.ONE*radius+Vector2(2,1),Vector2(14,14)),false)
+		if count > 0: caption(at.x-radius+16,at.y-radius+13,str(count),13,PALE)
+	if item.get("pinned",false):
+		_canvas.draw_texture_rect(material("pin"),Rect2(at+Vector2(radius-15,1-radius),Vector2(14,14)),false)
+
+
+func _draw_item(at: Vector2, slot: int, item: Dictionary, radius: float, socket: bool) -> void:
 	_empty = item.is_empty()
 	var color := tint(item) if not _empty else Color("#72909a")
-	_socket(at, radius, color)
+	if socket: _socket(at, radius, color)
 	if slot < 0 or slot >= 16:
 		return
 	var shape: Variant = item.get("shape", "")
@@ -210,7 +240,7 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 	_canvas.draw_set_transform(Vector2.ZERO)
 	if not _empty:
 		if item.has("part"): _part(at, radius, item)
-		_marks(at, radius, item, color)
+		if socket: _marks(at, radius, item, color)
 		if has_trait:
 			var side := minf(20.0, radius * 0.62)
 			var center := at + Vector2(radius - side * 0.5, 0)

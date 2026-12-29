@@ -1,4 +1,4 @@
-extends "res://verification/collection_view.gd"
+extends "res://verification/collection_thresholds.gd"
 
 
 func _pointer(point: Vector2) -> void:
@@ -48,6 +48,23 @@ func _details(mouse: bool) -> bool:
 			and gear.selected_item_id() == id and commands.is_empty(), "закрыть только описание и сохранить выбор")
 
 
+func _ring_with_bonus() -> bool:
+	var item := _sample(6,8)
+	var pair = gear._board.pair
+	pair.present(item.slot,item.name,_card("54",item.slot,"1"),item,true,gear._board.text_scale,
+			item.collection_change.before)
+	if not _check(pair.get_node("NextThreshold").visible and pair.get_node("BagDelta2").visible,
+			"У кольца должны помещаться оба порога и все три изменения"): return false
+	var boxes: Array[Label] = []
+	for label: Label in pair.get_children():
+		if not label.visible: continue
+		for other in boxes:
+			if not _check(not label.get_rect().intersects(other.get_rect()),
+					"Подписи кольца не должны перекрываться · "+label.name+" и "+other.name): return false
+		boxes.append(label)
+	return _fits(pair)
+
+
 func _run() -> void:
 	gear = Gear.instantiate()
 	root.add_child(gear)
@@ -66,6 +83,8 @@ func _run() -> void:
 			await _resize(width,scale)
 			gear._active_row().grab_focus()
 			if not await _details(false) or not await _details(true): return
+			if not _ring_with_bonus(): return
+			gear._board.refresh_pair()
 	gear.free()
 	print("GL_GEAR_DETAILS_OK")
 	quit()

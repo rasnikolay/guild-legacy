@@ -2,6 +2,7 @@ extends Control
 
 # Панель целиком занимает рабочую область. Оба края жеста должны
 # попасть на фон одного окна, а не на кнопку под ним.
+const ItemUI := preload("item_ui.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://r02/gear/art.gd")
 var sheet := Panel.new()
@@ -30,12 +31,15 @@ func _ready() -> void:
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = Color("0d222e")
 	frame.border_color = Art.GOLD
-	frame.set_border_width_all(2)
-	frame.set_corner_radius_all(9)
+	frame.set_border_width_all(1)
+	frame.set_corner_radius_all(8)
+	frame.corner_radius_top_left = 36
+	frame.corner_radius_bottom_right = 36
 	sheet.add_theme_stylebox_override("panel",frame)
 	sheet.add_child(heading)
 	heading.position = Vector2(26,18)
 	UI.label(heading,"title")
+	heading.add_theme_font_override("font",ItemUI.Design.face("title"))
 	sheet.add_child(scroll)
 	scroll.position = Vector2(24,70)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -75,7 +79,7 @@ func _open(anchor: Button, title: String, extent: Vector2, accept: Callable, rej
 
 
 func _button(parent: Control, title: String, index: int, primary := false) -> Button:
-	var button := Button.new()
+	var button := ItemUI.Action.new()
 	parent.add_child(button)
 	button.text = title
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND

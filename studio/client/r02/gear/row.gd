@@ -4,10 +4,18 @@ const Collection := preload("collection.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Art := preload("res://r02/gear/art.gd")
 
+const UI := preload("res://studio/design/ui.gd")
+const SHORT := {1:"Доспех",8:"Лев. рука",10:"Плечи"}
+var _frame := UI.box(UI.FIELD,UI.RULE)
 var _slot: int
 var _title: String
 var _item: Dictionary
 var _marked: bool
+
+
+func _init() -> void:
+	for state in UI.STATES: add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	add_theme_stylebox_override("focus",UI.ring())
 
 
 func configure(slot: int, title: String, item: Dictionary, marked: bool) -> void:
@@ -29,14 +37,27 @@ func configure(slot: int, title: String, item: Dictionary, marked: bool) -> void
 	queue_redraw()
 
 
+func _make_custom_tooltip(for_text: String) -> Object:
+	if for_text.length() < 45: return null
+	return ItemUI.Action.hint(for_text,get_viewport_rect().size.x)
+
+
 func _draw() -> void:
 	var art := Art.new(self)
 	var worn := not _title.is_empty()
 	var labeled := worn and size.y >= 60
-	var center := Vector2(size.x/2, (size.y-17 if labeled else size.y)/2)
-	art.icon(center, _slot, _item, minf(center.y-2, size.x/2-3))
-	if _marked:
-		draw_rect(Rect2(3,3,size.x-6,size.y-6), Art.GOLD, false, 1.5)
+	var side := 40.0 if labeled else (44.0 if worn else size.x)
+	var center := Vector2(size.x/2,23 if labeled else size.y/2)
+	var hot := is_hovered() and not disabled
+	_frame.bg_color = Color("24404d") if hot else (Color("343129") if _marked else Color("091b27"))
+	_frame.border_color = UI.FOCUS if hot else UI.GOLD if _marked else (
+		Color("35505c") if _item.is_empty() else art.tint(_item))
+	_frame.set_border_width_all(2 if _marked else 1)
+	_frame.set_corner_radius_all(4)
+	_frame.corner_radius_top_left = 12
+	_frame.corner_radius_bottom_right = 12
+	draw_style_box(_frame,Rect2(center-Vector2.ONE*side/2,Vector2.ONE*side))
+	art.tile(center,_slot,_item,side/2-2)
 	if labeled:
-		art.caption(center.x, size.y-5, art.short_name({"name":_title},size.x-7,13),13,
-			Art.PAPER if not _item.is_empty() else Art.SOFT,HORIZONTAL_ALIGNMENT_CENTER)
+		art.caption(center.x,size.y-4,SHORT.get(_slot,_title),14,
+			UI.GOLD if _marked else UI.INK,HORIZONTAL_ALIGNMENT_CENTER)

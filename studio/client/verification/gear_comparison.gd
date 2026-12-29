@@ -54,9 +54,13 @@ func _values(item: Dictionary) -> bool:
 			"полоса и объяснение должны быть из одного снимка"): return false
 	for i in item.comparison.size():
 		var row: Dictionary = item.comparison[i]
+		var title: Label = pair.get_node("Label"+str(i))
 		var left: Label = pair.get_node("WornValue"+str(i))
 		var right: Label = pair.get_node("BagValue"+str(i))
 		var delta: Label = pair.get_node("BagDelta"+str(i))
+		if not _check(title.text == row.label and title.visible and title.position.y == left.position.y
+				and left.position.y == right.position.y and right.position.y == delta.position.y,
+				"условие и оба значения с разницей должны быть в одной строке"): return false
 		var ink: Color = right.get_theme_color("font_color")
 		if not _check(left.text == row.before and right.text == row.after and delta.text == row.delta
 				and delta.get_theme_color("font_color") == ink,"пара значений и подписанная разница"): return false
@@ -93,6 +97,10 @@ func _live() -> bool:
 	var origin: Button = game.get_node("Home")._buttons.gear
 	if not _tap(origin) or not await _page("gear"): return false
 	gear = game.get_node("Gear")
+	if not _check(gear.heroes.visible and gear._party.all(func(tab): return not tab.visible)
+			and gear._board.portrait._figure.is_visible_in_tree()
+			and gear._board.portrait._name.text == gear._sets.hero_name,
+			"для единственного героя должны быть видны его фигура и один выбор"): return false
 	for width in [740,1280]:
 		for zoom in [1.0,1.25]:
 			await _resize(width,zoom)
