@@ -23,5 +23,5 @@ func _initialize() -> void:
 		if payment.on_settled(HOME,case[0],{},case[1],case[2],case[3]) != Payment.Decision.PASS:
 			quit(1)
 			return
-	print("GL_FORGE_PAYMENT_OK")
+	print("GL_FORGE_PAYMENT_DECISION_OK")
 	quit(0)
