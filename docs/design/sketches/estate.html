@@ -524,7 +524,7 @@ realm.completed(keys=>{
 });
 function clock(){
   realm.accrue();
-  const now=Date.now();
+  const now=realm.now();
   for(const el of document.querySelectorAll('[data-seconds]')){
     const value=String(Math.max(0,Math.ceil((end(el.dataset.seconds)-now)/1000)));
     if(el.textContent!==value)el.textContent=value;
@@ -692,7 +692,7 @@ function pay(){
   if(type==='event'&&(state[id]||!resting().length))return events();
   if(!realm.spend(cost)){refreshBill();return}
   if(type==='project'){
-    setEnd(key,Date.now()+plan(key).time*1000);
+    setEnd(key,realm.now()+plan(key).time*1000);
     opener='help-'+key;
     panel.close();
     render();

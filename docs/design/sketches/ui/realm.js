@@ -65,6 +65,12 @@
   const completed=new Set();
   const start=Date.now();
   let previous=count(saved?.at) ? saved.at : start;
+  // Чтение часов не должно пропускать ещё не начисленную долю минуты.
+  let observed=previous;
+  function clock() {
+    observed=Math.max(observed,Date.now());
+    return observed;
+  }
   function settle(now) {
     const done=[];
     const due=timestamp=>count(timestamp) && timestamp>0 && timestamp<=now;
@@ -114,7 +120,7 @@
     }
   }
   function accrue() {
-    const now=Math.max(previous,Date.now());
+    const now=clock();
     const elapsed=Math.max(0,now-previous);
     previous=now;
     for (const r of resources) {
@@ -157,7 +163,7 @@
   rates();
   accrue();
   window.realm=Object.freeze({
-    scene,extra,resources,members,job,assign,visit,artwork,knowledge,fittings,accrue,
+    scene,extra,resources,members,job,assign,visit,artwork,knowledge,fittings,accrue,now:clock,
     completed(fn) { completed.add(fn); return ()=>completed.delete(fn); },
     free:()=>members.filter(m=>job(m.id)==='free'),
     reason:id=>work[job(id)]?.[0] || '',

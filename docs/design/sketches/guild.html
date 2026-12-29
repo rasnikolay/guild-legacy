@@ -1063,7 +1063,7 @@ const timers=guild.timers=Object.fromEntries(knowledge.flatMap(n=>{
 }));
 const studying=n=>!known(n)&&Object.hasOwn(timers,n.key);
 function timeLeft(n){
- const seconds=Math.max(0,Math.ceil((timers[n.key]-Date.now())/1000));
+ const seconds=Math.max(0,Math.ceil((timers[n.key]-realm.now())/1000));
  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 }
 function clockLabel(n){return n.name+' · '+timeLeft(n)+'. Ускорить на одну секунду'}
@@ -1116,14 +1116,14 @@ function refreshClocks(){
  updateStudyScene();
  let delay=Infinity;
  for(const n of knowledge.filter(studying)){
-  const remaining=timers[n.key]-Date.now();
+  const remaining=timers[n.key]-realm.now();
   delay=Math.min(delay,remaining>0?(remaining-1)%1000+1:1000);
  }
  if(Number.isFinite(delay))clockId=setTimeout(sync,delay);
 }
 function helpStudy(n){
  if(!studying(n)||processing)return;
- const now=Date.now();
+ const now=realm.now();
  if(timers[n.key]>now)timers[n.key]=Math.max(now,timers[n.key]-1000);
  sync();
 }
@@ -1172,7 +1172,7 @@ function learn(){
  processing=true;
  try{
   if(!realm.spend(n.cost)){report('Недостаточно запасов.',true);return}
-  timers[n.key]=Date.now()+n.seconds*1000;
+  timers[n.key]=realm.now()+n.seconds*1000;
   report('');
   byId('tech'+chosen).focus({preventScroll:true});
  }finally{processing=false;sync()}

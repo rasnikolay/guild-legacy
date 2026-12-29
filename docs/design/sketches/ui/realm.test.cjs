@@ -128,3 +128,42 @@ describe('Переход между двором, домом и землями',
     assert.equal(w.stock('gold').amount,gold);
   });
 });
+
+function command(page,fn,context){
+  const html=fs.readFileSync(path.join(__dirname,'..',page+'.html'),'utf8');
+  const start=html.indexOf('function '+fn+'(){');
+  const end=html.indexOf('\n}',start);
+  assert.ok(start>=0&&end>start);
+  vm.runInNewContext(html.slice(start,end+2)+'\n'+fn+'()',context,{filename:page+'.html'});
+}
+
+describe('Срок новой работы после перевода часов назад',()=>{
+  it('не должен засчитывать прошлое время при запуске исследования',()=>{
+    const w=world();
+    w.after(-90000);
+    const {realm}=w;
+    const state=realm.extra.guild={timers:{},research:[]};
+    command('guild','learn',{realm,Date:{now:()=>w.now},knowledge:realm.knowledge,chosen:0,
+      timers:state.timers,processing:false,blocked:()=>false,byId:()=>({focus(){}}),report(){},sync:realm.accrue});
+    assert.equal(state.timers.saw,1030000);
+    w.move('estate','rooms');
+    w.after(119999);
+    assert.equal(w.realm.extra.guild.research.length,0);
+    w.after(1);
+    assert.equal(w.realm.extra.guild.research.length,1);
+  });
+  it('должен отсчитывать новый проект от последнего учтённого времени',()=>{
+    const w=world();
+    w.after(-90000);
+    const {realm}=w;
+    const state=realm.extra.estate={phase:0,finish:0};
+    command('estate','pay',{realm,Date:{now:()=>w.now},modal:{type:'project',key:'yard',cost:{wood:1}},
+      plan:()=>({time:30}),end:()=>state.finish,member:()=>false,setEnd:(_,at)=>{state.finish=at},
+      panel:{close(){}},opener:'',render:realm.accrue});
+    assert.equal(state.finish,1030000);
+    w.after(119999);
+    assert.equal(state.phase,0);
+    w.after(1);
+    assert.equal(state.phase,1);
+  });
+});
