@@ -5,11 +5,13 @@ const Warehouse := preload("res://studio/desktop/warehouse.gd")
 const Geometry := preload("res://studio/desktop/yard/geometry.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://studio/desktop/facades.gd")
+const Signboard := preload("res://studio/design/signboard.gd")
 const TOP := 156
 const FIELD := Rect2(548, TOP, 708, 628 - TOP)
 signal entered(op: String)
 
 class Sign extends Button:
+	var board: Signboard
 	var door: Vector2
 	var front: Rect2
 	var facade := Rect2()
@@ -64,7 +66,10 @@ func _ready() -> void:
 		b.name = op.capitalize()
 		b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		b.clip_text = true
-		UI.button(b, "primary" if b == road else "secondary")
+		if b in buildings:
+			b.board = Signboard.new(b, op)
+		else:
+			UI.button(b, "primary" if b == road else "secondary")
 		b.draw.connect(Art.paint.bind(b, op))
 		b.pressed.connect(func():
 			if not b.dragged and not b.disabled and b.is_visible_in_tree():
@@ -141,6 +146,8 @@ func layout() -> void:
 		b.size.x = ceilf(116 * factor)
 	if _overlay_bottom == 0:
 		tavern.size.x = store.size.x
+	for b: Sign in buildings:
+		b.board.fit()
 	_arrange()
 
 

@@ -4,6 +4,7 @@ extends Control
 const UI := preload("ui.gd")
 const Room := preload("room.gd")
 const Supplies := preload("supplies.gd")
+const Signs := preload("signs_preview.gd")
 const Sheet := preload("dialog.gd")
 const Option := preload("option.gd")
 const Field := preload("field.gd")
@@ -17,6 +18,7 @@ var page := ScrollContainer.new()
 var samples := UI.column(UI.BLOCK)
 var resources := UI.column()
 var yard := UI.button("Панель двора")
+var signs := UI.button("Вывески")
 var entries: Array[Button] = []
 var hero := "Арина"
 var skill := 0
@@ -80,6 +82,9 @@ func _ready() -> void:
 	var stock_title := UI.label("Запасы и действия", "item")
 	stock_title.size_flags_horizontal = SIZE_EXPAND_FILL
 	stock_line.add_child(stock_title)
+	signs.custom_minimum_size.x = 104
+	signs.pressed.connect(show_signs)
+	stock_line.add_child(signs)
 	yard.custom_minimum_size.x = 152
 	yard.pressed.connect(show_supplies)
 	stock_line.add_child(yard)
@@ -148,6 +153,17 @@ func show_supplies() -> Supplies:
 		sample.queue_free()
 		page.show()
 		yard.grab_focus())
+	return sample
+
+func show_signs() -> Signs:
+	page.hide()
+	var sample := Signs.new()
+	add_child(sample)
+	sample.exited.connect(func():
+		sample.hide()
+		sample.queue_free()
+		page.show()
+		signs.grab_focus())
 	return sample
 
 func _icon(texture: Texture2D, extent: int) -> TextureRect:
