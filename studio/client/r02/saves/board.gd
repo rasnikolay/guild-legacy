@@ -1,5 +1,6 @@
 extends Control
 
+const UI := preload("res://studio/design/ui.gd")
 const GOLD := Color("#ebc58a")
 const PAPER := Color("#f8ecd5")
 const SOFT := Color("#bdcfd2")
@@ -8,40 +9,42 @@ const ALERT := Color("#ffc1a8")
 const RULE := Color("#40545b")
 const PALE := Color("#ffedbd")
 
-var serif := SystemFont.new()
+var serif := UI.face("title")
 var empty := false
-
-
-func _ready() -> void:
-	serif.font_names = PackedStringArray(["Georgia", "Times New Roman", "serif"])
-	serif.font_weight = 700
+var creating := false
+var left := Rect2()
+var right := Rect2()
+var header := 52.0
 
 
 func _draw() -> void:
-	for y in [80, 616]:
-		draw_line(Vector2(32, y), Vector2(1248, y), Color("#99794f"))
-		for x in [32, 1248]:
+	if left.size.x <= 0: return
+	var edge := left.position.x
+	for y in [left.position.y - 14, left.end.y + 14]:
+		draw_line(Vector2(edge, y), Vector2(right.end.x, y), Color("#99794f"))
+		for x in [edge, right.end.x]:
 			draw_set_transform(Vector2(x, y), PI / 4)
 			draw_rect(Rect2(-3, -3, 6, 6), GOLD)
 			draw_set_transform(Vector2.ZERO)
-	for box: Rect2 in [Rect2(32, 96, 576, 504), Rect2(624, 96, 624, 504)]:
-		draw_rect(Rect2(box.position + Vector2(3, 5), box.size), Color("#03091260"))
-		draw_rect(box, Color("#101d24ef"))
-		for j in 18:
-			var sheen := Color(Color("#7095b0"), 0.08 * (1.0 - j / 18.0))
-			draw_rect(Rect2(box.position + Vector2(0, j * 3), Vector2(box.size.x, 3)), sheen)
-		draw_rect(box, RULE, false)
-		draw_line(box.position, box.position + Vector2(box.size.x * 0.32, 0), Color("#bd9c6a"))
-		draw_line(Vector2(box.position.x + 16, 153), Vector2(box.end.x - 16, 153), RULE)
-	_book(Vector2(60, 44), 0.48)
-	if empty:
-		var center := Vector2(320, 291)
-		for radius in [83, 90]:
+	var panel := UI.curved_box(Color("#10232cef"), RULE, 26)
+	panel.shadow_color = Color("#03091260")
+	panel.shadow_offset = Vector2(1, 4)
+	panel.shadow_size = 3
+	for box: Rect2 in [left, right]:
+		draw_style_box(panel, box)
+		if creating and box == left: continue
+		var line := box.position + Vector2(16,header)
+		draw_line(line, line + Vector2(box.size.x - 32, 0), RULE)
+		draw_line(line, line + Vector2(46, 0), GOLD)
+	_book(Vector2(edge + 26, (left.position.y - 14) * 0.5), 0.45)
+	if empty and not creating:
+		var center := left.get_center() + Vector2(0,-39)
+		for radius in [69, 76]:
 			draw_arc(center, radius, 0, TAU, 96, RULE, 1.0, true)
 		for i in 12:
 			var direction := Vector2.UP.rotated(i * PI / 6)
-			draw_line(center + direction * 83, center + direction * 90, GOLD, 1.5, true)
-		_book(center, 1.25)
+			draw_line(center + direction * 69, center + direction * 76, GOLD, 1.5, true)
+		_book(center, 1.08)
 
 
 func _book(center: Vector2, factor: float) -> void:
@@ -67,11 +70,7 @@ func _book(center: Vector2, factor: float) -> void:
 
 
 func _style(bg: Color, edge: Color, thickness := 1) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = edge
-	style.set_border_width_all(thickness)
-	return style
+	return UI.curved_box(bg, edge, 14, thickness)
 
 
 func _focus_ring(node: Control, inset := false) -> void:
@@ -114,13 +113,11 @@ func surface(button: Button, primary := false, selected := false) -> void:
 		button.add_theme_color_override(state, Color("#24190e") if primary else PAPER)
 
 
-func action(title: String, area: Rect2, handler: Callable, primary := false) -> Button:
+func action(title: String, handler: Callable, primary := false) -> Button:
 	var button := Button.new()
 	add_child(button)
 	button.text = title
 	button.add_theme_font_size_override(&"font_size", 19)
-	button.position = area.position
-	button.size = area.size
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.pressed.connect(handler)
@@ -141,20 +138,26 @@ func row(parent: VBoxContainer, data: Dictionary) -> Button:
 	if not data.valid:
 		state = "Недоступна"
 	var tint := GOLD if data.valid else ALERT
-	label(button, data.label, Rect2(18, 8, 484, 32), 22, PAPER, true)
-	label(button, data.number, Rect2(18, 42, 350, 26), 16, SOFT)
-	var badge := label(button, state, Rect2(372, 42, 130, 26), 16, tint)
+	var title := label(button, data.label, Rect2(14, 8, 0, 32), 20, PAPER, true)
+	title.anchor_right = 1
+	title.offset_right = -14
+	var number := label(button, data.number, Rect2(14, 42, 0, 26), 15, SOFT)
+	number.anchor_right = 1
+	number.offset_right = -14 if state.is_empty() else -116
+	var badge := label(button, state, Rect2(0, 42, 102, 26), 15, tint)
+	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	badge.offset_left = -116
+	badge.offset_right = -14
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	button.tooltip_text = "%s   %s\n%s" % [data.label, data.number, data.detail]
+	button.accessibility_name = ("%s  %s  %s" % [data.label, data.number, state]).strip_edges()
+	button.accessibility_description = data.detail
 	return button
 
 
-func field(parent: Control, title: String, y: int) -> LineEdit:
-	label(parent, title, Rect2(648, y, 576, 32), 18, GOLD)
+func field(parent: Control, title: String) -> LineEdit:
 	var edit := LineEdit.new()
 	parent.add_child(edit)
-	edit.position = Vector2(648, y + 40)
-	edit.size = Vector2(576, 52)
+	edit.accessibility_name = title
 	edit.add_theme_font_size_override(&"font_size", 21)
 	edit.add_theme_color_override(&"font_color", PAPER)
 	edit.add_theme_color_override(&"caret_color", GOLD)

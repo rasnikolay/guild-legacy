@@ -1,6 +1,7 @@
 extends "res://features/actors/actor.gd"
 
 # Одна система поз для портрета на карте и противника в записи арены.
+const Wolf := preload("wolf.gd")
 const PLATES := ["945337","227784","63475b","6875a7","4975a5"]
 const GLOW := ["ffd476","89ffde","ff8548","fff4a8","a3fcff"]
 const DARK := Color("111929")
@@ -13,6 +14,7 @@ var glow := Color.WHITE
 
 func dress(stage: int, shape: int, armored: bool) -> void:
 	region=(stage-1)/40
+	texture_filter=TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art=shape
 	shield=armored
 	tone=Color(PLATES[region]).lightened(0.08*(shape%3))
@@ -54,6 +56,10 @@ func _wing(p: Vector2, lift: float, scale_y: float) -> void:
 	_stroke(elbow,tip,6,1,rim)
 
 func _draw() -> void:
+	if region==0 and art==1:
+		_shadow(Vector2.ZERO,39,9,1.12)
+		Wolf.paint(self,_action,_phase)
+		return
 	var wave := sin(_phase*TAU) if _action=="idle" else 0.0
 	var load_up := smoothstep(0,0.7,_phase) if _action=="windup" else 0.0
 	var strike := 1.0-smoothstep(0.04,0.76,_phase) if _action=="strike" else 0.0

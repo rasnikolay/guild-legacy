@@ -164,16 +164,19 @@ func _run() -> void:
 	if not _check(page.board.is_visible_in_tree() and not page.world.visible, "самостоятельный переход к этапу"): return
 	if not _second(entry) or not await _page("chapters"): return
 	if not _check(landed.is_empty() and orders.is_empty() and page.cleared == 0, "двойной щелчок по переходу не запускает бой"): return
-	var single: Button = page.labels.get_node("Single")
+	var single: Button = page.labels.get_node("Action")
 	if not _check(single.is_visible_in_tree() and not single.disabled, "нужна команда одного боя"): return
 	launch = _pixel(single)
 	_tap(launch)
+	if not _check(page.lineup.visible and orders.is_empty() and page.cleared == 0, "подготовка до старта"): return
+	launch = _pixel(page.lineup.start)
+	_tap(launch)
 	if not await _page("chapters"): return
-	if not _check(orders == ["fight"] and page.cleared == 1 and page._watching, "прогресс только после явного боя"): return
+	if not _check(orders == ["deploy"] and page.cleared == 1 and page._watching, "прогресс только после явного боя"): return
 	var revision: String = game.snapshot.revision
 	if not _second(launch): return
 	if not await _page("chapters"): return
-	if not _check(landed.is_empty() and game.pending == "" and orders == ["fight"] and page._watching
+	if not _check(landed.is_empty() and game.pending == "" and orders == ["deploy"] and page._watching
 			and page.cleared == 1 and game.snapshot.revision == revision,
 			"продолжение двойного щелчка не должно запустить второй бой или изменить результат"): return
 	print("GL_DESKTOP_CLICK_OK")

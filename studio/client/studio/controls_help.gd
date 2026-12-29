@@ -1,165 +1,234 @@
-extends Panel
+extends ScrollContainer
 
-# Справочник описывает ввод экранов. Клавиши вне справочника обрабатывают
-# сами экраны, здесь действуют только возврат и прокрутка.
 const UI := preload("res://studio/design/ui.gd")
-const Navigation := preload("res://studio/navigation.gd")
+
+# Каждая строка описывает реальную команду. Через | разделены клавиши,
+# через / указаны два обозначения одной физической кнопки. Последнее поле
+# помогает найти действие по привычному названию, на экран оно не выводится.
 const SECTIONS := [
 	["Быстрые переходы", preload("res://studio/shortcuts.gd").HELP],
 	["Двор", [
-		["Щелчок по зданию", "Нажмите на вход или вывеску. Ворота открывают карту мира, склад — сумку, кузница — снаряжение."],
-		["F2", "Открыть «Герой и цель»."],
-		["F3, затем Enter", "Выделить ворота и открыть карту мира."],
-		["Колесо или + и −", "Приблизить или отдалить двор."],
-		["W A S D  ·  Ц Ф Ы В", "Сдвинуть камеру. После щелчка по свободному месту работают и стрелки."],
-		["Левая кнопка мыши", "Удерживайте и тяните за свободное место во дворе, чтобы сдвинуть вид."],
-		["0", "Показать весь двор."],
-		["Home", "Вернуть исходный вид двора."],
+		["WASD / ЦФЫВ", "Двигать камеру", "Стрелки тоже работают после щелчка по свободному месту.", "обзор перемещать вверх вниз влево вправо"],
+		["Левая кнопка", "Передвинуть вид двора", "", "мышь камера перетаскивание"],
+		["Колесо|или|+|−", "Приблизить или отдалить двор", "", "масштаб зум камера мышь"],
+		["0", "Показать весь двор", "", "общий план камера"],
+		["Home", "Вернуть исходный вид двора", "", "сбросить камера центр"],
+		["Щелчок", "Войти в здание", "Нажмите на вход или его вывеску.", "мышь таверна кузница склад ворота"],
+		["F2", "Открыть «Герой и цель»"],
+		["F3|затем|Enter", "Выделить ворота и открыть карту мира"],
 	]],
 	["Главы и карта мира", [
-		["←  →", "На пути выбрать соседний этап. На самой карте мира — соседнюю доступную главу."],
-		["Home", "Вернуться к текущей цели."],
-		["Колесо или + и −", "Изменить масштаб карты мира. Перетаскивайте карту левой кнопкой мыши."],
-		["0", "Показать всю карту мира."],
-		["Enter или пробел", "На карте мира открыть выбранный этап без начала боя."],
-		["Esc", "Из записи боя вернуться к этапу, из главы — к карте, с карты — во двор."],
+		["←|→", "Выбрать доступную главу", "Внутри главы стрелки выбирают соседний этап."],
+		["Enter|или|Пробел", "Открыть выбранный этап без начала боя"],
+		["Левая кнопка", "Потянуть карту, чтобы сдвинуть вид", "", "мышь камера перетаскивание"],
+		["Колесо|или|+|−", "Изменить масштаб карты", "", "зум камера приблизить отдалить"],
+		["0", "Показать всю карту мира", "", "камера общий план"],
+		["Home", "Вернуться к текущей цели"],
+		["Esc", "Вернуться на шаг назад", "После первой победы дождитесь конца боя. Из главы вы вернётесь на карту, с карты во двор."],
 	]],
 	["Земли гильдии", [
-		["←  →", "Выбрать участок на карте земель или перейти к соседнему, когда выделена метка участка."],
-		["Home  ·  End", "Перейти к первому или последнему участку."],
-		["Enter", "На карте открыть участок. На метке участка перейти к кнопке назначения караула."],
-		["Esc", "Вернуться к последней выбранной земле на карте. Если пришли со стройки, вернуться к стройке."],
+		["←|→", "Выбрать соседний участок", "Также работает на открытой земле, когда выделена её метка."],
+		["Home|End", "Первый или последний участок"],
+		["Enter", "Открыть участок", "На его метке перейти к назначению караула."],
+		["Esc", "Вернуться к выбранной земле на карте", "Если пришли со стройки, вернётесь к стройке."],
 	]],
-	["Списки и снаряжение", [
-		["Tab  ·  Shift + Tab", "Перейти к следующей или предыдущей кнопке."],
-		["Стрелки", "Переместить выделение между вещами."],
-		["Page Up  ·  Page Down", "Перелистнуть страницу вещей в снаряжении."],
-		["Home  ·  End", "Перейти к первой или последней вещи в списке."],
-		["Enter", "Нажать выделенную кнопку."],
+	["Вещи и снаряжение", [
+		["←|↑|↓|→", "Выбрать вещь в снаряжении", "", "предмет сумка"],
+		["Page Up|Page Down", "Перелистнуть вещи в снаряжении", "", "список страницы"],
+		["Home|End", "Первая или последняя вещь"],
+		["Колесо|или|+|−", "Изменить масштаб в кузнице и таверне", "На трекпаде разведите или сведите два пальца.", "камера жест зум приблизить тачпад"],
+		["Home", "Вернуть общий вид кузницы или таверны", "", "камера масштаб"],
 	]],
 	["Карта вылазок", [
-		["←  →", "На карточках маршрутов выбрать соседний путь."],
-		["Page Up  ·  Page Down", "Прокрутить описание. Удерживайте Shift, чтобы прокрутить сообщение."],
+		["←|→", "Выбрать соседний путь", "Когда выделена карточка маршрута."],
+		["Page Up|Page Down", "Прокрутить описание пути", "Удерживайте Shift, чтобы прокрутить сообщение."],
 	]],
 	["Бой в вылазке", [
-		["Пробел", "Поставить бой на паузу или продолжить."],
-		["1  ·  2  ·  4", "Продолжить бой на скорости ×1, ×2 или ×4."],
-		["Esc", "Выйти из просмотра. На паузе с выбранным бойцом сначала снимается выделение."],
+		["Пробел", "Поставить бой на паузу или продолжить"],
+		["1|2|4", "Продолжить бой на скорости ×1, ×2 или ×4", "", "ускорить"],
+		["Esc", "Выйти из просмотра", "На паузе сначала снимает выделение бойца."],
 	]],
-	["Настройки и возврат", [
-		["Шестерёнка", "Открыть настройки из двора. В списке кампаний нажмите «Настройки»."],
-		["←  →", "На ползунке изменить громкость выбранного канала."],
-		["Esc", "Из справочника вернуться к настройкам. Ещё раз — к прежнему экрану."],
+	["Кампании", [
+		["↑|↓", "Выбрать кампанию в списке", "", "стрелки сохранения"],
+		["Enter", "Открыть выбранную кампанию", "", "наследие гильдии"],
+		["Tab|Shift + Tab", "Перейти между полями и кнопками"],
+		["Esc", "Отменить действие или вернуться назад", "При первом входе сначала выберите кампанию."],
+	]],
+	["Окна и настройки", [
+		["Tab|Shift + Tab", "Следующая или предыдущая кнопка"],
+		["Enter", "Нажать выделенную кнопку"],
+		["Шестерёнка", "Открыть настройки из двора", "В списке кампаний нажмите «Настройки»."],
+		["←|→", "Изменить громкость на ползунке", "", "музыка звук эффекты"],
+		["←|→", "Сменить выделенную вкладку настроек"],
+		["⌘ F|или|Ctrl F", "Найти действие или клавишу", "", "поиск управление"],
+		["Esc", "Очистить поиск или закрыть настройки", "", "управление назад"],
 	]],
 ]
 
-signal returned
-var back := UI.button("Назад  ·  Esc")
-var scroll := ScrollContainer.new()
-var _title := UI.label("Управление","title")
-var _hint := UI.label("Прокрутка    Колесо мыши  ·  ↑ ↓  ·  Page Up / Page Down","text",UI.MUTED)
+
+var search := LineEdit.new()
+var _stack := UI.column(0)
+var _groups := []
+var _empty := UI.label("Совпадений нет. Попробуйте другое слово или клавишу.","text",UI.MUTED)
 
 
 func _ready() -> void:
-	hide()
-	name = "ControlsHelp"
-	add_theme_stylebox_override("panel",UI.box(UI.PANEL,UI.BRONZE,2))
-	add_child(back)
-	back.pressed.connect(returned.emit)
-	add_child(_title)
-	add_child(scroll)
-	scroll.theme = UI.theme_for()
-	scroll.focus_mode = FOCUS_ALL
-	scroll.accessibility_name = "Список команд"
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.focus_entered.connect(_outline.bind(true))
-	scroll.focus_exited.connect(_outline.bind(false))
-	_outline(false)
-	var bar := scroll.get_v_scroll_bar()
-	# ScrollContainer вычитает ширину дорожки по теме при переносе строк.
-	var track := UI.box(UI.FIELD,UI.FIELD,0)
-	track.content_margin_left = UI.HIT
-	bar.add_theme_stylebox_override("scroll",track)
-	# Область захвата шире видимого ползунка.
-	for state in ["grabber","grabber_highlight","grabber_pressed"]:
-		var thumb := UI.box(UI.BRONZE if state=="grabber" else UI.GOLD,UI.FIELD,0)
-		thumb.expand_margin_left = -15
-		thumb.expand_margin_right = -15
-		thumb.content_margin_top = 20
-		bar.add_theme_stylebox_override(state,thumb)
+	name = "Commands"
+	focus_mode = FOCUS_ALL
+	accessibility_name = "Список команд"
+	horizontal_scroll_mode = SCROLL_MODE_DISABLED
+	vertical_scroll_mode = SCROLL_MODE_RESERVE
+	add_theme_stylebox_override("focus",UI.curved_box(Color.TRANSPARENT,UI.BRONZE,12))
+	var bar := get_v_scroll_bar()
 	bar.focus_mode = FOCUS_NONE
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation",10)
-	scroll.add_child(list)
+	# Узкая дорожка с широкой областью захвата.
+	for state in ["scroll","grabber","grabber_highlight","grabber_pressed"]:
+		var ink := UI.RULE if state=="scroll" else UI.BRONZE if state=="grabber" else UI.GOLD
+		var track := UI.box(ink, Color.TRANSPARENT,0)
+		track.content_margin_left = UI.HIT
+		track.content_margin_top = 30 if state != "scroll" else 0
+		track.expand_margin_left = -22
+		track.expand_margin_right = -11
+		bar.add_theme_stylebox_override(state,track)
+	_stack.size_flags_horizontal = SIZE_EXPAND_FILL
+	add_child(_stack)
 	for section in SECTIONS:
-		list.add_child(UI.label(section[0],"item",UI.TITLE))
-		for pair in section[1]:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation",16)
-			var key := UI.label(pair[0],"control",UI.GOLD)
-			key.custom_minimum_size.x = 188
-			row.add_child(key)
-			var action := UI.label(pair[1])
-			action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			action.size_flags_horizontal = SIZE_EXPAND_FILL
-			row.add_child(action)
-			list.add_child(row)
-		if section!=SECTIONS.back():
-			var gap := Control.new()
-			gap.custom_minimum_size.y = 6
-			list.add_child(gap)
-	add_child(_hint)
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	get_parent_control().resized.connect(_layout)
-	get_window().size_changed.connect(_layout)
+		var header := UI.label(section[0],"item",UI.TITLE)
+		header.custom_minimum_size.y = 46
+		_stack.add_child(header)
+		var rows := []
+		for command in section[1]:
+			var line := _line(command)
+			if section==SECTIONS[0]: _quick_icon(line,rows.size())
+			_stack.add_child(line)
+			var all := " ".join(command)
+			if "Пробел" in command[0]: all += " space"
+			if "←" in command[0]: all += " стрелки"
+			rows.append([line,_normalized(command[0]),_normalized(section[0]+" "+all)])
+		_groups.append([header,rows])
+	_stack.add_child(_empty)
+	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty.custom_minimum_size.y = 80
+	_empty.hide()
+	search.name = "Search"
+	search.placeholder_text = "Действие или клавиша"
+	search.accessibility_name = "Поиск по командам"
+	search.clear_button_enabled = true
+	search.add_theme_font_size_override("font_size",16)
+	for state in ["normal","focus"]:
+		var pill := UI.box(UI.FIELD,Color("3c5661") if state=="normal" else UI.GOLD)
+		pill.set_corner_radius_all(23)
+		pill.content_margin_left = 40
+		pill.content_margin_right = 14
+		search.add_theme_stylebox_override(state,pill)
+	search.text_changed.connect(_filter)
+	search.text_submitted.connect(func(_value): grab_focus())
 
 
-func _outline(focused: bool) -> void:
-	var box := UI.box(UI.FIELD,UI.FOCUS if focused else UI.RULE,2)
-	box.content_margin_left = 16
-	box.content_margin_top = 8
-	box.content_margin_bottom = 8
-	scroll.add_theme_stylebox_override("panel",box)
+func _quick_icon(line: HBoxContainer,index: int) -> void:
+	var coin := PanelContainer.new()
+	coin.size_flags_vertical = SIZE_SHRINK_CENTER
+	coin.custom_minimum_size = Vector2(36,36)
+	coin.mouse_filter = MOUSE_FILTER_PASS
+	var rim := UI.box(Color("1d3740"),Color("846840"))
+	rim.set_corner_radius_all(18)
+	rim.set_content_margin_all(7)
+	coin.add_theme_stylebox_override("panel",rim)
+	var symbol := TextureRect.new()
+	symbol.mouse_filter = MOUSE_FILTER_IGNORE
+	symbol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	symbol.texture = UI.menu_icon(index+11)
+	coin.add_child(symbol)
+	line.add_child(coin)
+	line.move_child(coin,0)
 
 
-func _layout() -> void:
-	if not visible: return
-	# У узкого окна соотношение сторон холста сохраняется. Считаем
-	# доступную высоту внутри него и не уменьшаем шрифт вместе с холстом.
-	var area := get_parent_control().size
-	var pixels := get_viewport().get_final_transform().get_scale()
-	scale = Vector2.ONE * get_window().content_scale_factor / pixels
-	size = (area / scale - Vector2(24,20)).min(Vector2(960,800)).floor()
-	position = ((area - size * scale) / 2).round()
-	back.position = Vector2(16,12)
-	back.size = Vector2(148,48)
-	_title.position = Vector2(188,12)
-	_title.size = Vector2(size.x-204,48)
-	scroll.position = Vector2(16,72)
-	scroll.size = size-Vector2(32,118)
-	_hint.position = Vector2(12,size.y-41)
-	_hint.size = Vector2(size.x-24,34)
+func _line(command: Array) -> HBoxContainer:
+	var line := UI.row(14)
+	line.custom_minimum_size.y = 48
+	line.mouse_filter = MOUSE_FILTER_PASS
+	var wording := UI.column(1)
+	wording.size_flags_horizontal = SIZE_EXPAND_FILL
+	wording.size_flags_vertical = SIZE_SHRINK_CENTER
+	line.add_child(wording)
+	var title := UI.label(command[1])
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	wording.add_child(title)
+	if command.size()>=3 and not command[2].is_empty():
+		var detail := UI.label(command[2],"text",UI.MUTED)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wording.add_child(detail)
+		line.custom_minimum_size.y = 66
+	var caps := UI.row(6)
+	caps.size_flags_vertical = SIZE_SHRINK_CENTER
+	line.add_child(caps)
+	for code in command[0].split("|"):
+		if code in ["или","затем"]:
+			caps.add_child(UI.label(code,"text",UI.MUTED))
+		else:
+			caps.add_child(_cap(code))
+	return line
 
 
-func open() -> void:
-	show()
-	_layout()
-	scroll.scroll_vertical = 0
-	Navigation.link([[back],[scroll]])
-	back.grab_focus()
+func _cap(code: String) -> Label:
+	var cap := UI.label(code,"control",UI.TITLE)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.custom_minimum_size = Vector2(90 if " / " in code else 36,34)
+	var frame := UI.box(Color("1d3943"),Color("48626b"))
+	frame.set_corner_radius_all(8)
+	frame.content_margin_left = 12
+	frame.content_margin_right = 12
+	frame.border_width_bottom = 3
+	cap.add_theme_stylebox_override("normal",frame)
+	return cap
+
+
+func _normalized(value: String) -> String:
+	return value.strip_edges().to_lower().replace("ё","е").replace("−","-").replace("|"," ")
+
+
+func _filter(query: String) -> void:
+	var needle := _normalized(query)
+	var words := needle.split(" ",false)
+	var found := false
+	for group in _groups:
+		var any := false
+		for row in group[1]:
+			var matches := true
+			if needle.length()==1:
+				matches = needle in row[1].split(" ") or (row[1].begins_with("wasd") and needle in row[1])
+			else:
+				for word in words:
+					if word not in row[2]:
+						matches = false
+						break
+			row[0].visible = matches
+			any = any or matches
+		group[0].visible = any
+		found = found or any
+	_empty.visible = not found
+	scroll_vertical = 0
+
+
+func reset() -> void:
+	search.clear()
+	_filter("")
 
 
 func handle(event: InputEventKey) -> bool:
-	var bar := scroll.get_v_scroll_bar()
+	if event.is_action_pressed(&"ui_cancel") and not search.text.is_empty():
+		reset()
+		search.grab_focus()
+		return true
+	if search.has_focus(): return false
+	var page := int(size.y)-42
 	match event.keycode:
-		KEY_ESCAPE:
-			if not event.echo: returned.emit()
-		KEY_UP, KEY_DOWN:
-			bar.value += 34 if event.keycode==KEY_DOWN else -34
-		KEY_PAGEUP, KEY_PAGEDOWN:
-			bar.value += maxf(34,bar.page-32) * (1 if event.keycode==KEY_PAGEDOWN else -1)
-		KEY_HOME: bar.value = 0
-		KEY_END: bar.value = bar.max_value
+		KEY_PAGEUP: scroll_vertical -= page
+		KEY_PAGEDOWN: scroll_vertical += page
+		KEY_HOME: scroll_vertical = 0
+		KEY_END: scroll_vertical = ceili(get_v_scroll_bar().max_value)
+		KEY_DOWN,KEY_UP:
+			if not has_focus(): return false
+			scroll_vertical += 48 if event.keycode==KEY_DOWN else -48
 		_: return false
 	return true

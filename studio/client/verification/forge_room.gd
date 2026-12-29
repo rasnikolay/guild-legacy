@@ -238,6 +238,7 @@ func _pay() -> bool:
 
 
 func _choose_spare(gear) -> bool:
+	if gear._board.narrow and not _tap(gear._inventory_tab): return false
 	for row in gear._rows:
 		if not row.visible or row._item.get("slot") != 0: continue
 		var id: String = row._item.id

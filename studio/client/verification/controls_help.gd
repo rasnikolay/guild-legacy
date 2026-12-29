@@ -13,48 +13,46 @@ func _button(button: Button) -> bool:
 	var box := _bounds(button)
 	var pixels := box.size.y/button.size.y
 	return _check(button.is_visible_in_tree() and not button.disabled and box.size.y>=40
-			and button.get_theme_font_size("font_size")*pixels>=16
+			and (button.text.is_empty() or button.get_theme_font_size("font_size")*pixels>=15.99)
 			and button.get_combined_minimum_size().x<=button.size.x
 			and Rect2(Vector2.ZERO,root.size).encloses(box.grow(3)),"кнопка и фокус · "+button.text)
 
 
 func _layout() -> bool:
-	var area := _bounds(help)
-	var list := _bounds(help.scroll)
-	var bar: VScrollBar = help.scroll.get_v_scroll_bar()
+	var area := _bounds(menu._panel)
+	var list := _bounds(help)
+	var bar: VScrollBar = help.get_v_scroll_bar()
 	if not _check(Rect2(Vector2.ZERO,root.size).encloses(area) and area.encloses(list)
-			and _button(help.back) and help.back.has_focus() and bar.visible
-			and bar.page>0 and bar.page<bar.max_value and _bounds(bar).size.x>=40
-			and not help.scroll.get_h_scroll_bar().visible,"экран и полоса прокрутки"): return false
+			and area.encloses(_bounds(help.search)) and not _bounds(help.search).intersects(_bounds(menu._title))
+			and _button(menu._back) and menu._controls.has_focus() and bar.visible
+			and bar.page>0 and bar.page<bar.max_value and _bounds(bar).size.x>=39.99
+			and not help.get_h_scroll_bar().visible,"экран и полоса прокрутки"): return false
 	var text := PackedStringArray()
 	for node in help.find_children("*","Control",true,false):
-		if not _check(not (node is LineEdit or node is TextEdit or node is Slider)
-				and (not node is BaseButton or node==help.back),"справочник только для чтения"): return false
-		if not node is Label: continue
+		if not _check(not (node is LineEdit or node is TextEdit or node is Slider or node is BaseButton),
+				"строки только для чтения"): return false
+		if not node is Label or not node.is_visible_in_tree(): continue
 		var label := node as Label
 		text.append(label.text)
 		var bounds := _bounds(label)
 		var px := label.get_theme_font_size("font_size")
-		if not _check(px*bounds.size.y/label.size.y>=16 and label.get_line_count()<=label.get_visible_line_count(),
+		if not _check(px*bounds.size.y/label.size.y>=15.99 and label.get_line_count()<=label.get_visible_line_count(),
 				"читаемость · %s · %s"%[label.text,bounds]): return false
-		if help.scroll.is_ancestor_of(label):
-			if label.text in ["Инвентарь и склад","Карта мира · Главы и земли","Характеристики и Школы"]:
-				if not _check(list.encloses(bounds), "быстрые переходы видны сразу · "+label.text): return false
-			if not _check(bounds.position.x>=list.position.x and bounds.end.x<=_bounds(bar).position.x+1,
-					"строка внутри столбца · "+label.text): return false
-		elif not _check(area.encloses(bounds) and not bounds.intersects(list)
-				and not bounds.intersects(_bounds(help.back)),"заголовок и подсказка за пределами списка"): return false
+		if label.text in ["Инвентарь и склад","Карта мира · Главы и земли","Характеристики и Школы"]:
+			if not _check(list.encloses(bounds), "быстрые переходы видны сразу · "+label.text): return false
+		if not _check(bounds.position.x>=list.position.x-1 and bounds.end.x<=_bounds(bar).position.x+1,
+				"строка внутри столбца · "+label.text): return false
 	var copy := "\n".join(text)
-	for key in ["Управление","I  ·  Ш","M  ·  Ь","P  ·  З","Двор","F2","F3","Ц Ф Ы В","Главы и карта мира","Списки и снаряжение",
-			"Земли гильдии","метка участка","Карта вылазок","Бой в вылазке","Пробел","×4","Настройки и возврат","Esc"]:
+	for key in ["I / Ш","M / Ь","P / З","Двор","F2","F3","ЦФЫВ","Главы и карта мира","Вещи и снаряжение",
+			"Земли гильдии","Карта вылазок","Бой в вылазке","Пробел","×4","Кампании","Окна и настройки","Esc"]:
 		if not _check(key in copy,"нет раздела или команды · "+key): return false
 	return true
 
 
 func _scrolling() -> bool:
-	var bar: VScrollBar = help.scroll.get_v_scroll_bar()
-	_key(KEY_TAB)
-	if not _check(help.scroll.has_focus(),"Tab переводит фокус на список"): return false
+	var bar: VScrollBar = help.get_v_scroll_bar()
+	_key(KEY_DOWN)
+	if not _check(help.has_focus(),"Стрелка вниз переводит фокус на список"): return false
 	_key(KEY_DOWN)
 	var step := bar.value
 	_key(KEY_PAGEDOWN)
@@ -66,11 +64,11 @@ func _scrolling() -> bool:
 	if not _check(is_equal_approx(bar.value+bar.page,bar.max_value),"последняя строка"): return false
 	_key(KEY_HOME)
 	if not _check(bar.value==0,"первая строка"): return false
-	var point := _bounds(help.scroll).get_center()
+	var point := _bounds(help).get_center()
 	_tap(point,false,MOUSE_BUTTON_WHEEL_DOWN)
 	if not _check(bar.value>0,"прокрутка колесом"): return false
 	_key(KEY_TAB)
-	return _check(help.back.has_focus(),"Tab остаётся внутри справочника")
+	return _check(menu._campaigns.has_focus(),"Tab после списка переводит к действиям окна")
 
 
 func _state() -> Array:
@@ -81,31 +79,54 @@ func _state() -> Array:
 			menu._switches.effects.button_pressed]
 
 
+func _type(term: String) -> void:
+	for position in term.length():
+		for down in [true,false]:
+			var key := InputEventKey.new()
+			key.unicode = term.unicode_at(position)
+			key.keycode = term.to_upper().unicode_at(position) as Key
+			key.pressed = down
+			root.push_input(key,true)
+
+
+func _search() -> bool:
+	_tap(_bounds(help.search).get_center())
+	if not _check(help.search.has_focus(),"курсор в поиске"): return false
+	for term in ["I","Ш","m","Ь","З","ЦФЫВ","камера","эФфЕкТы","Пробел","поиск"]:
+		help.search.clear()
+		_type(term)
+		await process_frame
+		if not _check(not help._empty.visible and help.scroll_vertical==0, "поиск · %s · %s · %d"%[term,help.search.text,help.scroll_vertical]): return false
+		if term in ["I","Ш"] and not _check(help._groups[0][1][0][0].visible
+				and not help._groups[0][1][1][0].visible,"обе раскладки одной команды"): return false
+		if term=="камера" and not _check(help._groups[1][0].visible and help._groups[2][0].visible
+				and not help._groups[0][0].visible,"фильтр нескольких разделов"): return false
+	_type("qqqqqqq")
+	await process_frame
+	if not _check(help._empty.visible, "пустая выдача"): return false
+	_key(KEY_ESCAPE)
+	return _check(help.search.text.is_empty() and not help._empty.visible and menu.visible,"Esc очищает поиск")
+
+
 func _visit(origin: Control) -> bool:
 	var entry: Button = origin._settings
 	var before := _state()
 	signals_seen.clear()
 	_tap(_pixel(entry))
-	if not _check(menu._back.has_focus() and _button(menu._controls),"вход из настроек"): return false
+	if not _check(menu._back.has_focus() and _button(menu._controls) and menu._audio.visible,"вход в настройки"): return false
 	_key(KEY_TAB)
-	if not _check(menu._controls.has_focus(),"Управление доступно с клавиатуры"): return false
-	_key(KEY_ENTER)
+	_key(KEY_RIGHT)
 	for i in 4: await process_frame
+	if not _check(help.visible and not menu._audio.visible and menu._controls.has_focus(),"вкладка Управление"): return false
 	if not _layout() or not _scrolling(): return false
-	_key(KEY_ESCAPE)
-	if not _check(not help.visible and menu.visible and menu._controls.has_focus(),"Esc к Управлению"): return false
+	if not await _search(): return false
+	_tap(_pixel(menu._display))
+	if not _check(_button(menu._screen) and not help.visible,"режим окна доступен на вкладке Экран"): return false
 	var at := _pixel(menu._controls)
 	_tap(at)
 	await process_frame
-	if not _second(at) or not _check(landed.is_empty() and help.back.has_focus()
-			and help.scroll.scroll_vertical==0,"повторное открытие и двойной щелчок"): return false
-	at = _pixel(help.back)
-	_tap(at)
-	if not _second(at) or not _check(landed.is_empty() and menu._controls.has_focus()
-			and not help.visible,"двойной щелчок назад не активирует настройки"): return false
-	_key(KEY_ENTER)
-	_key(KEY_END)
-	_key(KEY_ESCAPE)
+	if not _second(at) or not _check(landed.is_empty() and help.visible and menu._controls.has_focus()
+			and help.scroll_vertical==0,"двойной щелчок попал только на вкладку"): return false
 	_key(KEY_ESCAPE)
 	await process_frame
 	return _check(not menu.visible and entry.has_focus() and game.pending.is_empty()

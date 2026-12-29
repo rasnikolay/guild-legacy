@@ -81,8 +81,10 @@ func _prepare() -> bool:
 		if not _tap(page.labels.get_node("Action")) or not await _page("saves"): return false
 		if not _tap(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
 		if page.world.visible and not _tap(page.world.get_node("Go")): return false
-	if not _tap(page.labels.get_node("Single")) or not await _page("chapters"): return false
-	if page._watching: _key(KEY_ESCAPE)
+	if not _tap(page.labels.get_node("Action")) or not _check(page.lineup.visible, "подготовка боя"): return false
+	if not _tap(page.lineup.start) or not await _page("chapters"): return false
+	if not await _finish_first(page): return false
+	_key(KEY_ESCAPE)
 	if not _tap(page.field.layer.get_child(0)): return false
 	return _check(page.selected == 1 and page.target > 1, "выбор пройденного этапа")
 
@@ -201,7 +203,7 @@ func _run() -> void:
 	if not _check(page.selected == 1 and page.target > 1 and page._line_for(1) == line and not page._watching
 			and page.field.layer.get_child(0).has_focus() and page.receipt == old,
 			"возврат к выбранному этапу без отправки"): return
-	if not _tap(page.labels.get_node("Action")) or not await _page("chapters"): return
+	if not _tap(page.labels.get_node("Action")) or not _tap(page.lineup.start) or not await _page("chapters"): return
 	if not _check(page.receipt.last.heroes[0].equipment == equipped.equipment, "повтор с новой экипировкой"): return
 	if not _check(not page.receipt.first and page.receipt.last.stage == 1 and page.receipt.wins == 1,"только явный повтор"): return
 	print("LOOT_ROUTE_OK")

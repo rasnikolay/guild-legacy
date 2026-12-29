@@ -14,6 +14,16 @@ class Errors extends Logger:
 var errors := Errors.new()
 
 
+# Только в проверках доводим показ до настоящего сигнала конца боя.
+func _finish_first(page: Control) -> bool:
+	if not _check(page._watching and page.receipt.first and page.receipt.wins==1, "ожидается показ одной победы"):
+		return false
+	page.field.frame=page.receipt.last.ticks+25
+	page.field._simulate()
+	await process_frame
+	return _check(not page._first_playback and not page.labels.get_node("Done").disabled,"завершение показа боя")
+
+
 func _initialize() -> void:
 	OS.add_logger(errors)
 	deadline = Time.get_ticks_msec() + 30000

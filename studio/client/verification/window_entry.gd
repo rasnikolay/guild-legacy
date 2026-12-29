@@ -116,6 +116,9 @@ func _run() -> void:
 	button.grab_focus()
 	_key(KEY_ENTER)
 	await process_frame
+	_game.get_node("Settings/Panel/Screen").grab_focus()
+	_key(KEY_ENTER)
+	await process_frame
 	var toggle: Button = _game.get_node("Settings/Panel/Fullscreen")
 	if not _check(toggle.is_visible_in_tree(), "Не открыты настройки"): return
 	if not reopen:

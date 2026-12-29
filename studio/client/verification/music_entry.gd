@@ -62,9 +62,11 @@ func _chapter(home: Control, page: Control) -> bool:
 	_click(page.labels.get_node("Lessons"))
 	if not _check(page.modal.visible, "меню поверх карты") or not _place("chapter_01"): return false
 	_key(KEY_ESCAPE)
-	_click(page.labels.get_node("Single"))
+	_click(page.labels.get_node("Action"))
+	_click(page.lineup.start)
 	if not await _page("chapters") or not _check(page._watching, "просмотр боя"): return false
 	if not _place("chapter_01", "dungeon"): return false
+	if not await _finish_first(page): return false
 	_key(KEY_ESCAPE)
 	if not _place("chapter_01"): return false
 	return _check(not page._watching and track == sound._music._current and playing == track.get_stream_playback(),

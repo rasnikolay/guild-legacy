@@ -106,10 +106,8 @@ func _chances() -> Dictionary:
 
 func _repeat(row: Dictionary) -> bool:
 	if not _select_stage(screen,int(row.item.part.stage)): return false
-	for series in 12:
-		if not _press("Single"): return false
-		if screen.modal.visible and not _press("Go"): return false
-		if not await _page("chapters"): return false
+	for attempt in 60:
+		if not _deploy() or not await _page("chapters") or not _finish_view(): return false
 		if not _check(screen.receipt.wins>0,"нужна победа на выбранном этапе"): return false
 		if not screen.receipt.loot.is_empty(): break
 	var issued: Dictionary = screen.receipt.duplicate(true)

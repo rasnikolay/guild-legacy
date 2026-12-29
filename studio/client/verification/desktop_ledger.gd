@@ -377,9 +377,11 @@ func _earned(home: Control, page: Control) -> bool:
 	if not await _page("chapters"): return false
 	if not _check(page.world.is_visible_in_tree(), "вход через карту глав"): return false
 	_click(page.world.get_node("Go"))
-	_tap(_pixel(page.labels.get_node("Single")))
+	_tap(_pixel(page.labels.get_node("Action")))
+	_tap(_pixel(page.lineup.start))
 	if not await _page("chapters"): return false
 	if not _check(page.cleared == 1 and page._watching, "ожидали запись первого боя"): return false
+	if not await _finish_first(page): return false
 	_key(KEY_ESCAPE)
 	_key(KEY_ESCAPE)
 	if not await _return_to(home._entrances.gate): return false

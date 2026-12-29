@@ -6,7 +6,8 @@ signal campaigns_requested()
 signal quit_requested()
 signal closed()
 
-const Interface := preload("res://r02/insignia/interface.gd")
+const UI := preload("res://studio/design/ui.gd")
+enum Section { SOUND, CONTROLS, SCREEN }
 const Navigation := preload("res://studio/navigation.gd")
 const Mixer := preload("res://features/sound/mixer.gd")
 const ControlsHelp := preload("controls_help.gd")
@@ -31,84 +32,157 @@ var _origin: Control
 var _transition_click := preload("res://studio/desktop/transition_click.gd").new()
 
 
+var _section := Section.SOUND
+var _sound := Button.new()
+var _display := Button.new()
+var _content := Panel.new()
+var _title := UI.label("Настройки","page")
+var _subtitle := UI.label("Для всех кампаний","text",UI.MUTED)
+var _audio := Control.new()
+var _picture := TextureRect.new()
+var _view := Panel.new()
+var _resolution := UI.label("","text",UI.MUTED)
+var _rows := {}
+var _aspect := -1
+
+
 func _ready() -> void:
 	hide()
 	name = "Settings"
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	Interface.apply(self)
+	theme = UI.theme_for()
 	var shade := ColorRect.new()
-	shade.color = Color("050c13da")
+	shade.color = Color("030e18a6")
+	shade.material = ShaderMaterial.new()
+	shade.material.shader = preload("res://studio/design/scrim.gdshader")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_panel)
 	_panel.name = "Panel"
-	_panel.size = Vector2(824, 552)
-	_panel.set_anchors_and_offsets_preset(PRESET_CENTER, PRESET_MODE_KEEP_SIZE)
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("101f29")
-	frame.border_color = Color("bc9357")
-	frame.set_border_width_all(2)
-	frame.set_corner_radius_all(10)
-	_panel.add_theme_stylebox_override("panel", frame)
-	_button(_back, "Back", "Назад · Esc", Rect2(36, 30, 108, 44), "back")
+	UI.frame_panel(_panel,42)
+	_panel.add_child(_content)
+	_content.add_theme_stylebox_override("panel",UI.curved_box(Color("05151ecc"),Color.TRANSPARENT,30,0))
+	_button(_back,"Back","",0)
+	_back.accessibility_name = "Назад"
+	_back.tooltip_text = "Назад"
 	_back.pressed.connect(leave)
-	_label("Настройки", Rect2(168, 24, 376, 54), "title").name = "Title"
-	_label("Для всех кампаний на этом компьютере", Rect2(168, 72, 376, 26), "note").name = "Subtitle"
+	_title.name = "Title"
+	_subtitle.name = "Subtitle"
+	_panel.add_child(_title)
+	_panel.add_child(_subtitle)
 	_controls = Button.new()
-	_button(_controls, "Controls", "Управление", Rect2(556, 22, 232, 72))
-	_controls.pressed.connect(_show_help)
+	_button(_sound,"Sound","Звук",1)
+	_button(_controls,"Controls","Управление",2)
+	_button(_display,"Screen","Экран",3)
+	var tabs := [_sound,_controls,_display]
+	for index in tabs.size():
+		var tab: Button = tabs[index]
+		tab.toggle_mode = true
+		tab.pressed.connect(_select.bind(index))
 	_help = ControlsHelp.new()
-	add_child(_help)
-	_help.returned.connect(_hide_help)
-	get_window().size_changed.connect(_fit_entry)
-	_label("Режим окна", Rect2(36, 106, 352, 52), "body")
-	_button(_screen, "Fullscreen", "", Rect2(406, 106, 382, 52))
-	_screen.toggle_mode = true
-	_screen.toggled.connect(_mode_changed)
-	_row("music", "Музыка", "Сопровождение во дворе и в бою", 180)
-	_row("effects", "Звуки", "Удары, шаги, снаряжение и окружение", 272)
-	_status = _label("", Rect2(36, 359, 752, 62), "note")
+	_panel.add_child(_help)
+	_panel.add_child(_help.search)
+	var glass := _illustration(8,_help.search)
+	_place(glass,14,13,18,18)
+	_panel.add_child(_audio)
+	_row("music","Музыка","Сопровождение во дворе и в бою",4)
+	_row("effects","Звуки","Удары, шаги и звуки окружения",5)
+	_status = UI.label("","text",UI.MUTED)
 	_status.name = "Status"
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(_unmute, "Unmute", "Включить общий звук", Rect2(492, 365, 296, 50), "primary")
+	_status.clip_text = true
+	_panel.add_child(_status)
+	_button(_unmute,"Unmute","Включить общий звук")
 	_unmute.pressed.connect(_enable_sound)
-	_unmute.hide()
-	_button(_campaigns, "Campaigns", "Сменить кампанию", Rect2(36, 450, 364, 72))
-	_button(_exit, "Quit", "Выйти из игры", Rect2(424, 450, 364, 72))
-	for action in [_campaigns, _exit]:
-		action.add_theme_font_size_override("font_size", 21)
+	_picture.texture = preload("res://studio/desktop/yard/yard.png")
+	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_picture.mouse_filter = MOUSE_FILTER_IGNORE
+	_view.add_theme_stylebox_override("panel",UI.curved_box(Color.WHITE,Color.TRANSPARENT,30,0))
+	_view.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	_view.mouse_filter = MOUSE_FILTER_IGNORE
+	_panel.add_child(_view)
+	_view.add_child(_picture)
+	_picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_panel.add_child(_resolution)
+	_resolution.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(_screen,"Fullscreen","",9)
+	_screen.toggle_mode = true
+	_screen.toggled.connect(_mode_changed)
+	_button(_campaigns,"Campaigns","Сменить кампанию",6)
+	_button(_exit,"Quit","Выйти из игры",7)
 	_campaigns.pressed.connect(campaigns_requested.emit)
 	_exit.pressed.connect(quit_requested.emit)
+	resized.connect(_layout)
+	get_window().size_changed.connect(_layout)
 
 
-func _put(node: Control, rect: Rect2) -> void:
-	_panel.add_child(node)
-	node.position = rect.position
-	node.size = rect.size
+func _illustration(index: int, parent: Control) -> TextureRect:
+	var picture := TextureRect.new()
+	picture.mouse_filter = MOUSE_FILTER_IGNORE
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.texture = UI.menu_icon(index)
+	parent.add_child(picture)
+	return picture
 
 
-func _label(text: String, rect: Rect2, role: String) -> Label:
-	var label := Label.new()
-	_put(label, rect)
-	Interface.label(label, role)
-	label.text = text
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	return label
-
-
-func _button(button: Button, id: String, text: String, rect: Rect2, role := "secondary") -> void:
+func _button(button: Button, id: String, caption: String, icon := -1, parent: Control = _panel) -> void:
 	button.name = id
-	button.text = text
+	button.text = caption
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	_put(button, rect)
-	Interface.button(button, role)
+	button.theme_type_variation = UI.button_variant("tab")
+	button.add_theme_constant_override("h_separation",12)
+	button.add_theme_constant_override("icon_max_width",23)
+	if icon>=0: button.icon = UI.menu_icon(icon)
+	if caption.is_empty(): button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var plain := icon in [0,1,2,3,6,7]
+	for state in ["normal","hover","pressed","hover_pressed","focus"]:
+		var fill := Color.TRANSPARENT if plain else Color("15303a")
+		var edge := Color.TRANSPARENT if plain else UI.RULE
+		if state=="pressed" or state=="hover_pressed":
+			fill = Color("604526a0") if plain else Color("13262d")
+			edge = UI.BRONZE
+		if "hover" in state:
+			fill = Color("2c484f") if state=="hover" else Color("684b29a0")
+		if state=="focus":
+			fill = Color.TRANSPARENT
+			edge = UI.FOCUS
+		var frame := UI.curved_box(fill,edge,18,2 if state=="focus" else 1)
+		if icon>0:
+			frame.content_margin_left = 14
+			frame.content_margin_right = 14
+		button.add_theme_stylebox_override(state,frame)
+	button.add_theme_color_override("font_color",UI.INK if plain else UI.TITLE)
+	for color in ["font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color"]:
+		button.add_theme_color_override(color,UI.GOLD)
+	parent.add_child(button)
 
 
-func _row(key: String, caption: String, detail: String, y: int) -> void:
+func _thumb(highlighted: bool) -> GradientTexture2D:
+	var texture := GradientTexture2D.new()
+	texture.width = 26
+	texture.height = 26
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5,0.5)
+	texture.fill_to = Vector2(1,0.5)
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0,0.42,0.48,0.59,0.64,0.75,0.81,1.0])
+	var metal := UI.FOCUS if highlighted else UI.GOLD
+	gradient.colors = PackedColorArray([Color("ffefb9"),metal,UI.BRONZE,Color("422e14"),metal,metal,
+			Color("070e14c0"),Color("070e1400")])
+	texture.gradient = gradient
+	return texture
+
+
+func _row(key: String, caption: String, description: String, index: int) -> void:
 	var id := key.capitalize()
-	_label(caption, Rect2(36, y, 195, 40), "body")
-	_label(detail, Rect2(36, y + 46, 560, 30), "note")
+	var symbol := _illustration(index,_audio)
+	var label := UI.label(caption,"item")
+	var detail := UI.label(description,"text",UI.MUTED)
+	_audio.add_child(label)
+	_audio.add_child(detail)
+	_rows[key] = [symbol,label,detail]
 	var slider := HSlider.new()
 	slider.name = id
 	slider.accessibility_name = caption + " · громкость"
@@ -116,20 +190,22 @@ func _row(key: String, caption: String, detail: String, y: int) -> void:
 	slider.focus_mode = FOCUS_ALL
 	slider.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	slider.scrollable = false
-	_put(slider, Rect2(196, y, 334, 44))
-	for state in ["slider", "grabber_area", "grabber_area_highlight"]:
-		var track := StyleBoxFlat.new()
-		track.bg_color = Color("35505c" if state == "slider" else Interface.BRASS[0])
+	slider.add_theme_icon_override("grabber",_thumb(false))
+	slider.add_theme_icon_override("grabber_highlight",_thumb(true))
+	_audio.add_child(slider)
+	for state in ["slider","grabber_area","grabber_area_highlight"]:
+		var track := UI.box(Color("294650") if state=="slider" else UI.GOLD,Color.TRANSPARENT,0)
 		track.content_margin_top = 4
 		track.content_margin_bottom = 4
-		track.set_corner_radius_all(4)
-		slider.add_theme_stylebox_override(state, track)
+		slider.add_theme_stylebox_override(state,track)
+	slider.add_theme_stylebox_override("focus",UI.curved_box(Color.TRANSPARENT,UI.BRONZE,12))
 	_levels[key] = slider
-	var percent := _label("", Rect2(540, y, 66, 44), "body")
-	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var percent := UI.label("","amount",UI.GOLD)
+	_audio.add_child(percent)
+	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_numbers[key] = percent
 	var toggle := Button.new()
-	_button(toggle, id + "Mute", "", Rect2(624, y, 164, 48))
+	_button(toggle,id+"Mute","",-1,_audio)
 	toggle.toggle_mode = true
 	_switches[key] = toggle
 	slider.value_changed.connect(_volume.bind(key))
@@ -170,7 +246,7 @@ func _caption(key: String) -> void:
 	var toggle := _switches[key]
 	_numbers[key].text = "%d %%" % int(_levels[key].value)
 	toggle.text = "Выключено" if toggle.button_pressed else "Включено"
-	toggle.tooltip_text = "Включить с прежней громкостью" if toggle.button_pressed else "Выключить без сброса громкости"
+	toggle.accessibility_description = "Включить с прежней громкостью" if toggle.button_pressed else "Выключить без сброса громкости"
 	toggle.accessibility_name = ("Музыка" if key == "music" else "Звуки") + " · " + toggle.text
 
 
@@ -193,8 +269,11 @@ func _edit(key: String, field: String, value: Variant) -> void:
 
 func _mode(enabled: bool) -> void:
 	_screen.set_pressed_no_signal(enabled)
-	_screen.text = "Во весь экран" if enabled else "В окне"
-	_screen.tooltip_text = "Перейти в окно" if enabled else "Развернуть на весь экран"
+	_screen.text = "Перейти в окно" if enabled else "Во весь экран"
+	_screen.icon = UI.menu_icon(9 if enabled else 10)
+	_screen.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_screen.accessibility_name = _screen.text
+	_layout()
 
 
 func _mode_changed(enabled: bool) -> void:
@@ -208,56 +287,142 @@ func saved(ok: bool) -> void:
 
 
 func _message() -> void:
-	_unmute.visible = muted and not _silent_launch
-	_status.size.x = 436 if _unmute.visible else 752
 	if not _saved:
 		_status.text = "Не удалось сохранить настройки. Изменения действуют до выхода из игры."
 	elif muted:
-		_status.text = "Общий звук выключен. Выбранные уровни сохраняются."
+		_status.text = "Общий звук выключен. Громкость сохранится."
 	else:
-		_status.text = "Настройки сохраняются автоматически. Стрелки ← → меняют громкость."
+		_status.text = "Изменения сохраняются автоматически."
+	_status.add_theme_color_override("font_color",UI.MUTED if _saved else UI.WARN)
+	_layout()
 
 
 func open(fullscreen: bool) -> void:
 	if not visible:
 		_origin = get_viewport().gui_get_focus_owner()
+		_aspect = get_window().content_scale_aspect
+		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_mode(fullscreen)
-	_message()
+	_help.reset()
 	show()
-	_fit_entry()
-	_navigate()
+	_select(Section.SOUND)
 	_back.grab_focus()
 
 
-func _fit_entry() -> void:
-	if not is_inside_tree() or not is_visible_in_tree(): return
-	var pixel := get_viewport().get_final_transform().get_scale().y
-	if pixel <= 0.0: return
-	_controls.add_theme_font_size_override("font_size", maxi(19,ceili(16.0/pixel)))
+func _select(section: int) -> void:
+	_section = section
+	for tab: Button in [_sound,_controls,_display]:
+		tab.set_pressed_no_signal(tab==[_sound,_controls,_display][section])
+	_audio.visible = section==Section.SOUND
+	_help.visible = section==Section.CONTROLS
+	_help.search.visible = _help.visible
+	_view.visible = section==Section.SCREEN
+	_resolution.visible = _view.visible
+	_screen.visible = _view.visible
+	_message()
 
 
-func _show_help() -> void:
-	_panel.hide()
-	_help.open()
+func _place(node: Control, x: float, y: float, w: float, h: float) -> void:
+	node.position = Vector2(x,y).round()
+	node.size = Vector2(w,h).round()
 
 
-func _hide_help() -> void:
-	_help.hide()
-	_panel.show()
-	_controls.grab_focus()
+func _layout() -> void:
+	if not is_visible_in_tree() or not is_node_ready(): return
+	var pixel := get_viewport().get_final_transform().get_scale()
+	if pixel.x<=0 or pixel.y<=0: return
+	var zoom := get_window().content_scale_factor
+	var area := size*pixel / zoom
+	var factor := minf(1.0, minf(area.x/588.0,area.y/552.0))
+	_panel.scale = Vector2.ONE * (factor*zoom) / pixel
+	_panel.size = (size / _panel.scale - Vector2(28,24)).min(Vector2(1020,610)).floor()
+	_panel.position = (size - _panel.size*_panel.scale)*0.5
+	var w := _panel.size.x
+	var h := _panel.size.y
+	var narrow := w<820
+	var edge := 16 if narrow else 22
+	var top := 84 if narrow else 98
+	_place(_back,edge,top*0.5-23,46,46)
+	_place(_title,edge+66,top*0.5-35,204,44)
+	_place(_subtitle,edge+66,top*0.5+7,204,26)
+	var search_width := minf(338,w-edge-298)
+	_place(_help.search,w-edge-search_width,top*0.5-22,search_width,44)
+	var tabs := [_sound,_controls,_display]
+	for index in 3:
+		var tab: Button = tabs[index]
+		tab.alignment = HORIZONTAL_ALIGNMENT_CENTER if narrow else HORIZONTAL_ALIGNMENT_LEFT
+		if narrow:
+			var width := (w-edge*2-12)/3
+			_place(tab,edge+index*(width+6),top,width,46)
+		else:
+			_place(tab,edge,top+index*62,226,54)
+	for action in [_campaigns,_exit]:
+		action.alignment = HORIZONTAL_ALIGNMENT_CENTER if narrow else HORIZONTAL_ALIGNMENT_LEFT
+		if narrow:
+			var width := (w-edge*2-12)/2
+			_place(action,edge if action==_campaigns else edge+width+12,h-edge-46,width,46)
+		else:
+			_place(action,edge,h-edge-(106 if action==_campaigns else 50),226,50)
+	var left := edge if narrow else 266
+	var y := top + (56 if narrow else 0)
+	var end := h-edge-(56 if narrow else 0)
+	_place(_content,left,y,w-left-edge,end-y)
+	var inset := 22 if narrow else 32
+	var x := left+inset
+	var width := w-edge-inset-x
+	var height := end-y
+	var banner := 0 if _saved or _audio.visible else 56
+	_status.visible = _audio.visible or not _saved
+	_unmute.visible = _audio.visible and muted and not _silent_launch
+	var note_width := width-218 if _unmute.visible else width
+	_status.size.x = note_width
+	_place(_status,x,end-72,note_width,64)
+	_place(_unmute,x+width-206,end-68,206,48)
+	_place(_help,x,y+10,width+inset-7,height-20-banner)
+	if _audio.visible:
+		_place(_audio,x,y,width,height)
+		_layout_audio(width,height)
+	if _screen.visible:
+		var view_height := height-140-banner
+		var image_width := minf(width,view_height*16.0/9.0)
+		_place(_view,x+(width-image_width)*0.5,y+24,image_width,view_height)
+		var resolution := get_window().size
+		var mode := "Во весь экран" if _screen.button_pressed else "В окне"
+		_resolution.text = "%s   ·   %d × %d" % [mode,resolution.x,resolution.y]
+		_place(_resolution,x,y+view_height+30,width,30)
+		_place(_screen,x+width*0.5-128,end-72-banner,256,48)
+	_navigate()
+
+
+func _layout_audio(width: float,height: float) -> void:
+	var step := minf((height-74)/2,162)
+	var y := maxf(10,(height-74-step*2)*0.38 + (step-104)*0.45)
+	for key in ["music","effects"]:
+		var row: Array = _rows[key]
+		_place(row[0],0,y+3,26,26)
+		_place(row[1],40,y,width-200,32)
+		_place(row[2],40,y+32,width-182,24)
+		_place(_switches[key],width-132,y+3,132,44)
+		_place(_levels[key],0,y+60,width-98,44)
+		_place(_numbers[key],width-92,y+60,92,44)
+		y+=step
 
 
 func _navigate() -> void:
-	Navigation.link([[_back, _controls], [_screen], [_levels.music, _switches.music], [_levels.effects, _switches.effects],
-			[_unmute], [_campaigns, _exit]])
+	Navigation.link([[_back],[_sound,_controls,_display],[_help.search],[_help],[_screen],
+			[_levels.music,_switches.music],[_levels.effects,_switches.effects],[_unmute],[_campaigns,_exit]])
+
+
+func _restore_aspect() -> void:
+	if _aspect>=0 and is_inside_tree():
+		get_window().content_scale_aspect = _aspect as Window.ContentScaleAspect
+		_aspect = -1
 
 
 func leave() -> void:
-	if not visible:
-		return
+	if not visible: return
 	hide()
-	_help.hide()
-	_panel.show()
+	_restore_aspect()
 	var previous := _origin
 	_origin = null
 	closed.emit()
@@ -265,23 +430,41 @@ func leave() -> void:
 		previous.grab_focus()
 
 
+func _exit_tree() -> void:
+	_restore_aspect()
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_transition_click.reset()
 
 
 func _input(event: InputEvent) -> void:
-	# Обе стороны перехода важны: под кнопкой может оказаться выход или импорт.
-	if _transition_click.consume(event, self, _help.visible):
+	if _transition_click.consume(event,self,_help.visible,_screen.visible):
 		get_viewport().set_input_as_handled()
 		return
-	if not is_visible_in_tree():
-		return
-	if event is InputEventKey and event.echo and event.is_action(&"ui_accept"):
+	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed: return
+	if _help.search.has_focus() and (_help.search.has_ime_text() or _help.search.is_menu_visible()): return
+	if event.echo and event.is_action(&"ui_accept"):
 		get_viewport().set_input_as_handled()
-	elif _help.visible and event is InputEventKey and event.pressed and _help.handle(event):
+	elif event.is_command_or_control_pressed() and (event.keycode==KEY_F or event.physical_keycode==KEY_F):
+		get_viewport().set_input_as_handled()
+		_select(Section.CONTROLS)
+		_help.search.grab_focus()
+		_help.search.select_all()
+	elif _help.visible and event.keycode==KEY_DOWN and (_help.search.has_focus() or _controls.has_focus()):
+		get_viewport().set_input_as_handled()
+		_help.grab_focus()
+	elif _help.visible and _help.handle(event):
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if _help.visible: _hide_help()
-		else: leave()
+		leave()
+	elif event.keycode in [KEY_LEFT,KEY_RIGHT]:
+		var tabs := [_sound,_controls,_display]
+		var at := tabs.find(get_viewport().gui_get_focus_owner())
+		if at<0: return
+		get_viewport().set_input_as_handled()
+		var index := posmod(at+(1 if event.keycode==KEY_RIGHT else -1),tabs.size())
+		_select(index)
+		tabs[index].grab_focus()

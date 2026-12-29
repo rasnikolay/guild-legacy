@@ -42,12 +42,7 @@ func open(area: Control, source: Control, caption: String, limit := UI.FORM, det
 	area.get_parent().add_child(self)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(sheet)
-	var frame := UI.box(UI.PANEL, UI.BRONZE)
-	frame.shadow_color = Color("00000090")
-	frame.shadow_size = UI.BLOCK
-	frame.shadow_offset = Vector2(0, UI.GAP)
-	sheet.add_theme_stylebox_override("panel", frame)
-	_light()
+	UI.frame_panel(sheet)
 	sheet.add_child(scroll)
 	scroll.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -77,24 +72,6 @@ func open(area: Control, source: Control, caption: String, limit := UI.FORM, det
 	_margin.minimum_size_changed.connect(_fit)
 	_resize()
 	close_button.grab_focus()
-
-func _light() -> void:
-	var glow := TextureRect.new()
-	var texture := GradientTexture2D.new()
-	texture.gradient = Gradient.new()
-	texture.gradient.colors = PackedColorArray([Color("1d3841"), Color("0c1a25")])
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2.ZERO
-	texture.fill_to = Vector2(0.9,0.65)
-	glow.texture = texture
-	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	glow.mouse_filter = MOUSE_FILTER_IGNORE
-	sheet.add_child(glow)
-	glow.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	glow.offset_left = 1
-	glow.offset_top = 1
-	glow.offset_right = -1
-	glow.offset_bottom = -1
 
 func actions(caption: String, callback: Callable, dangerous := false) -> void:
 	var pair := BoxContainer.new()

@@ -487,8 +487,12 @@ func _run() -> void:
 	if not _enter_stage(): return
 	if screen.view.copy:
 		if not _press("Action") or not await _page("saves"): return
-		if not _restored(): return
-		if not _click(game.get_node("Saves")._confirm) or not await _page("chapters"): return
+		var saves=game.get_node("Saves")
+		if not _check(root.content_scale_size==original and saves._aspect==aspect and root.content_scale_mode==mode
+				and root.content_scale_aspect==Window.CONTENT_SCALE_ASPECT_EXPAND,
+				"предпросмотр получает исходный холст и расширяет его до размеров окна"): return
+		if not _click(saves._confirm) or not await _page("chapters"): return
+		if not _check(root.content_scale_aspect==aspect,"предпросмотр возвращает прежний режим окна"): return
 	if screen.world.visible and not _enter_stage(): return
 	if not _check(not screen.view.copy and screen.view.goal==1,"начало"): return
 	screen.field.land.draw.connect(func(): drawn[screen.field.land.place]=true)
@@ -507,7 +511,9 @@ func _run() -> void:
 	if not _check(screen._watching and screen.receipt.last.status=="timeout","время"): return
 	if not _press("Pause"): return
 	if not _check(screen.field.paused,"пауза"): return
-	if not _press("Speed") or not _check(screen.field.speed==4.0,"скорость"): return
+	if not _check(screen.field.speed==1.0,"обычная скорость при входе"): return
+	if not _press("Speed") or not _check(screen.field.speed==2.0,"двойная скорость"): return
+	if not _press("Speed") or not _check(screen.field.speed==4.0,"четырёхкратная скорость"): return
 	if not await _numbers(): return
 	screen.field.frame=97
 	screen.field._simulate()

@@ -241,6 +241,8 @@ func _identities() -> bool:
 	root.add_child(sample)
 	sample.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sample.present(view,screen.home)
+	sample.field.frame=sample.receipt.last.ticks+25
+	sample.field._simulate()
 	await process_frame
 	var modal = sample.modal
 	if not _tap(sample.labels.get_node("Loot")): return false

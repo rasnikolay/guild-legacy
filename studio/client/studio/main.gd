@@ -16,6 +16,7 @@ var _land_copy := {}
 var _founder_story := preload("res://studio/founder_story.gd").new()
 var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
+var _hover := preload("res://studio/design/hover_light.gd").new()
 const Lands := preload("res://studio/lands/lands.gd")
 var _lands: Lands
 const Construction := preload("res://studio/construction/construction.gd")
@@ -357,18 +358,7 @@ func _setup_settings() -> void:
 
 
 func _fit_campaign_list() -> void:
-	# При 125 % нижний ряд с входом в настройки выходит за край холста 1024 × 576.
-	var board: Control = $Saves/Board
-	var available: Vector2 = $Saves.size / board.size
-	board.pivot_offset = board.size * 0.5
-	board.scale = Vector2.ONE * minf(1.0, minf(available.x, available.y))
-	# Оставляем вход читаемым и при вписывании списка в узкое окно.
-	var small := get_window().size.x < 1024
-	var zoom := clampf(get_window().content_scale_factor, 1.0, 1.25)
-	var button: Button = $Saves._settings
-	button.add_theme_font_size_override("font_size", roundi((21 if small else 17) * zoom))
-	button.size = Vector2(180, 70) if small else Vector2(160, roundf(44 * zoom))
-	button.position = Vector2(1144, 660) - button.size / 2
+	$Saves.fit_window()
 
 
 func _change_campaign() -> void:
@@ -451,10 +441,29 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+var _farm_poll_after := 0
+
+# Клиент только запрашивает расчёт. Часы и порядок попыток проверяет
+# Session, ускорение просмотра и частота кадров на выдачу не влияют.
+func _farm_due() -> bool:
+	if snapshot.get("farm_hold",false): return false
+	var groups: Array=snapshot.get("farms",[])
+	if groups.is_empty() or Time.get_ticks_msec()<_farm_poll_after: return false
+	var now:=floori(Time.get_unix_time_from_system()*1000.0)
+	var wait:=500
+	for group in groups:
+		wait=mini(wait,int(group.next_at_ms)-now)
+	_farm_poll_after=Time.get_ticks_msec()+(250 if wait<=0 else wait)
+	return wait<=0
+
+
 func _physics_process(_delta: float) -> void:
 	if _settings_origin != null or _closing or _quit_after_save or not pending.is_empty() or page in ["saves", "blocked"]:
 		return
 	if snapshot.get("storage_hold", false) or snapshot.get("away_pending", false):
+		return
+	if _farm_due():
+		_send({"op":"settle"})
 		return
 	var background_only: bool = page == "fight" and $Fight.background_only()
 	if snapshot.get("runs", []).is_empty():
@@ -620,7 +629,9 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 	var returned: bool = before.get("runs", []).size() > snapshot.get("runs", []).size()
 	match page:
 		"gear":
-			if not returned or not _skill_return.is_empty() or not _comparison.is_empty():
+			# Вместе с наградой на фарме в сумку могут прийти вещи.
+			var farm_paid: bool = not snapshot.get("farms",[]).is_empty() and before.get("farms",[]) != snapshot.get("farms",[])
+			if (not returned and not farm_paid) or not _skill_return.is_empty() or not _comparison.is_empty():
 				return false
 		"bag":
 			if not _salvage_research.is_empty() or _return_list or _return_report or _picking_item:
@@ -652,6 +663,7 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 
 
 func _process(delta: float) -> void:
+	_hover.advance(get_viewport(), delta, snapshot.get("reduced_motion",false)==true)
 	if _closing or _settings_origin != null:
 		return
 	if _quit_after_save and pending.is_empty():
@@ -803,8 +815,9 @@ func _process(delta: float) -> void:
 		_delayed_error = ""
 		_desired_run = {}
 		_live_dirty = false
-		var note := "Исходная кампания сохранится. Продолжения независимы. В новой копии выберите действие заново."
-		answer.view.message = (note + " " + str(answer.view.get("message",""))).strip_edges()
+		# Подробности переноса уже указаны в описании из адаптера.
+		if str(answer.view.preview.get("note","")).is_empty():
+			answer.view.preview.note = "Исходная кампания сохранится. В копии выберите действие заново."
 		if op == "land" and _lands.visible and _lands._pending == "assign" and not _quit_after_save:
 			_land_copy = {"campaign":snapshot.campaign_id, "hero":snapshot.hero_id, "next":"cancel_copy"}
 		_show_page("saves",answer)

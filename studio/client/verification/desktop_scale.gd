@@ -7,8 +7,12 @@ var aspect: Window.ContentScaleAspect
 
 
 func _restored(zoom: float) -> bool:
-	return _check(root.content_scale_size == canvas and root.content_scale_mode == mode
-			and root.content_scale_aspect == aspect and is_equal_approx(root.content_scale_factor, zoom),
+	var expected := canvas
+	if is_instance_valid(game) and game.page == "bag":
+		expected = Vector2i(clampi(roundi(720.0 * root.size.x / root.size.y),740,1280),720)
+	var ratio := Window.CONTENT_SCALE_ASPECT_EXPAND if is_instance_valid(game) and game._settings.visible else aspect
+	return _check(root.content_scale_size == expected and root.content_scale_mode == mode
+			and root.content_scale_aspect == ratio and is_equal_approx(root.content_scale_factor, zoom),
 			"после выхода из двора должны восстановиться параметры соседнего экрана")
 
 
@@ -51,16 +55,15 @@ func _pause(home: Control, page: Control, zoom: float) -> bool:
 	_tap(_pixel(home._entrances.gate))
 	if not await _page("chapters"): return false
 	_tap(_pixel(page.world.get_node("Go")))
-	if page.receipt.is_empty():
-		_tap(_pixel(page.labels.get_node("Single")))
-		if not await _page("chapters"): return false
-	else:
-		_tap(_pixel(page.labels.get_node("Replay")))
+	_tap(_pixel(page.labels.get_node("Action")))
+	_tap(_pixel(page.lineup.start))
+	if not await _page("chapters"): return false
 	_tap(_pixel(page.labels.get_node("Pause")))
 	var frame: float = page.field.frame
 	root.content_scale_factor = zoom
 	for i in 3: await process_frame
 	if not _check(page.field.paused and page.field.frame == frame, "при смене масштаба бой остаётся на паузе"): return false
+	if page._first_playback and not await _finish_first(page): return false
 	_key(KEY_ESCAPE)
 	_key(KEY_ESCAPE)
 	return await _return_to(home._entrances.gate)

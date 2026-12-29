@@ -38,13 +38,15 @@ func _battle(home: Control) -> bool:
 		if not await _page("chapters"): return false
 	if not _check(page.view.goal == 1 and not page.view.copy, "новая глава"): return false
 	_click(page.world.get_node("Go"))
-	_click(page.labels.get_node("Single"))
+	_click(page.labels.get_node("Action"))
+	_click(page.lineup.start)
 	if not await _page("chapters"): return false
 	if not _check(page._watching and page.receipt.last.stage == 1, "должна открыться запись боя"): return false
 	var frame: int = page.field.frame
 	for i in 12:
 		await process_frame
 	if not _check(page.field.frame > frame, "запись боя должна двигаться"): return false
+	if not await _finish_first(page): return false
 	_key(KEY_ESCAPE)
 	if not _check(not page._watching and game.page == "chapters", "первый выход к главе"): return false
 	_key(KEY_ESCAPE)

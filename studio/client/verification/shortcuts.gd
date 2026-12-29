@@ -42,10 +42,9 @@ func _dialogs(home) -> bool:
 	var settings = game._settings
 	if not _check(settings.is_visible_in_tree(), "открытие настроек") or not _blocked(): return false
 	_key(KEY_TAB)
-	_key(KEY_ENTER)
+	_key(KEY_RIGHT)
 	await process_frame
 	if not _check(settings._help.is_visible_in_tree(), "справка об управлении") or not _blocked(): return false
-	_key(KEY_ESCAPE)
 	_key(KEY_ESCAPE)
 	await process_frame
 	_click(home._menu)

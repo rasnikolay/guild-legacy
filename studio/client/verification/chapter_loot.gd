@@ -55,7 +55,8 @@ func _threshold() -> bool:
 	if not _press("Done") or not _press("Lessons") or not _press("Train0") or not await _page("chapters"): return false
 	if not _press("Close") or not _deploy() or not await _page("chapters"): return false
 	if not _check(screen._watching and screen.receipt.first and screen.receipt.loot.size() == 1,"один первый приз"): return false
-	if not _check(screen.labels.get_node("Loot").disabled,"сравнение закрыто до конца первого боя"): return false
+	if not _check(not screen.labels.has_node("Loot") and not screen.labels.has_node("Found")
+			and not screen.labels.has_node("FoundIcon"),"до конца боя находка не должна раскрыться"): return false
 	var before: Dictionary = game.snapshot.duplicate(true)
 	var issued: Dictionary = screen.receipt.duplicate(true)
 	if not await _finish_first(screen): return false
@@ -198,6 +199,8 @@ func _many() -> bool:
 	for i in 15:
 		data.receipt.loot.append({"item_id":str(9007199254740993+i),"title":"Образец","stage":10,"win":2+i/3})
 	sample.present(data,account)
+	sample.field.frame=sample.receipt.last.ticks+25
+	sample.field._simulate()
 	await process_frame
 	if not _tap(sample.labels.get_node("Loot")): return false
 	var sheet: Control = sample.modal.sheet

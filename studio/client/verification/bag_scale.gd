@@ -45,12 +45,13 @@ func _zoom_on_pause(doors) -> bool:
 	if not _press_mouse(doors.gate) or not await _page("chapters"): return false
 	var page = game.get_node("Chapters")
 	if not _press_mouse(page.world.get_node("Go")): return false
-	if not _press_mouse(page.labels.get_node("Single")) or not await _page("chapters"): return false
+	if not _press_mouse(page.labels.get_node("Action")) or not _press_mouse(page.lineup.start) or not await _page("chapters"): return false
 	if not _press_mouse(page.labels.get_node("Pause")): return false
 	var paused_at: float = page.field.frame
 	root.content_scale_factor = 1.25
 	for i in 3: await process_frame
 	if not _check(page.field.paused and page.field.frame == paused_at, "пауза при изменении масштаба"): return false
+	if not await _finish_first(page): return false
 	_key(KEY_ESCAPE)
 	if not _check(not page._watching and game.page == "chapters", "возврат к этапу"): return false
 	_key(KEY_ESCAPE)

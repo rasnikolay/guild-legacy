@@ -235,7 +235,14 @@ func _live() -> bool:
 
 func _step(order: Dictionary) -> bool:
 	game._send({"op":"chapter","key":game.get_node("Chapters").view.key,"order":order})
-	return await _page("chapters")
+	if not await _page("chapters"): return false
+	var page = game.get_node("Chapters")
+	if page._watching:
+		page.field.frame = page.receipt.last.ticks + 25
+		page.field._simulate()
+		await process_frame
+		_key(KEY_ESCAPE)
+	return not page._watching
 
 
 # Два разных кольца из обычных наград. Через JSON номера мест приходят
@@ -250,12 +257,13 @@ func _earn_rings() -> bool:
 		if not _tap(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
 	if not _tap(page.world.get_node("Go")): return false
 	for n in range(10,101,10):
-		if not await _step({"kind":"march","stage":int(page.view.goal)}): return false
+		for stage in range(int(page.view.goal),n):
+			if not await _step({"kind":"fight","stage":stage}): return false
 		if not _check(page.view.goal == n,"подход к рубежу"): return false
 		for i in 2:
-			for attempt in 8:
+			for attempt in 40:
 				if int(page.view.gold) >= int(page.view.prices[i]): break
-				if not await _step({"kind":"repeat","stage":n-1,"count":5}): return false
+				if not await _step({"kind":"repeat","stage":n-1,"count":1}): return false
 				if not _check(page.view.receipt.wins > 0,"подготовка обучения"): return false
 			if not _check(int(page.view.gold) >= int(page.view.prices[i]),"нет оплаты обучения"): return false
 			if not await _step({"kind":"train","index":i}): return false

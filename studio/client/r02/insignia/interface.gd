@@ -25,8 +25,7 @@ static func _shared() -> Theme:
 	_skin.set_color("font_color", "Label", IVORY)
 	_skin.set_font("font", "Button", UI.face("control"))
 	_skin.set_constant("outline_size", "Button", 0)
-	_skin.set_color("font_color", "TooltipLabel", IVORY)
-	_skin.set_stylebox("panel", "TooltipPanel", _plate(0, false))
+	UI.style_tooltip(_skin)
 	for kind in ["Button", "GuildPrimary"]:
 		var primary: bool = kind == "GuildPrimary"
 		if primary:

@@ -6,7 +6,7 @@ signal close_requested()
 const Board := preload("res://r02/saves/board.gd")
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
-const MAIN := Rect2(648, 530, 576, 52)
+const Layout := preload("res://r02/saves/layout.gd")
 
 @onready var _board: Board = $Board
 @onready var _list: ScrollContainer = $Board/List
@@ -16,7 +16,14 @@ const MAIN := Rect2(648, 530, 576, 52)
 @onready var _file: FileDialog = $File
 
 var _settings := Button.new()
-var _hint: Label
+var _window: Window
+var _aspect: Window.ContentScaleAspect
+var _fitting := false
+var _heading_label: Label
+var _guild_label: Label
+var _founder_label: Label
+var _question: Label
+var _safety: Label
 var _count: Label
 var _empty: Label
 var _title: Label
@@ -47,32 +54,26 @@ var _export_key := ""
 
 
 func _ready() -> void:
-	_board.serif.font_names = PackedStringArray(["Arial", "Liberation Sans", "DejaVu Sans"])
-	GuildUI.label(_board.label(_board, "Наследие гильдии", Rect2(102, 14, 412, 60), 26, Board.PAPER), "title")
-	_hint = _board.label(_board, "", Rect2(518, 22, 730, 44), 17, Board.SOFT)
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_campaigns = _board.label(_board, "Кампании", Rect2(50, 103, 364, 44), 24, Board.PAPER, true)
-	_count = _board.label(_board, "", Rect2(414, 103, 176, 44), 17, Board.SOFT)
+	_heading_label = _board.label(_board, "Наследие гильдии", Rect2(), 30, Board.PAPER, true)
+	_campaigns = _board.label(_board, "Кампании", Rect2(), 24, Board.PAPER, true)
+	_count = _board.label(_board, "", Rect2(), 17, Board.SOFT)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_empty = _board.label(_board, "Кампаний пока нет", Rect2(48, 402, 544, 40), 22, Board.SOFT)
+	_empty = _board.label(_board, "Кампаний пока нет", Rect2(), 22, Board.SOFT)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title = _board.label(_board, "", Rect2(648, 103, 576, 44), 24, Board.PAPER, true)
-	_new = _board.action("Новая кампания", Rect2(48, 530, 264, 52), _start_form)
-	_import = _board.action("Принять файл", Rect2(328, 530, 264, 52), _choose_file.bind(false))
-	_backup = _board.action("Проверить резерв", Rect2(648, 462, 280, 52), _request_row.bind("backup"))
-	_export = _board.action("Экспортировать", Rect2(944, 462, 280, 52), _choose_file.bind(true))
-	_open = _board.action("Открыть кампанию", MAIN, _request_row.bind("open"), true)
-	_confirm = _board.action("Создать отдельную копию", MAIN, _confirm_copy, true)
-	_back = _board.action("", Rect2(40, 638, 48, 44), _return)
+	_title = _board.label(_board, "", Rect2(), 24, Board.PAPER, true)
+	_new = _board.action("Новая кампания", _start_form)
+	_import = _board.action("Принять файл", _choose_file.bind(false))
+	_backup = _board.action("Проверить резерв", _request_row.bind("backup"))
+	_export = _board.action("Экспортировать", _choose_file.bind(true))
+	_open = _board.action("Открыть кампанию", _request_row.bind("open"), true)
+	_confirm = _board.action("Создать отдельную копию", _confirm_copy, true)
+	_back = _board.action("", _return)
 	_board.add_child(_settings)
 	_settings.text = "Настройки"
-	_settings.position = Vector2(1064, 638)
-	_settings.size = Vector2(160, 44)
 	GuildUI.button(_settings, "secondary")
 	_build_form()
 	_back.tooltip_text = "Назад · Esc"
 	GuildUI.button(_back, "back")
-	_back.size = Vector2(48, 44)
 	for button: Button in [_open, _confirm, _create]:
 		GuildUI.button(button, "primary")
 	for button: Button in [_import, _backup, _export]:
@@ -86,6 +87,7 @@ func _ready() -> void:
 	_details.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_notice.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_refresh()
+	if is_visible_in_tree(): _visibility_changed()
 
 
 func _build_form() -> void:
@@ -94,14 +96,13 @@ func _build_form() -> void:
 	_form.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_form.mouse_filter = MOUSE_FILTER_IGNORE
 	_form.add_child(_founding)
-	_founding.position = Vector2(48, 112)
-	_guild = _board.field(_form, "Название гильдии", 179)
-	_founder = _board.field(_form, "Имя основателя", 302)
-	_board.label(_form, "Как тебя звать, когда суп готов?", Rect2(648, 400, 576, 32), 18, Board.PALE)
-	_board.label(_form, "Другие кампании сохранятся.", Rect2(648, 438, 576, 36), 18, Board.SOFT)
+	_guild_label = _board.label(_form, "Название гильдии", Rect2(), 18, Board.GOLD)
+	_guild = _board.field(_form, _guild_label.text)
+	_founder_label = _board.label(_form, "Имя основателя", Rect2(), 18, Board.GOLD)
+	_founder = _board.field(_form, _founder_label.text)
+	_question = _board.label(_form, "Как тебя звать, когда суп готов?", Rect2(), 18, Board.PALE)
+	_safety = _board.label(_form, "Другие кампании сохранятся.", Rect2(), 18, Board.SOFT)
 	var ribbon := ColorRect.new()
-	ribbon.position = Vector2(56, 508)
-	ribbon.size = Vector2(528, 66)
 	ribbon.color = Color("#07161ded")
 	ribbon.mouse_filter = MOUSE_FILTER_IGNORE
 	_form.add_child(ribbon)
@@ -112,11 +113,9 @@ func _build_form() -> void:
 		caption.mouse_filter = MOUSE_FILTER_PASS
 	for edit: LineEdit in [_guild, _founder]:
 		edit.text_changed.connect(_preview_names.unbind(1))
-	_create = _board.action("Создать гильдию", MAIN, _submit_form, true)
+	_create = _board.action("Создать гильдию", _submit_form, true)
 	_guild.text_submitted.connect(_founder.grab_focus.unbind(1))
 	_founder.text_submitted.connect(_submit_form.unbind(1))
-	for control: Control in [_guild, _founder, _create, _back]:
-		control.focus_entered.connect(_form_hint.bind(control))
 
 
 func _preview_names() -> void:
@@ -126,17 +125,6 @@ func _preview_names() -> void:
 	_crest_guild.text = "Гильдия «%s»" % guild if not guild.is_empty() else "Новая гильдия"
 	for caption: Label in [_crest_name, _crest_guild]:
 		caption.tooltip_text = caption.text
-
-
-func _form_hint(control: Control) -> void:
-	if not _creating:
-		return
-	var action := "Создать гильдию"
-	if control == _guild:
-		action = "К имени основателя"
-	elif control == _back:
-		action = "Отмена"
-	_hint.text = "Tab · далее      Enter · %s      Esc · назад" % action
 
 
 func present(view: Dictionary) -> void:
@@ -220,7 +208,6 @@ func _controls() -> void:
 	for button in _buttons:
 		button.disabled = busy or not browsing
 		button.modulate.a = 0.65 if button.disabled else 1.0
-	_notice.offset_right = 1040 if browsing else 1248
 	_settings.visible = browsing
 	_settings.disabled = busy
 	_new.disabled = busy or not browsing
@@ -250,20 +237,20 @@ func _controls() -> void:
 func _refresh(source := "") -> void:
 	_controls()
 	_board.empty = _data.is_empty()
-	_board.queue_redraw()
+	_board.creating = _creating
 	_empty.visible = _board.empty and not _creating
 	_list.visible = not _board.empty and not _creating
-	for control: Control in [_campaigns, _count, _new, _import]:
-		control.visible = not _creating
+	_campaigns.visible = not _creating
+	_count.visible = not _creating
+	_new.visible = _browsing()
+	_import.visible = _browsing()
 	_count.text = "Всего   %d" % _data.size()
 	GuildUI.button(_new, "primary" if _board.empty and _browsing() else "secondary")
 	_details.clear()
 	_details.get_v_scroll_bar().value = 0
-	_details.offset_bottom = 512
-	_hint.text = "Выберите кампанию      Enter · открыть" if requires_selection and _browsing() else "Стрелки · выбор      Enter · выбрать      Esc · назад"
+	fit_window()
 	if _creating:
 		_title.text = "Новая кампания"
-		_form_hint(get_viewport().gui_get_focus_owner())
 	elif not _preview.is_empty():
 		match source:
 			"backup":
@@ -275,7 +262,8 @@ func _refresh(source := "") -> void:
 		_heading(_preview.label)
 		_paragraph(_preview.detail)
 		_paragraph(_preview.note, Board.GOLD)
-		_paragraph("Откроется отдельная кампания. Исходная запись и другие кампании сохранятся.", Board.SOFT)
+		if source == "preview" or String(_preview.note).is_empty():
+			_paragraph("Другие кампании сохранятся.", Board.SOFT)
 		if String(_preview.key).is_empty():
 			_paragraph("Просмотр устарел. Отмените его и выберите источник снова.", Board.ALERT)
 	elif _board.empty:
@@ -289,7 +277,6 @@ func _refresh(source := "") -> void:
 
 
 func _describe(data: Dictionary) -> void:
-	_details.offset_bottom = 450
 	_title.text = "Текущая кампания" if data.current else "Выбранная кампания"
 	_heading(data.label)
 	_paragraph(data.number, Board.GOLD)
@@ -305,7 +292,7 @@ func _describe(data: Dictionary) -> void:
 
 func _heading(text: String) -> void:
 	_details.push_font(_board.serif)
-	_details.push_font_size(26)
+	_details.push_font_size(22)
 	_details.add_text(text + "\n")
 	_details.pop()
 	_details.pop()
@@ -443,10 +430,40 @@ func _file_canceled() -> void:
 
 func _visibility_changed() -> void:
 	if is_visible_in_tree():
+		if _window == null:
+			_window = get_window()
+			_aspect = _window.content_scale_aspect
+			_window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		fit_window()
 		_focus_default()
-	elif _file.visible:
-		_file.hide()
-		_file_canceled()
+	else:
+		_restore_window()
+		if _file.visible:
+			_file.hide()
+			_file_canceled()
+
+
+func _restore_window() -> void:
+	if not is_instance_valid(_window): return
+	var win := _window
+	_window = null
+	win.content_scale_aspect = _aspect
+
+
+func _exit_tree() -> void:
+	_restore_window()
+
+
+func fit_window() -> void:
+	if _window == null or _fitting or not is_visible_in_tree(): return
+	if size.x <= 0 or size.y <= 0: return
+	_fitting = true
+	var width := clampi(roundi(720.0 * size.x / size.y), 740, 1280)
+	var zoom := minf(_window.content_scale_factor, width / 740.0)
+	var area := (Vector2(width, 720) / zoom).round()
+	_board.scale = Vector2.ONE * minf(size.x / area.x, size.y / area.y)
+	Layout.fit(self, area)
+	_fitting = false
 
 
 func _focus_default() -> void:
