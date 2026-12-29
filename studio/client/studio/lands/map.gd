@@ -5,9 +5,9 @@ const Stock := preload("stock.gd")
 const WORLD := preload("world.png")
 # Точки поставлены у подножия ориентиров в исходном рисунке.
 const POINTS := {
-	"wood": Vector2(0.512, 0.428), "stone": Vector2(0.184, 0.76),
-	"wheat": Vector2(0.509, 0.744), "marble": Vector2(0.844, 0.744),
-	"silver_ore": Vector2(0.214, 0.274), "gold_ore": Vector2(0.789, 0.256)
+	"wood": Vector2(0.51, 0.467), "stone": Vector2(0.184, 0.785),
+	"wheat": Vector2(0.515, 0.755), "marble": Vector2(0.831, 0.772),
+	"silver_ore": Vector2(0.194, 0.315), "gold_ore": Vector2(0.81, 0.302)
 }
 
 signal selected(index: int)
