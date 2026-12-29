@@ -196,7 +196,7 @@ impl Memory {
             // применение в предыдущем, даже когда состав не менялся.
             let mut member = json!({
                 "hero_id": h["hero_id"], "actor_id": h["actor_id"],
-                "name": roster.hero(r.hero_id).ok()?.name, "room": row.room,
+                "name": crate::company::identity::name(roster.hero(r.hero_id).ok()?), "room": row.room,
                 "useful": r.useful, "mastery": r.mastery,
                 "brace_blocked": r.brace_blocked, "blocked": r.blocked,
                 "hero_hp": r.hero_hp, "damage_taken": r.damage_taken

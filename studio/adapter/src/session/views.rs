@@ -335,12 +335,8 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
                 row["pair_blocked"] = e.blocked.into();
                 row["pair_ticks"] = e.ticks.into();
             }
-            row["name"] = roster
-                .hero(id)
-                .map_err(|_| "Нет участника похода.")?
-                .name
-                .clone()
-                .into();
+            let person = roster.hero(id).map_err(|_| "Нет участника похода.")?;
+            row["name"] = crate::company::identity::name(person).into();
             row["xp"] = xp.into();
             let h = s
                 .trails

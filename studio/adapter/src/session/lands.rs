@@ -4,7 +4,7 @@ use super::{Command, Page, STALE, Session, State, explain, runs::away};
 use guild_systems::{
     ids::HeroId,
     lands::{Action, GuildOrder, Plot},
-    roster::company::{Change, LIMIT, RECRUITS},
+    roster::company::{Change, LIMIT, RECRUITS, guest},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -148,7 +148,7 @@ fn plot(s: &State, p: &Plot, stock: [u64; 6]) -> Value {
     json!({
         "index":p.index, "key":p.key, "name":p.name, "resource_name":resource, "owned":p.owned,
         "guard":p.guard.map(|id| id.get().to_string()).unwrap_or_default(),
-        "guard_name":guard.map_or("", |h| h.name.as_str()),
+        "guard_name":guard.map_or("", crate::company::identity::name),
         "stock":p.stock.to_string(), "rate":p.rate.to_string(), "base_rate":p.base_rate.to_string(),
         "upgraded_rate":p.upgraded_rate.to_string(), "duration_secs":p.duration_secs,
         "level":p.level, "remaining_secs":p.remaining_secs,
@@ -176,13 +176,15 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
         } else {
             ""
         };
-        json!({"id":hero.id.get().to_string(), "name":hero.name, "free":reason.is_empty(),
+        json!({"id":hero.id.get().to_string(), "name":crate::company::identity::name(hero),
+            "bio":guest(hero.id.get()).map_or("", |g| g.bio), "free":reason.is_empty(),
             "on_guard":guard.is_some(), "in_line":s.trails.chapters.line.contains(&hero.id), "reason":reason})
     }).collect();
     let recruits: Vec<_> = RECRUITS
         .iter()
         .filter(|(id, _)| !companions.iter().any(|h| h.id.get() == *id))
-        .map(|(id, name)| {
+        .filter_map(|(id, _)| {
+            let person = guest(*id)?;
             let reason = if companions.len() + 1 >= LIMIT {
                 "Все герои уже приняты."
             } else if s.inventory.last_item_id().get() == u128::MAX {
@@ -190,7 +192,7 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
             } else {
                 ""
             };
-            json!({"id":id.to_string(),"name":name,"reason":reason})
+            Some(json!({"id":id.to_string(),"name":person.name,"bio":person.bio,"reason":reason}))
         })
         .collect();
     let mut result = json!({"revision":s.revision.to_string(),

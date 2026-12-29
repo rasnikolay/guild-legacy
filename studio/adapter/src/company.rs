@@ -269,18 +269,18 @@ pub fn view(
                         key.clear();
                     }
                     exchanges.push(json!({"key":key,"preview":true,"item_id":item_id,"title":title,"slot":slot as usize,
-                        "owner":from.name,"owner_id":owner.get().to_string(),"reason":reason}));
+                        "owner":identity::name(from),"owner_id":owner.get().to_string(),"reason":reason}));
                 }
             }
         }
         let guard = locks.guard_site(id);
-        heroes.push(json!({"id":number.to_string(),"name":member.name,"level":member.progress.level().to_string(),
+        heroes.push(json!({"id":number.to_string(),"name":identity::name(member),"level":member.progress.level().to_string(),
             "experience":member.progress.total_experience().to_string(),"reason":reason,
             "on_guard":guard.is_some(),"guard_land":guard.map_or("", |site| site.name),
             "active_set_name":active_set_name,"items":items,"sets":options,"exchanges":exchanges}));
     }
     let mut recruits = Vec::new();
-    for (number, name) in RECRUITS {
+    for (number, _) in RECRUITS {
         let id = HeroId::new(number).ok_or(STALE)?;
         if roster.hero(id).is_ok() {
             continue;
@@ -297,7 +297,8 @@ pub fn view(
         } else {
             String::new()
         };
-        recruits.push(json!({"id":number.to_string(),"name":name,"key":key,"reason":reason}));
+        let guest = company::guest(number).ok_or(STALE)?;
+        recruits.push(json!({"id":number.to_string(),"name":guest.name,"bio":guest.bio,"key":key,"reason":reason}));
     }
     Ok(json!({"set_preview_enabled":true,"limit":LIMIT,"heroes":heroes,"recruits":recruits}))
 }

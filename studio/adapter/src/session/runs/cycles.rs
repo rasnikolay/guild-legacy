@@ -239,9 +239,10 @@ fn group(s: &State, a: &Sample) -> Result<Value, String> {
         let who = roster
             .hero(HeroId::new(*id).ok_or(STALE)?)
             .map_err(|_| STALE)?;
-        names.push(who.name.as_str());
+        let name = crate::company::identity::name(who);
+        names.push(name);
         let [basic, power, sweep, brace, cover, sunder, mend] = p.earned.map(|v| v.to_string());
-        members.push(json!({"hero_id":id.to_string(),"name":who.name,"xp":a.xp.to_string(),
+        members.push(json!({"hero_id":id.to_string(),"name":name,"xp":a.xp.to_string(),
         "mastery":{"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace,"cover":cover,"sunder":sunder,"mend":mend}}));
     }
     let mut group = json!({"title":names.join(", "),"slots":a.slots.map(|id| if id==0{String::new()}else{id.to_string()}),"elapsed_units":a.elapsed.to_string(),"active_units":a.active.to_string(),"steps":a.ticks.to_string(),"cycles":(a.wins+a.losses).to_string(),"wins":a.wins.to_string(),"losses":a.losses.to_string(),"gold":a.gold.to_string(),"metal":a.metal.to_string(),"loot":a.wins.to_string(),"members":members});

@@ -4,9 +4,14 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     ids::HeroId,
     inventory::Slot,
+    roster::{Hero, company::guest},
     skills::{Branch, Secondary, Selection},
 };
 use serde_json::{Value, json};
+
+pub(crate) fn name(hero: &Hero) -> &str {
+    guest(hero.id.get()).map_or(hero.name.as_str(), |guest| guest.name)
+}
 
 pub(crate) fn brace_capacity(selection: Selection) -> Option<u8> {
     (selection.secondary == Some(Secondary::BraceHit)).then_some(

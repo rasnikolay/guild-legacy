@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Внешний сценарий для PCK. Только свежая кампания в проверенной песочнице.
-const PERSON := "Спутник 1"
+const PERSON := "Лея"
 const BASE := Vector2i(1280, 720)
 var _issues := PackedStringArray()
 var _game
