@@ -1600,7 +1600,7 @@ func _help_reply(op: String, answer: Dictionary) -> bool:
 	if op == "confirm" and trip.phase == "confirm":
 		var applied := HelpChoice.help_applied(trip,home,view)
 		if applied:
-			trip.address = preload("res://studio/briefing.gd").help_origin(home)
+			trip.address = preload("res://studio/briefing.gd").help_origin(home, true)
 		_help_back("Приём выбран для героя №%s." % trip.address.hero_id if applied else "Сверьте выбор в обновлённой карточке.")
 		return true
 	var check := HelpChoice.help_review(trip,home,view)
@@ -1627,7 +1627,7 @@ func _restore_help() -> void:
 		$Home.message("Кампания или герой изменились. Проверьте выбор заново.",true)
 		return
 	$Home._show_briefing()
-	var same: bool = preload("res://studio/briefing.gd").help_origin(snapshot) == trip.address
+	var same: bool = preload("res://studio/briefing.gd").help_origin(snapshot, true) == trip.address
 	$Home._briefing.restore_help(trip.id,trip.get("message","") if same else HELP_CHANGED)
 
 

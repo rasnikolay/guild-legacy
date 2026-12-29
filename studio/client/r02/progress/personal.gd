@@ -96,6 +96,59 @@ static func reaction_address(view: Dictionary, account: Dictionary, id: String) 
 		"title":action.title,"effect":action.effect}
 
 
+const SECONDARY := ["sweep","brace_hit","cover","sunder","mend"]
+const PASSIVE := ["momentum","vigor","formation_guard","focus"]
+
+
+# Сверяем строки книги с местами, сохраняя порядок до самого подтверждения.
+static func _help_slots(view: Dictionary) -> Array:
+	var book: Variant = view.get("battle_set")
+	var skills: Dictionary = view.skills
+	if (not book is Dictionary or book.get("hero") != view.hero_id or book.get("locked") != ""
+			or not book.get("slots") is Array or book.slots.size() != 5
+			or book.get("reserve") != ("" if skills.get("reserve") == "none" else skills.get("reserve"))
+			or book.get("reaction") != (skills.get("reaction") != "none")):
+		return []
+	var selected := {}
+	var first := ""
+	var passive := ""
+	for id in book.slots:
+		if id == "":
+			continue
+		if selected.has(id) or (id != "power_strike" and id not in SECONDARY and id not in PASSIVE):
+			return []
+		selected[id] = true
+		if first.is_empty() and id in SECONDARY:
+			first = id
+		if passive.is_empty() and id in PASSIVE:
+			passive = id
+	if first != skills.get("secondary") or passive != skills.get("passive"):
+		return []
+	var seen := {}
+	for row in skills.actions:
+		if not row is Dictionary:
+			return []
+		if row.get("category") != "secondary":
+			continue
+		if row.get("id") not in SECONDARY or seen.has(row.id) or row.get("selected") != selected.has(row.id):
+			return []
+		seen[row.id] = true
+	for id in SECONDARY:
+		if selected.has(id) and not seen.has(id):
+			return []
+	return book.slots.duplicate()
+
+
+static func _help_change(state: Dictionary, id: String) -> Array:
+	# Selection::replace_first заменяет первый приём или занимает свободное место.
+	var slots: Array = state.slots.duplicate()
+	var index: int = slots.find(state.secondary) if state.secondary != "" else (1 if slots[1] == "" else slots.find(""))
+	if index < 0 or slots.has(id):
+		return []
+	slots[index] = id
+	return slots
+
+
 # Карточка двора не хранит ключей. На каждом ответе сверяем обе стороны выбора.
 static func help_review(origin: Dictionary, home: Dictionary, view: Dictionary) -> Dictionary:
 	if (preload("res://studio/briefing.gd").help_origin(home) != origin.address
@@ -108,13 +161,20 @@ static func help_review(origin: Dictionary, home: Dictionary, view: Dictionary) 
 		if not skills.get(field) is String:
 			return {}
 		state[field] = skills[field]
-	if (state.secondary if state.secondary in ["cover","mend"] else "") != origin.address.selected:
+	var selected := [state.secondary]
+	if view.has("battle_set"):
+		selected = _help_slots(view)
+		state.slots = selected
+		if selected.is_empty() or _help_change(state, origin.id).is_empty():
+			return {}
+	var help_ids := selected.filter(func(id): return id in ["cover","mend"])
+	if help_ids.size() > 1 or ("" if help_ids.is_empty() else help_ids[0]) != origin.address.selected:
 		return {}
 	var rows := {}
 	for action: Dictionary in skills.actions:
 		if action.get("id") not in ["cover","mend"]:
 			continue
-		var active: bool = action.id == state.secondary
+		var active: bool = action.id in selected
 		if (rows.has(action.id) or action.get("category") != "secondary" or action.get("selected") != active
 				or action.get("busy_reason") != "" or action.get("gold") != 0 or action.get("metal") != 0
 				or (not active and (action.get("available") != true or not free_choice(action)))):
@@ -138,14 +198,25 @@ static func help_review(origin: Dictionary, home: Dictionary, view: Dictionary) 
 
 
 static func help_applied(origin: Dictionary, home: Dictionary, view: Dictionary) -> bool:
-	var address := preload("res://studio/briefing.gd").help_origin(home)
-	if (address.get("selected") != origin.id or address.get("campaign_id") != origin.address.campaign_id
+	var address := preload("res://studio/briefing.gd").help_origin(home, true)
+	if (address.get("campaign_id") != origin.address.campaign_id
 			or address.hero_id != origin.address.hero_id or address.revision != str(int(origin.address.revision) + 1)
 			or view.get("hero_id") != address.hero_id or view.get("skill_offer") != null
+			or view.get("support_enabled") != true or view.get("busy_reason","") != ""
 			or not view.get("skills") is Dictionary or not view.skills.get("actions") is Array):
 		return false
 	var skills: Dictionary = view.skills
+	if (skills.get("secondary") != origin.id or skills.get("passive") != origin.state.passive
+			or skills.get("branch") != origin.state.branch or skills.get("reserve") != "none"
+			or skills.get("reaction") != "none"):
+		return false
+	if origin.state.has("slots"):
+		var slots := _help_slots(view)
+		if slots.is_empty() or slots != _help_change(origin.state, origin.id):
+			return false
+		if slots.has("cover") and slots.has("mend"):
+			return address.action_ids.is_empty()
+		return address.selected == origin.id
 	var chosen: Array = skills.actions.filter(func(row): return row.get("category") == "secondary" and row.get("selected") == true)
-	return (chosen.size() == 1 and chosen[0].get("id") == origin.id and skills.get("secondary") == origin.id
-		and skills.get("passive") == origin.state.passive and skills.get("branch") == origin.state.branch
-		and skills.get("reserve") == "none" and skills.get("reaction") == "none")
+	return (not view.has("battle_set") and address.selected == origin.id
+		and chosen.size() == 1 and chosen[0].get("id") == origin.id)

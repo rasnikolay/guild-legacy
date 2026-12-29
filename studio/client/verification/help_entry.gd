@@ -61,6 +61,76 @@ func _choose_help(id: String) -> void:
 	_check(menu.calls == [{"op":"progress"},{"op":"skill_preview","key":id}],"Проверить выбранный приём")
 
 
+func _set_view(first: String, second: String, offer := "") -> Dictionary:
+	var view := _options_view(first, offer)
+	view.battle_set = {"hero":"5","locked":"","slots":["power_strike",first,second,"vigor",""],
+		"reserve":"","reaction":false,"skills":[],"key":"set","name":"А"}
+	for row in view.skills.actions:
+		if row.id == second:
+			row.selected = true
+			row.available = false
+			row.key = ""
+	return view
+
+
+func _samples() -> Array:
+	var result := []
+	for second in ["cover","brace_hit"]:
+		var id := "mend" if second == "cover" else "cover"
+		var home := _account("cover" if second == "cover" else "")
+		var updated := _account(id, "8")
+		if second == "cover":
+			updated.briefing.help.heroes.erase("5")
+		result.append([{"home":home,"view":_set_view("sweep",second)},
+			{"home":home,"view":_set_view("sweep",second,id)},{"home":updated,"view":_set_view(id,second)}])
+	return result
+
+
+func _multiple(rows: Array, change := "") -> void:
+	var id: String = rows[1].view.skill_offer.id
+	var key: String = rows[1].view.skill_offer.key
+	menu.calls.clear()
+	menu._show_page("home",{"home":rows[0].home})
+	var yard = menu.get_node("Home")
+	yard._show_briefing()
+	var card = yard._briefing
+	var button: Button = card.route if id == "cover" else card.other
+	button.button_down.emit()
+	button.pressed.emit()
+	_reply("progress",rows[0].home,rows[0].view)
+	if menu.calls.is_empty() or menu.calls.back().op != "skill_preview":
+		_check(false,"Приём во втором месте должен учитывать все выбранные строки")
+		return
+	_reply("progress",rows[1].home,rows[1].view)
+	progress._skills._commit.pressed.emit()
+	_check(menu.calls.back() == {"op":"confirm","key":key},"Подтверждение должно использовать новое предложение")
+	var updated: Dictionary = rows[2].home
+	var view: Dictionary = rows[2].view
+	match change:
+		"slot":
+			view.battle_set.slots[2] = ""
+		"position":
+			view.battle_set.slots[4] = view.battle_set.slots[2]
+			view.battle_set.slots[2] = ""
+		"reserve":
+			view.skills.reserve = "sweep"
+			view.battle_set.reserve = "sweep"
+		"reaction":
+			view.skills.reaction = "defense"
+			view.battle_set.reaction = true
+		"complete":
+			updated.briefing.erase("help")
+	_reply("progress",updated,view)
+	_check(menu.calls.back() == {"op":"home"},"После ответа открыть свежую карточку")
+	if change == "revision":
+		updated.revision = str(int(updated.revision) + 1)
+	_reply("home",updated,{})
+	_check(card.visible and card._hint.visible and card._hint.text.contains("Приём выбран") == (change in ["","complete"]),
+		"Показывать успех только после сверки всей панели и новой ревизии")
+	if change.is_empty() and id == "mend":
+		_check(card.back.has_focus(),"Без новых вариантов должен оставаться доступен возврат")
+
+
 func _run() -> void:
 	_mount()
 	menu.add_child(form)
@@ -115,6 +185,10 @@ func _run() -> void:
 	down.pressed = true
 	menu.get_node("Home")._input(down)
 	_check(card.other.has_focus(),"Стрелка вниз должна пропускать уже выбранный приём")
+	for rows in _samples():
+		_multiple(rows)
+	for change in ["slot","position","revision","reserve","reaction","complete"]:
+		_multiple(_samples()[0],change)
 	menu.free()
 	if not failed:
 		print("GL_HELP_ENTRY_OK")

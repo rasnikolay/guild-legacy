@@ -151,16 +151,14 @@ static func fresh_lesson(id: String, home: Dictionary, view: Dictionary) -> bool
 	return false
 
 
-static func help_origin(home: Dictionary) -> Dictionary:
+static func help_origin(home: Dictionary, allow_completed := false) -> Dictionary:
 	for field in ["campaign_id","revision","hero_id"]:
 		if not home.get(field) is String or home[field].is_empty():
 			return {}
 	var chapter: Variant = home.get("briefing")
 	if (home.get("storage_hold",false) or not home.get("heroes") is Array
 			or not chapter is Dictionary or chapter.get("stage") != "complete"
-			or not chapter.get("lesson") is Dictionary or not chapter.get("help") is Dictionary
-			or not chapter.help.get("heroes") is Dictionary or not chapter.help.get("text") is String
-			or chapter.help.text.strip_edges().is_empty()):
+			or not chapter.get("lesson") is Dictionary):
 		return {}
 	for id in LESSONS:
 		if chapter.lesson.get(id) != true:
@@ -168,6 +166,16 @@ static func help_origin(home: Dictionary) -> Dictionary:
 	var roster: Array = home.heroes.filter(func(row): return row.get("id") == home.hero_id)
 	if roster.size() != 1 or roster[0].get("busy_reason") != "":
 		return {}
+	var absent: bool = not chapter.has("help")
+	if not absent and (not chapter.help is Dictionary or not chapter.help.get("heroes") is Dictionary
+			or not chapter.help.get("text") is String or chapter.help.text.strip_edges().is_empty()):
+		return {}
+	# Без оставшихся вариантов есть только адрес возврата. Кнопки его не получают.
+	if absent or not chapter.help.heroes.has(home.hero_id):
+		if not allow_completed:
+			return {}
+		return {"hero_id":home.hero_id,"revision":home.revision,"campaign_id":home.campaign_id,
+			"selected":"","action_ids":[]}
 	var row: Variant = chapter.help.heroes.get(home.hero_id)
 	if not row is Dictionary or row.get("selected") not in ["","cover","mend"] or not row.get("action_ids") is Array:
 		return {}

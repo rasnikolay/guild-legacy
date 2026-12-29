@@ -422,6 +422,63 @@ mod tests {
         }
 
         #[test]
+        fn подсказка_должна_заменять_только_первое_место_приёма() {
+            use crate::{library::Library, session::Session};
+            use guild_systems::skills::Selection;
+            for (second, id) in [(4, "mend"), (3, "cover")] {
+                let (mut s, _) = trained();
+                s.skills.schools.nodes[0] = true;
+                s.skills.support.infirmary = true;
+                s.loadouts[0].set_selection(
+                    Selection::default()
+                        .with_slots([1, 2, second, 0, 0])
+                        .unwrap(),
+                );
+                let root = tempfile::tempdir().unwrap();
+                let library = Library::open(root.path()).unwrap();
+                library.insert_next("next-1", &s).unwrap();
+                library.select("next-1").unwrap();
+                let mut session = Session::open(root.path()).unwrap();
+                let read = session.request(json!({"op":"progress"}));
+                let row = read["view"]["skills"]["actions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["id"] == id)
+                    .unwrap();
+                let preview = session.request(json!({"op":"skill_preview","key":row["key"]}));
+                let key = &preview["view"]["skill_offer"]["key"];
+                let saved = session.request(json!({"op":"confirm","key":key}));
+                assert_eq!(saved["ok"], true);
+                assert_eq!(saved["view"]["battle_set"]["slots"][1], id);
+                assert_eq!(
+                    saved["view"]["battle_set"]["slots"][2],
+                    read["view"]["battle_set"]["slots"][2]
+                );
+                let mut opened = Session::open(root.path()).unwrap();
+                let after = opened.request(json!({"op":"progress"}));
+                assert_eq!(
+                    after["view"]["battle_set"]["slots"],
+                    saved["view"]["battle_set"]["slots"]
+                );
+                assert_eq!(
+                    saved["home"]["briefing"]["help"]["heroes"]["1"].is_null(),
+                    second == 4
+                );
+                assert_eq!(after["view"]["skills"]["secondary"], id);
+                assert_eq!(
+                    after["view"]["skills"]["actions"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|r| r["category"] == "secondary" && r["selected"] == true)
+                        .count(),
+                    2
+                );
+            }
+        }
+
+        #[test]
         fn личные_переходы_должны_различать_тёзок_и_сохранять_выбор_до_подтверждения() {
             let (mut s, other) = trained();
             s.skills.schools.nodes[0] = true;
