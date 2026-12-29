@@ -33,6 +33,13 @@ const BEFORE_COLLECTIONS: &str = "studio-before-collections.glstudio";
 const BEFORE_WORKS: &str = "studio-before-works.glstudio";
 const LOCK: &str = "studio-write.lock";
 
+pub(crate) type Version = [u8; 32];
+
+pub(crate) fn version_of(bytes: &[u8]) -> Version {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).into()
+}
+
 pub struct Store {
     root: PathBuf,
 }
@@ -56,14 +63,17 @@ impl Store {
     /// Метка именно тех байтов, из которых собрана строка каталога.
     /// Не храним в памяти имущество всех просмотренных кампаний.
     pub(crate) fn read_versioned(&self) -> Result<Option<(State, [u8; 32])>, String> {
-        use sha2::{Digest, Sha256};
         Ok(self
             .read_current()?
-            .map(|(state, bytes)| (state, Sha256::digest(&bytes).into())))
+            .map(|(state, bytes)| (state, version_of(&bytes))))
     }
 
     fn read_current(&self) -> Result<Option<(State, Vec<u8>)>, String> {
         let _lock = self.lock()?;
+        self.current_locked()
+    }
+
+    fn current_locked(&self) -> Result<Option<(State, Vec<u8>)>, String> {
         match self.load(CURRENT)? {
             Some(data) => Ok(Some(data)),
             None if self.exists(BACKUP)? => Err("Остался только резерв испытательной копии".into()),
@@ -77,14 +87,25 @@ impl Store {
         version: [u8; 32],
         create: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        use sha2::{Digest, Sha256};
         let _lock = self.lock()?;
-        if !self.load(CURRENT)?.is_some_and(|(state, bytes)| {
-            state == *expected && <[u8; 32]>::from(Sha256::digest(bytes)) == version
-        }) {
+        if !self
+            .load(CURRENT)?
+            .is_some_and(|(state, bytes)| state == *expected && version_of(&bytes) == version)
+        {
             return Err("Исходная кампания изменилась. Откройте её заново.".into());
         }
         create()
+    }
+
+    pub(crate) fn backup_pair(&self) -> Result<(Option<Version>, Option<State>), String> {
+        let _lock = self.lock()?;
+        // Недоступное основное сохранение всё ещё позволяет проверить резерв.
+        let current = self
+            .current_locked()
+            .ok()
+            .flatten()
+            .map(|(_, b)| version_of(&b));
+        Ok((current, self.load(BACKUP)?.map(|(state, _)| state)))
     }
 
     pub fn backup(&self) -> Result<Option<State>, String> {
@@ -103,7 +124,8 @@ impl Store {
     /// Допустимость команды проверяет State::apply. Здесь сравниваем весь
     /// снимок, включая имущество, и не отпускаем блокировку до конца записи.
     pub fn commit(&self, expected: &State, next: &State) -> Result<(), String> {
-        self.commit_with_hold(expected, next, false, None, false)
+        self.commit_with_hold(expected, next, false, None, false, None)
+            .map(|_| ())
     }
 
     pub(crate) fn commit_with_hold(
@@ -113,12 +135,13 @@ impl Store {
         held: bool,
         resumed: Option<u64>,
         legacy: bool,
-    ) -> Result<(), String> {
+        source: Option<Version>,
+    ) -> Result<Version, String> {
         let _lock = self.lock()?;
         let (current, bytes) = self
             .load(CURRENT)?
             .ok_or("Нет текущей испытательной копии")?;
-        if &current != expected {
+        if &current != expected || source.is_some_and(|v| v != version_of(&bytes)) {
             return Err("Копия изменилась. Перечитайте её перед повтором".into());
         }
         if next.campaign != current.campaign || next.story != current.story {
@@ -244,7 +267,8 @@ impl Store {
             })?;
         }
         self.publish(previous, BACKUP)?;
-        self.publish(pending, CURRENT)
+        self.publish(pending, CURRENT)?;
+        Ok(version_of(&encoded))
     }
 
     fn preserve(

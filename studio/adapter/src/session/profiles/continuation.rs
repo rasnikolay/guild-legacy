@@ -627,3 +627,42 @@ mod lands {
         assert!(import(false).starts_with("slot-"));
     }
 }
+
+#[test]
+fn сеанс_не_должен_затирать_равнозначную_байтовую_замену() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut game = Session::open(dir.path()).unwrap();
+    let path = dir.path().join("studio-current.bin");
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes.push(b'\n');
+    std::fs::write(&path, &bytes).unwrap();
+    let mut next = game.state.clone();
+    next.revision += 1;
+    assert!(game.persist(next).is_err());
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn выбор_не_должен_публиковать_указатель_после_подмены_проверенного_слота() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut game = Session::open(dir.path()).unwrap();
+    game.profiles.library.insert(&game.state).unwrap();
+    let list = game.request(json!({"op":"saves"}));
+    let row = list["view"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["current"] == false)
+        .unwrap();
+    let (id, state, version) = game.checked_entry(row["key"].as_str().unwrap()).unwrap();
+    let path = dir.path().join(&id).join("studio-current.bin");
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes.push(b'\n');
+    std::fs::write(&path, bytes).unwrap();
+    assert!(game.select_copy(id, state, version).is_err());
+    assert_eq!(game.profiles.library.selected().unwrap(), DEMO_ID);
+    assert_eq!(
+        game.request(json!({"op":"home"}))["view"]["requires_selection"],
+        true
+    );
+}

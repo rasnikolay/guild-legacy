@@ -151,8 +151,24 @@ impl Library {
 
     pub fn select(&self, id: &str) -> Result<(), String> {
         let store = self.slot(id)?;
+        let (state, version) = store.read_versioned()?.ok_or("Нет записи кампании.")?;
+        self.select_checked(id, &state, version)
+    }
+
+    // Восстановление боя уже прошло. Под блокировками в порядке каталог → слот
+    // сверяем именно исходные байты, затем публикуем указатель без окна записи.
+    pub(crate) fn select_checked(
+        &self,
+        id: &str,
+        state: &State,
+        version: crate::store::Version,
+    ) -> Result<(), String> {
         let _lock = self.lock()?;
-        store.read()?.ok_or("Нет записи кампании.")?;
+        self.slot(id)?
+            .with_source(state, version, || self.publish_selection(id))
+    }
+
+    fn publish_selection(&self, id: &str) -> Result<(), String> {
         // Старый клиент не должен выбрать или перечислить независимое продолжение.
         let path = if id.starts_with("next-") || regular_file(&self.root.join(NEXT_SELECTED))? {
             self.root.join(NEXT_SELECTED)

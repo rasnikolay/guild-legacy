@@ -59,6 +59,7 @@ struct Entry {
 pub(super) struct Profiles {
     library: Library,
     selected: String,
+    pub(super) version: Option<crate::store::Version>,
     entries: Vec<Entry>,
     rows: Vec<Value>,
     preview: Option<(String, State)>,
@@ -76,23 +77,23 @@ impl Profiles {
         let requested = library.selected();
         let selected = requested.as_deref().unwrap_or(DEMO_ID).to_owned();
         let store = library.slot(&selected)?;
-        let mut loaded = store.read();
+        let mut loaded = store.read_versioned();
         if requested.is_ok() && selected == DEMO_ID && matches!(loaded, Ok(None)) {
             let initial = demo()?;
             // Два одновременных запуска могут оба увидеть пустой каталог.
             loaded = match store.initialize(&initial) {
                 Ok(()) => {
                     library.record_date(DEMO_ID, initial.campaign, Event::Created);
-                    Ok(Some(initial))
+                    store.read_versioned()
                 }
-                Err(_) => store.read(),
+                Err(_) => store.read_versioned(),
             };
         }
-        let (state, unavailable) = match (requested, loaded) {
-            (Ok(_), Ok(Some(s))) => (s, false),
+        let (state, version) = match (requested, loaded) {
+            (Ok(_), Ok(Some((s, v)))) => (s, Some(v)),
             // Временный объект не записывается и никогда не открывается в игре.
             // Единственный доступный экран до успешного выбора — каталог.
-            _ => (demo()?, true),
+            _ => (demo()?, None),
         };
         Ok((
             Self {
@@ -102,7 +103,8 @@ impl Profiles {
                 rows: Vec::new(),
                 preview: None,
                 continuation: None,
-                unavailable,
+                unavailable: version.is_none(),
+                version,
             },
             store,
             state,
@@ -190,7 +192,7 @@ impl Session {
     pub(super) fn check_selection(&mut self) -> bool {
         if !self.profiles.unavailable {
             self.profiles.unavailable = !matches!(self.profiles.library.selected(), Ok(id) if id == self.profiles.selected)
-                || !matches!(self.store.read(), Ok(Some(state)) if state == self.state);
+                || !matches!(self.store.read_versioned(), Ok(Some((state,v))) if state == self.state && Some(v) == self.profiles.version);
         }
         !self.profiles.unavailable
     }
@@ -268,7 +270,7 @@ impl Session {
         self.profiles.entries.get(index).ok_or_else(|| STALE.into())
     }
 
-    fn checked_entry(&self, key: &str) -> Result<(String, State), String> {
+    fn checked_entry(&self, key: &str) -> Result<(String, State, crate::store::Version), String> {
         let entry = self.entry(key)?;
         let expected = entry
             .version
@@ -278,15 +280,21 @@ impl Session {
         if version != expected {
             return Err(CHANGED.into());
         }
-        Ok((entry.id.clone(), state))
+        Ok((entry.id.clone(), state, version))
     }
 
-    fn select_copy(&mut self, id: String, state: State) -> Result<Value, String> {
+    fn select_copy(
+        &mut self,
+        id: String,
+        state: State,
+        version: crate::store::Version,
+    ) -> Result<Value, String> {
         let store = self.profiles.library.slot(&id)?;
         let live = super::runs::Live::restore(&state)?;
         // Даже при ошибке синхронизации указатель уже мог смениться.
         self.profiles.unavailable = true;
-        self.profiles.library.select(&id)?;
+        self.profiles.library.select_checked(&id, &state, version)?;
+        self.profiles.version = Some(version);
         self.live = live;
         self.profiles.selected = id;
         self.profiles.unavailable = false;
@@ -303,7 +311,7 @@ impl Session {
 
     pub(super) fn preview_continuation(&mut self) -> Result<Value, String> {
         let (source, version) = self.store.read_versioned()?.ok_or(CHANGED)?;
-        if source != self.state {
+        if source != self.state || Some(version) != self.profiles.version {
             return Err(CHANGED.into());
         }
         let destination = self.profiles.library.destination()?;
@@ -357,7 +365,8 @@ impl Session {
             }
         };
         library.record_date(&id, state.campaign, Event::Created);
-        match self.select_copy(id.clone(), state) {
+        let version = crate::store::version_of(&wire::encode(&state)?);
+        match self.select_copy(id.clone(), state, version) {
             Ok(reply) => Ok(reply),
             Err(_) => {
                 if let Some(n) = id.strip_prefix("next-") {
@@ -429,7 +438,7 @@ impl Session {
                 self.insert_copy(state)
             }
             Open { key } => {
-                let (id, state) = match self.checked_entry(&key) {
+                let (id, state, version) = match self.checked_entry(&key) {
                     // Esc закрыт до явного выбора. При повторной внешней
                     // записи выдаём свежие ключи, но не открываем слот за игрока.
                     Err(error) if self.profiles.unavailable && error == CHANGED => {
@@ -437,17 +446,13 @@ impl Session {
                     }
                     result => result?,
                 };
-                self.select_copy(id, state)
+                self.select_copy(id, state, version)
                     .or_else(|_| self.catalogue(NEED_CHOICE))
             }
             Backup { key } => {
                 let entry = self.entry(&key)?;
                 let store = self.profiles.library.slot(&entry.id)?;
-                let current = store
-                    .read_versioned()
-                    .ok()
-                    .flatten()
-                    .map(|(_, version)| version);
+                let (current, previous) = store.backup_pair()?;
                 if current != entry.version {
                     // Если прежде строка не читалась, только резерв был доступен.
                     // Новый ключ даём для явного выбора, не открывая запись.
@@ -456,7 +461,7 @@ impl Session {
                     }
                     return Err(CHANGED.into());
                 }
-                let previous = store.backup()?.ok_or(NO_BACKUP)?;
+                let previous = previous.ok_or(NO_BACKUP)?;
                 let dates = self.profiles.library.dates(&entry.id, previous.campaign);
                 self.preview_copy(
                     previous,
@@ -476,7 +481,7 @@ impl Session {
                 self.preview_copy(state, &note, Dates::default())
             }
             Export { key, path } => {
-                let (_, state) = self.checked_entry(&key)?;
+                let (_, state, _) = self.checked_entry(&key)?;
                 transfer::export_new(Path::new(&path), &state)?;
                 Ok(self.saves_reply("Кампания сохранена в новом файле .glstudio.", json!({})))
             }

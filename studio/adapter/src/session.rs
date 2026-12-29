@@ -1459,57 +1459,67 @@ impl Session {
             self.live.farm_hold = true;
             return Ok(false);
         }
-        if let Err(error) =
-            self.store
-                .commit_with_hold(&self.state, &next, self.live.storage_hold, resumed, legacy)
-        {
-            let held = self.live.storage_hold;
-            let opening = self.live.held_opening();
-            // При смене имени нет черновика итога. Сохраняем наблюдения
-            // лишь для точного совпадения с исходной или записанной копией.
-            let observations =
-                (next.founder != self.state.founder).then(|| std::mem::take(&mut self.live.memory));
-            self.live = Default::default();
-            // До разрешения неоднозначности не разрешаем повтор команды,
-            // не показываем награду и не считаем выдачу потерянной.
-            self.open_page(Page::Home)?;
-            match self.store.read() {
-                Ok(Some(saved)) => {
-                    let observations =
-                        observations.filter(|_| saved == self.state || saved == next);
-                    let full = storage::confirmed(&self.state, &saved, &error);
-                    let opening =
-                        opening.filter(|_| saved == self.state || (held && saved == next));
-                    let resumed = held
-                        && self.state.trails.company.storage_hold
-                        && !next.trails.company.storage_hold
-                        && saved == next;
-                    let message = recover_write(&mut self.state, &next, saved);
-                    self.live =
-                        runs::Live::after_write_error(&self.state, opening).unwrap_or_else(|_| {
-                            self.profiles.unavailable = true;
-                            Default::default()
-                        });
-                    if !self.profiles.unavailable {
-                        if let Some(mut memory) = observations {
-                            if self.state.founder == next.founder {
-                                memory.rename_founder(&self.state.founder);
+        let source = self.profiles.version.ok_or(STALE)?;
+        match self.store.commit_with_hold(
+            &self.state,
+            &next,
+            self.live.storage_hold,
+            resumed,
+            legacy,
+            Some(source),
+        ) {
+            Ok(version) => self.profiles.version = Some(version),
+            Err(error) => {
+                let held = self.live.storage_hold;
+                let opening = self.live.held_opening();
+                // При смене имени нет черновика итога. Сохраняем наблюдения
+                // лишь для точного совпадения с исходной или записанной копией.
+                let observations = (next.founder != self.state.founder)
+                    .then(|| std::mem::take(&mut self.live.memory));
+                self.live = Default::default();
+                // До разрешения неоднозначности не разрешаем повтор команды,
+                // не показываем награду и не считаем выдачу потерянной.
+                self.open_page(Page::Home)?;
+                match self.store.read_versioned() {
+                    Ok(Some((saved, version))) => {
+                        self.profiles.version = Some(version);
+                        let observations =
+                            observations.filter(|_| saved == self.state || saved == next);
+                        let full = storage::confirmed(&self.state, &saved, &error);
+                        let opening =
+                            opening.filter(|_| saved == self.state || (held && saved == next));
+                        let resumed = held
+                            && self.state.trails.company.storage_hold
+                            && !next.trails.company.storage_hold
+                            && saved == next;
+                        let message = recover_write(&mut self.state, &next, saved);
+                        self.live = runs::Live::after_write_error(&self.state, opening)
+                            .unwrap_or_else(|_| {
+                                self.profiles.unavailable = true;
+                                Default::default()
+                            });
+                        if !self.profiles.unavailable {
+                            if let Some(mut memory) = observations {
+                                if self.state.founder == next.founder {
+                                    memory.rename_founder(&self.state.founder);
+                                }
+                                self.live.memory = memory;
                             }
-                            self.live.memory = memory;
+                            self.live.storage_hold = full
+                                || (held && !resumed)
+                                || self.state.trails.company.storage_hold;
+                            if full {
+                                return Err(crate::store::NO_SPACE.into());
+                            }
                         }
-                        self.live.storage_hold =
-                            full || (held && !resumed) || self.state.trails.company.storage_hold;
-                        if full {
-                            return Err(crate::store::NO_SPACE.into());
-                        }
+                        return Err(format!("{message} {error}"));
                     }
-                    return Err(format!("{message} {error}"));
-                }
-                _ => {
-                    self.profiles.unavailable = true;
-                    return Err(format!(
-                        "Запись не подтверждена. Проверьте резерв в списке кампаний. {error}"
-                    ));
+                    _ => {
+                        self.profiles.unavailable = true;
+                        return Err(format!(
+                            "Запись не подтверждена. Проверьте резерв в списке кампаний. {error}"
+                        ));
+                    }
                 }
             }
         }
