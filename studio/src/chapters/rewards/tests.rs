@@ -58,7 +58,8 @@ fn каждая_строка_повтора_должна_подходить_дл
     let mut bag = Inventory::new(FOUNDER);
     for n in (10..=END).step_by(10) {
         for row in Stage::new(n).unwrap().drops() {
-            assert_eq!(bag.issue(row.spec).unwrap().spec, row.spec);
+            let item = bag.issue_from(row.spec, row.source).unwrap();
+            assert_eq!((item.spec, item.source), (row.spec, row.source));
         }
     }
 }

@@ -228,8 +228,16 @@ impl State {
             }
         }
         self.validate_company()?;
+        crate::collections::validate(self)?;
         if let Some(resume) = &self.trails.resume {
             resume.validate(self)?;
+            if resume
+                .gear
+                .items()
+                .any(|i| i.part().is_some() && self.inventory.item(i.id()).is_none())
+            {
+                return Err("В снаряжении для продолжения боя отсутствует часть комплекта.");
+            }
         }
         if self.active.is_none() && self.trails.rules != crate::room::Rules::Classic {
             return Err("Нет активной попытки для выбранных правил.");

@@ -1,6 +1,7 @@
 //! Резерв считаем только среди свободных экземпляров исходного показа.
 //! Пересмотр может уменьшить список, но не отмечает другие номера.
 use super::{ForgeError, Item, ItemId, Review, State, prices};
+use crate::collections::Part;
 use crate::inventory::{ItemDef, Property, Quality};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -20,7 +21,7 @@ pub struct Summary {
     pub removed_count: usize,
 }
 
-fn group(item: &Item) -> (ItemDef, u32, Quality, Option<Property>, u8) {
+fn group(item: &Item) -> (ItemDef, u32, Quality, Option<Property>, u8, Option<Part>) {
     let spec = item.issued().spec;
     (
         spec.def,
@@ -28,6 +29,7 @@ fn group(item: &Item) -> (ItemDef, u32, Quality, Option<Property>, u8) {
         spec.quality,
         item.effective_property(),
         item.level(),
+        item.part(),
     )
 }
 

@@ -1,6 +1,6 @@
 //! Таблица рубежа одна для карты и выдачи. Повтор проверяет каждую строку отдельно.
 use super::{INVALID, Stage};
-use crate::inventory::{Inventory, IssuedItem, ItemDef, ItemSpec, Property, Quality};
+use crate::inventory::{Inventory, IssuedItem, ItemDef, ItemSpec, Property, Quality, Source};
 use std::num::NonZeroU128;
 
 #[cfg(test)]
@@ -25,6 +25,7 @@ enum Line {
 #[derive(Clone, Copy)]
 pub struct Drop {
     pub spec: ItemSpec,
+    pub source: Source,
     pub first_pct: u8,
     pub repeat_pct: u8,
     line: Line,
@@ -101,6 +102,7 @@ fn table(stage: Stage) -> [Drop; 3] {
     [
         Drop {
             line: Line::Main,
+            source: Source::Route,
             spec: ItemSpec {
                 def: main,
                 base,
@@ -112,12 +114,14 @@ fn table(stage: Stage) -> [Drop; 3] {
         },
         Drop {
             line: Line::Spare,
+            source: crate::collections::spare_source(stage.number()),
             spec: side(main),
             first_pct: 0,
             repeat_pct: 30,
         },
         Drop {
             line: Line::Other,
+            source: Source::Route,
             spec: repeat_find(stage, side(other)),
             first_pct: 0,
             repeat_pct: 20,
@@ -137,16 +141,34 @@ impl Drop {
         if win == 1 {
             return self.first_pct == 100;
         }
-        let id = campaign.get();
-        let key = (u64::from(stage.number()) << 40) | (u64::from(win) << 8) | self.line as u64;
-        let mut seed = mix(id as u64 ^ mix((id >> 64) as u64)) ^ key ^ 0x726f_6164_5f76_3031;
-        loop {
-            let ticket = mix(seed);
-            if ticket < u64::MAX - u64::MAX % 100 {
-                return ticket % 100 < u64::from(self.repeat_pct);
-            }
-            seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        repeat_awarded(campaign, stage, win, self.line, self.repeat_pct)
+    }
+}
+
+fn repeat_awarded(campaign: NonZeroU128, stage: Stage, win: u32, line: Line, pct: u8) -> bool {
+    let id = campaign.get();
+    let key = (u64::from(stage.number()) << 40) | (u64::from(win) << 8) | line as u64;
+    let mut seed = mix(id as u64 ^ mix((id >> 64) as u64)) ^ key ^ 0x726f_6164_5f76_3031;
+    loop {
+        let ticket = mix(seed);
+        if ticket < u64::MAX - u64::MAX % 100 {
+            return ticket % 100 < u64::from(pct);
         }
+        seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
+impl Stage {
+    // Граница для уже выданных экземпляров. Фиксируем ключ и шанс версии
+    // выдачи, независимо от будущей таблицы. Старый профиль мог получить
+    // обычные вещи за любой префикс побед, поэтому проверяем только минимум.
+    pub(crate) fn enough_spares(self, campaign: NonZeroU128, wins: u32, need: usize) -> bool {
+        (2..=wins)
+            .rev()
+            .filter(|&win| repeat_awarded(campaign, self, win, Line::Spare, 30))
+            .take(need)
+            .count()
+            == need
     }
 }
 
@@ -168,6 +190,10 @@ pub(super) fn issue(
         .ok_or("Исчерпаны номера предметов.")?;
     grants
         .into_iter()
-        .map(|row| inventory.issue(row.spec).map_err(|_| INVALID))
+        .map(|row| {
+            inventory
+                .issue_from(row.spec, row.source)
+                .map_err(|_| INVALID)
+        })
         .collect()
 }

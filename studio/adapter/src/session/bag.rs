@@ -292,6 +292,7 @@ impl Session {
             let owner = owners.get(&id).copied();
             let mut row =
                 gear::inventory_card(item, &current, &self.prefix, owner.is_none(), forge);
+            crate::gear_page::collections::reveal(&mut row, item, &state.trails.chapters);
             row["owner"] = match owner {
                 None => "".into(),
                 Some(hero) => roster.hero(hero).map_err(|_| STALE)?.name.clone().into(),

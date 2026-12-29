@@ -28,6 +28,7 @@ const BEFORE_CATALOGUE: &str = "studio-before-catalogue.glstudio";
 const BEFORE_EQUIPMENT: &str = "studio-before-equipment.glstudio";
 const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
 const BEFORE_CHAPTER_BATTLES: &str = "studio-before-chapter-battles.glstudio";
+const BEFORE_COLLECTIONS: &str = "studio-before-collections.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -397,6 +398,12 @@ impl Store {
         // записи годится только точная копия последней совместимой ревизии.
         if current.skills.chapter_battles.is_empty() && !next.skills.chapter_battles.is_empty() {
             self.preserve(BEFORE_CHAPTER_BATTLES, &current, &bytes, |_, previous| {
+                previous == bytes
+            })?;
+        }
+        // Первый номер остаётся и после разбора последнего экземпляра.
+        if current.inventory.first_part().is_none() && next.inventory.first_part().is_some() {
+            self.preserve(BEFORE_COLLECTIONS, &current, &bytes, |_, previous| {
                 previous == bytes
             })?;
         }
