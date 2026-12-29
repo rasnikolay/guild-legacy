@@ -71,6 +71,10 @@ func _run() -> void:
 	_receipt.name = "Receipt"
 	_map.name = "Map"
 	forge.name = "Forge"
+	var chapters := preload("res://studio/chapters/page.gd").new()
+	chapters.name = "Chapters"
+	chapters.hide()
+	_game.add_child(chapters)
 	for id in ["Progress","Ambience","Outdoors"]:
 		var node := Stub.new()
 		node.name = id
