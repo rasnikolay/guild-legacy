@@ -48,6 +48,9 @@ const GLINT := Color("#e1f3fc")
 const HIDE := Color("#562e28")
 const TAN := Color("#be8052")
 
+static var _badge_back: StyleBoxFlat
+static var _badge_textures := {}
+
 var _canvas: Control
 var _face: Font
 var _shade := false
@@ -182,21 +185,84 @@ func tile(at: Vector2, slot: int, item: Dictionary, radius: float, compact := tr
 # На квадратной ячейке все отметки остаются внутри рамки. На большой
 # карточке качество, ранг и защита уже перечислены рядом с изображением.
 func _tile_marks(at: Vector2, radius: float, item: Dictionary) -> void:
+	var bounds := Rect2((at - Vector2.ONE * radius).round(), Vector2.ONE * floorf(2 * radius))
+	var count := _references(item).size()
+	var locked := count > 0 or _guarded(item)
+	var pinned: bool = item.get("pinned", false)
+	if locked or pinned:
+		var side := minf(floorf(radius * 0.8), 22 if radius >= 34 else 20)
+		var digits := ceilf(width(str(count), 14)) + 2 if count else 0.0
+		if locked and pinned:
+			side = minf(side, floorf((bounds.size.x - digits - 2) / 2))
+		if locked:
+			var lock_side := side
+			if item.has("part"):
+				lock_side = minf(side, floorf(radius - clampf(radius * 0.30, 5, 10) - 1))
+			_tile_badge("guard", Rect2(bounds.position, Vector2(lock_side + digits, lock_side)), count)
+		if pinned:
+			if radius >= 26 and item.get("effective_trait") in ["group", "shield"]:
+				side = minf(side, floorf(radius - minf(10, radius * 0.31)))
+			var pin_box := Rect2(bounds.end.x - side, bounds.position.y, side, side)
+			if not locked and _canvas.size.y < 60:
+				pin_box = _beside_number(item, bounds, pin_box)
+			_tile_badge("pin", pin_box)
+
+	var right := bounds.end.x - 3
+	var rank: String = item.get("rank", "")
+	if rank != "+0" and not rank.is_empty():
+		var px := 13 if radius >= 20 else 12
+		right -= ceilf(width(rank, px))
+		var base := Vector2(right, bounds.end.y - 2)
+		_canvas.draw_string_outline(_face, base, rank, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 3, INK)
+		caption(base.x, base.y, rank, px, GOLD)
 	var color := tint(item)
 	var tier := int(TIERS.get(item.get("color",""),0))
+	var step := minf(6, floorf((right - bounds.position.x - 9) / maxi(1, tier - 1)))
 	for i in tier:
-		var point := at + Vector2(5-radius+i*6,radius-5)
-		_canvas.draw_colored_polygon(PackedVector2Array([point+3*Vector2.UP,point+2*Vector2.RIGHT,
-			point+3*Vector2.DOWN,point+2*Vector2.LEFT]),color)
-	var rank: String = item.get("rank","")
-	if rank != "+0" and not rank.is_empty():
-		caption(at.x+radius-3,at.y+radius-2,rank,13,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-	var count := _references(item).size()
-	if count > 0 or _guarded(item):
-		_canvas.draw_texture_rect(material("guard"),Rect2(at-Vector2.ONE*radius+Vector2(2,1),Vector2(14,14)),false)
-		if count > 0: caption(at.x-radius+16,at.y-radius+13,str(count),13,PALE)
-	if item.get("pinned",false):
-		_canvas.draw_texture_rect(material("pin"),Rect2(at+Vector2(radius-15,1-radius),Vector2(14,14)),false)
+		_tile_diamond(Vector2(bounds.position.x + 4 + i * step, bounds.end.y - 5), color)
+
+
+func _tile_diamond(point: Vector2, color: Color) -> void:
+	_canvas.draw_colored_polygon(PackedVector2Array([point+3*Vector2.UP,point+2*Vector2.RIGHT,
+		point+3*Vector2.DOWN,point+2*Vector2.LEFT]),color)
+
+
+# В короткой строке row.gd может занять свободный угол номером с обводкой.
+# Если справа тесно и слева нет сектора комплекта, ставим булавку под номером.
+func _beside_number(item: Dictionary, bounds: Rect2, box: Rect2) -> Rect2:
+	var number := preload("item_ui.gd").number(item)
+	var span := width(number, 12)
+	if number.is_empty() or span > 27: return box
+	var room := floorf(bounds.end.x - (5 + span + 3))
+	if room >= box.size.x: return box
+	if room >= 12 or item.has("part"):
+		return Rect2(bounds.end.x - room, bounds.position.y, room, room)
+	var top := 16 + ceilf(_face.get_descent(12)) + 3
+	var side := minf(16, bounds.end.y - 9 - top)
+	return Rect2(bounds.position.x, top, side, side)
+
+
+func _tile_badge(key: String, box: Rect2, count := 0) -> void:
+	if box.size.y <= 0: return
+	if not _badge_back:
+		_badge_back = StyleBoxFlat.new()
+		_badge_back.bg_color = Color("06121fde")
+		_badge_back.set_corner_radius_all(5)
+	_canvas.draw_style_box(_badge_back, box)
+	# Старые знаки импортированы без уменьшенных копий. Сглаживаем каждый
+	# размер один раз, не меняя фильтр всего узла и круглых гнёзд.
+	var side := int(box.size.y)
+	var pixels := side - 2 if side >= 16 else side
+	var id := Vector2i(0 if key == "guard" else 1, pixels)
+	if not _badge_textures.has(id):
+		var image := material(key).get_image()
+		image.resize(pixels, pixels, Image.INTERPOLATE_LANCZOS)
+		_badge_textures[id] = ImageTexture.create_from_image(image)
+	_canvas.draw_texture(_badge_textures[id], box.position + Vector2.ONE * ((side - pixels) / 2))
+	if count:
+		var px := clampi(side - 2, 12, 14)
+		var baseline := box.get_center().y + (_face.get_ascent(px) - _face.get_descent(px)) / 2
+		caption(box.position.x + side, roundf(baseline), str(count), px, PALE)
 
 
 func _draw_item(at: Vector2, slot: int, item: Dictionary, radius: float, socket: bool, compact := false) -> void:
