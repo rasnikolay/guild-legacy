@@ -579,8 +579,11 @@ mod groups {
         tempo::Speed,
     };
     use std::num::NonZeroU128;
-    fn assign(mut s: State, n: u64) -> State {
-        let map = super::super::atlas::view(&s, "map").unwrap();
+    fn assign(s: State, n: u64) -> State {
+        s.apply(s.revision, assignment(&s, n)).unwrap().unwrap()
+    }
+    fn assignment(s: &State, n: u64) -> Command {
+        let map = super::super::atlas::view(s, "map").unwrap();
         let row = map["routes"]
             .as_array()
             .unwrap()
@@ -588,11 +591,76 @@ mod groups {
             .find(|r| r["id"] == 3 && r["difficulty"] == 0)
             .unwrap();
         let slots = [n, 0, 0, 0, 0].map(|n| if n == 0 { String::new() } else { n.to_string() });
-        let cmd = super::super::atlas::depart(&s, "map", row["key"].as_str().unwrap(), Some(slots))
-            .unwrap();
-        s = s.apply(s.revision, cmd).unwrap().unwrap();
-        s
+        super::super::atlas::depart(s, "map", row["key"].as_str().unwrap(), Some(slots)).unwrap()
     }
+
+    #[test]
+    fn второе_назначение_не_должно_забирать_ревизии_первого() {
+        let mut s = assign(recruited(), 1);
+        s.revision = u64::MAX - 4;
+        let s = decode(&encode(&s).unwrap()).unwrap();
+        assert!(s.apply(s.revision, assignment(&s, 2)).is_err());
+        let mut single = s;
+        single.revision = u64::MAX - 3;
+        for _ in 0..3 {
+            single = results(&single).settle(&single).unwrap();
+        }
+        assert_eq!(single.revision, u64::MAX);
+        assert!(single.active.is_none());
+    }
+
+    #[test]
+    fn запас_должен_хватать_при_обоих_порядках_и_совместной_фиксации() {
+        let mut s = assign(recruited(), 1);
+        s.revision = u64::MAX - 7;
+        let s = assign(s, 2);
+        for separate in [None, Some(0), Some(1)] {
+            let mut s = decode(&encode(&s).unwrap()).unwrap();
+            let ids = s.run_ids();
+            for id in separate
+                .into_iter()
+                .flat_map(|i| [ids[i], ids[1 - i]])
+                .map(Some)
+                .chain(separate.is_none().then_some(None))
+            {
+                for _ in 0..3 {
+                    let mut live = results(&s);
+                    for row in &mut live.pending {
+                        if id.is_some_and(|n| row.run_id != n) {
+                            row.member_reports.clear();
+                        }
+                    }
+                    s = live.settle(&s).unwrap();
+                }
+            }
+            assert!(s.active.is_none());
+            assert_eq!(
+                s.revision,
+                if separate.is_none() {
+                    u64::MAX - 3
+                } else {
+                    u64::MAX
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn нехватка_ревизий_для_повтора_не_должна_отменять_победу() {
+        let mut s = assign(recruited(), 2);
+        s.enable_series(None).unwrap();
+        for _ in 0..2 {
+            s = results(&s).settle(&s).unwrap();
+        }
+        s.revision = u64::MAX - 3;
+        let before = decode(&encode(&s).unwrap()).unwrap();
+        let end = results(&before).settle(&before).unwrap();
+        assert!(end.active.is_none());
+        assert_eq!(end.treasury.wins(), before.treasury.wins() + 1);
+        assert_eq!(end.revision, u64::MAX - 2);
+        assert_eq!(decode(&encode(&end).unwrap()).unwrap(), end);
+    }
+
     mod contracts;
     mod journal;
     mod observation;

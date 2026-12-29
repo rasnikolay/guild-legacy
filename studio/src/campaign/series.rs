@@ -246,7 +246,8 @@ impl State {
         c.series.orders.insert(id, order);
         c.series.continuing = true;
         c.series.repeats = c.series.repeats.checked_add(1).ok_or(Error::Overflow)?;
-        self.check_remaining_writes()
+        // Начало повтора попадёт в одну запись с текущей победой.
+        self.check_remaining_at(self.revision.checked_add(1).ok_or(Error::Overflow)?)
     }
     pub(super) fn validate_series(&self) -> Result<(), &'static str> {
         let c = &self.trails.company;
