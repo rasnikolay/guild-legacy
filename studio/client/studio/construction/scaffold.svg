@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="244" viewBox="0 0 240 122">
+  <linearGradient id="boards" x2="0" y2="1"><stop stop-color="#f8ce81"/><stop offset=".35" stop-color="#c08547"/><stop offset="1" stop-color="#714121"/></linearGradient>
+    <ellipse cx="120" cy="111" rx="113" ry="10" fill="#211109" opacity=".66"/>
+    <path d="M27 109V32L66 8H191L216 32V109Z" fill="#5b3926" opacity=".6"/>
+    <g fill="none" stroke="#351c12" stroke-linejoin="round" stroke-width="7">
+      <path id="timber" d="M24 111V26M216 111V26M118 112V26M68 109V8M185 109V8M24 36 68 15H185L216 36M24 110 116 40 216 110M24 37 119 110 216 37"/>
+      <use href="#timber" stroke="#c38a50" stroke-width="3"/>
+    </g>
+    <path d="M13 31H227V39H13ZM12 67H227V75H12ZM23 100H217V108H23Z" fill="url(#boards)" stroke="#4b2916" stroke-width="2"/>
+    <path d="M30 46H75V81L52 94 30 81Z" stroke="#daa15e" stroke-width="2" fill="#0c343b"/>
+    <path d="M41 78 59 58M51 53 69 67M42 56 60 77M36 64 49 51" stroke="#fdd48c" stroke-width="4"/>
+</svg>

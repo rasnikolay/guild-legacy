@@ -29,6 +29,7 @@ var _desired_run: Dictionary = {}
 var _quit_after_save := false
 var _exit_saved := false
 var _after_settle := {}
+var _refreshing_page := ""
 var _live_dirty := false
 var _report_id := ""
 var _journal_bookmark := {}
@@ -340,6 +341,11 @@ func _input(event: InputEvent) -> void:
 	# Во время чтения записи экран боя ещё не получает клавиши.
 	if _settings_origin != null or _closing or not _leaving.is_empty() or snapshot.get("away_pending", false):
 		return
+	# При смене строк склад блокирует свои кнопки до ответа.
+	if _refreshing_page == "bag" and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_leave()
+		return
 	if pending in ["begin","depart","preset_depart","observe"] or (page == "fight" and $Fight.between_rooms()):
 		if $Fight.request_entry_speed(event):
 			get_viewport().set_input_as_handled()
@@ -372,6 +378,7 @@ func _settled(answer: Dictionary) -> void:
 		_blocked(answer.get("error", "Не удалось сохранить итог зала."))
 		return
 	var waiting_shift: bool = page == "home" and not _shift.is_empty() and _after_settle.get("op") == "map"
+	var before := snapshot
 	if waiting_shift:
 		_shift = Reports.refreshed_shift(snapshot,answer.home,_shift)
 		$Home.reports._note_focus = _shift
@@ -445,6 +452,8 @@ func _settled(answer: Dictionary) -> void:
 			_study_message = "Казна изменилась. Разбор отменён."
 			_send({"op":"progress"})
 			return
+	if _refresh_after_run(before, queued):
+		return
 	if waiting_shift and _shift.is_empty():
 		$Home.set_busy(false)
 		$Home.message("Итоги или цель изменились. Проверьте запись заново.",true)
@@ -480,6 +489,35 @@ func _settled(answer: Dictionary) -> void:
 		_navigate(destination)
 
 
+func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
+	# При продолжении серии между залами состав занятых остаётся прежним.
+	var returned: bool = before.get("runs", []).size() > snapshot.get("runs", []).size()
+	match page:
+		"gear":
+			if not returned or not _skill_return.is_empty() or not _comparison.is_empty():
+				return false
+		"bag":
+			if not _salvage_research.is_empty() or _return_list or _return_report or _picking_item:
+				return false
+			if not returned and before.get("gold") == snapshot.get("gold") and before.get("metal") == snapshot.get("metal"):
+				return false
+		_:
+			return false
+	var screen = _screens[page]
+	if not screen.can_refresh_live():
+		return false
+	# Не применять старый ключ к новому составу. Переход или чтение,
+	# заказанные игроком, сами вернут актуальный экран.
+	if queued.get("op") in ["confirm","undo_fit","equip","unequip","pin","salvage_preview","surplus_preview"]:
+		queued.clear()
+	if not queued.is_empty() or not _leaving.is_empty() or _quit_after_save or _closing:
+		return false
+	screen.begin_refresh()
+	_refreshing_page = page
+	_send({"op":page})
+	return true
+
+
 func _process(delta: float) -> void:
 	if _closing or _settings_origin != null:
 		return
@@ -501,6 +539,8 @@ func _process(delta: float) -> void:
 		return
 	var parsed := JSON.new()
 	var op := pending
+	var refreshing_page := _refreshing_page
+	_refreshing_page = ""
 	var land_copy := _land_copy
 	_land_copy = {}
 	pending = ""
@@ -658,6 +698,10 @@ func _process(delta: float) -> void:
 				$Home.message("Исходная попытка больше недоступна.",true)
 				return
 		_navigate(after)
+		return
+	if not refreshing_page.is_empty() and ok and page == refreshing_page and answer.get("page") == page:
+		snapshot = answer.home
+		_screens[page].refresh_live(snapshot, answer.view)
 		return
 	if not _help_trip.is_empty() and op in ["progress","skill_preview","confirm"] and _help_reply(op,answer):
 		return
@@ -1217,7 +1261,7 @@ func _send(request: Dictionary) -> void:
 	if pending in ["begin","depart","preset_depart","observe"]:
 		$Fight.clear_entry_speed()
 	_busy_since=Time.get_ticks_msec()
-	if pending in ["chapters","chapter_gear","decline_bonus","preset_open","preset_depart","gear","path_gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
+	if _refreshing_page.is_empty() and pending in ["chapters","chapter_gear","decline_bonus","preset_open","preset_depart","gear","path_gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
 		_cover()
 	if page=="home" and pending != "settle":
 		$Home.set_busy(true)
@@ -2089,7 +2133,10 @@ func _leave() -> void:
 		_send({"op":"journal"})
 		return
 	if page == "gear" and not _gear_bag_context.is_empty():
-		_send({"op":"bag"})
+		if _refreshing_page == "gear":
+			_leaving = "bag"
+		else:
+			_send({"op":"bag"})
 		return
 	if page == "gear" and not _find_origin.is_empty():
 		# В отличие от повтора, просмотр итога разрешён и при занятости.

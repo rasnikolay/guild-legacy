@@ -9,6 +9,7 @@ use guild_systems::{
 };
 use tempfile::TempDir;
 
+mod journal;
 mod thresholds;
 
 fn stage(n: u8) -> Stage {

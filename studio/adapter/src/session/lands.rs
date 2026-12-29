@@ -3,7 +3,7 @@
 use super::{Command, Page, STALE, Session, State, explain, runs::away};
 use guild_systems::{
     ids::HeroId,
-    lands::{Action, GuildOrder, Plot},
+    lands::{Action, GuildOrder, Plot, YardWork},
     roster::company::{Change, LIMIT, RECRUITS, guest},
 };
 use serde::Deserialize;
@@ -27,6 +27,8 @@ enum Order {
     Assign { index: usize, id: String },
     Recall { index: usize },
     Upgrade { index: usize },
+    Build { index: usize },
+    Assist { index: usize },
     Fulfill { index: usize },
     FulfillBatch { index: usize, count: u8 },
     Settle {},
@@ -80,6 +82,8 @@ impl Session {
             Order::Assign { index, id } => Action::Assign(index, companion(&id)?),
             Order::Recall { index } => Action::Recall(index),
             Order::Upgrade { index } => Action::Upgrade(index),
+            Order::Build { index } => Action::Build(index),
+            Order::Assist { index } => Action::Assist(index),
             Order::Fulfill { index } => Action::Fulfill(index),
             Order::FulfillBatch { index, count } => Action::FulfillBatch { index, count },
             Order::Settle {} => Action::Settle,
@@ -90,6 +94,16 @@ impl Session {
             .map_err(|error| {
                 // Для казны и номера записи ядро возвращает один код переполнения.
                 // Игроку оставляем конкретную причину из той же карточки.
+                if let (
+                    Action::Build(i) | Action::Assist(i),
+                    guild_systems::campaign::Error::Overflow,
+                ) = (action, error)
+                    && let Some(row) = current.yard_works(now).get(i)
+                    && !row.can_build
+                    && !row.can_assist
+                {
+                    return row.reason.to_owned();
+                }
                 if let (
                     Action::Fulfill(i) | Action::FulfillBatch { index: i, .. },
                     guild_systems::campaign::Error::Overflow,
@@ -120,6 +134,17 @@ fn order(row: GuildOrder) -> Value {
         "gold":row.gold.to_string(), "metal":row.metal.to_string(),
         "completed":row.completed.to_string(), "max_count":row.max_count,
         "can_fulfill":row.can_fulfill, "reason":row.reason
+    })
+}
+
+fn work(row: YardWork) -> Value {
+    json!({
+        "index":row.index, "key":row.key, "name":row.name, "resource_index":row.resource_index,
+        "cost":row.cost.map(|n| n.to_string()), "deficit":row.deficit.map(|n| n.to_string()),
+        "duration_secs":row.duration_secs, "remaining_secs":row.remaining_secs,
+        "built":row.built, "can_build":row.can_build, "can_assist":row.can_assist,
+        "reason":row.reason, "bonus_rate":row.bonus_rate.to_string(),
+        "rate":row.rate.to_string(), "future_rate":row.future_rate.to_string()
     })
 }
 
@@ -169,6 +194,7 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
     };
     let plots = s.land_views(now);
     let orders = s.guild_orders(now).map(order);
+    let works = s.yard_works(now).map(work);
     let stock = plots.each_ref().map(|p| p.stock);
     let plots = plots.each_ref().map(|p| plot(s, p, stock));
     let companions = &s.trails.company.companions;
@@ -201,7 +227,7 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
         })
         .collect();
     let mut result = json!({"revision":s.revision.to_string(),
-        "plots":plots,"orders":orders,"candidates":candidates,"recruits":recruits});
+        "plots":plots,"orders":orders,"works":works,"candidates":candidates,"recruits":recruits});
     // Одноразовые поля не входят в сравнение снимков двора и копий кампании.
     if let Some(key) = key {
         result["key"] = panel_key(key, s).into();

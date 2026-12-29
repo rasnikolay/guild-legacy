@@ -51,6 +51,7 @@ const PAGE := 4
 const Loadouts := preload("res://r02/gear/loadouts.gd")
 
 var _sets := Loadouts.new()
+var _live_focus: Control
 var _open_sets: Button
 var _loadouts: Array = []
 var _return_index := -1
@@ -373,6 +374,62 @@ func income_changed(home: Dictionary) -> void:
 	if _sets.visible:
 		_sets.invalidate_reference()
 	_message("Зал завершён. Перед записью заново сверим набор и вещи.", Art.GOLD)
+
+
+func can_refresh_live() -> bool:
+	# У сравнения из итога свои проверка исходной вещи и возврат к отчёту.
+	return _origin.is_empty() and _receipt.is_empty() and not (_sets.visible and _sets.from_skills)
+
+
+func begin_refresh() -> void:
+	_live_focus = get_viewport().gui_get_focus_owner()
+	if not _offer.is_empty():
+		_choice.hide()
+	_offer = {}
+	_confirmed = false
+	if _sets.visible:
+		_sets._draft = _sets._name.text
+		_sets._committing = false
+		_sets._pending = true
+		_sets.process_mode = PROCESS_MODE_DISABLED
+	else:
+		_pending = _active_row()
+		_controls()
+
+
+func refresh_live(home: Dictionary, view: Dictionary) -> void:
+	var focus := _live_focus
+	_live_focus = null
+	var source := _choice.source if _choice.visible else null
+	var option := _choice.buttons.find(focus)
+	var scroll := _choice.scroll.scroll_vertical
+	var notice: int = $Board/Notice.scroll_vertical
+	var start := _catalog.start
+	var blank := _blank
+	heroes.present(home)
+	_pending = null
+	present(view)
+	if _sets.visible:
+		if is_instance_valid(focus) and focus.is_visible_in_tree() and not (focus is Button and focus.disabled):
+			focus.grab_focus()
+		return
+	# Для вещи из сумки present уже нашёл страницу по ID, даже если
+	# добыча сдвинула строки. Для надетой вещи сохраняем саму страницу.
+	if not _stock and (blank or (_catalog.full and start != _catalog.start and start < _catalog.rows.size())):
+		_blank = blank
+		_catalog.start = start
+		_display(_busy)
+	$Board/Notice.scroll_vertical = notice
+	if source == _more:
+		_toggle_details()
+	elif source == heroes:
+		_hero_menu()
+	elif source in [_filter, _sort, _goal]:
+		_menu({_filter:"filter", _sort:"sort", _goal:"goal"}[source])
+	if _choice.visible:
+		if option >= 0 and option < _choice.buttons.size():
+			_choice.buttons[option].grab_focus()
+		_choice.scroll.scroll_vertical = scroll
 
 
 func present(view: Dictionary, origin := {}) -> void:
@@ -947,7 +1004,12 @@ func _toggle_details() -> void:
 		return
 	var description: String = _board.get_node("Details/Text").text
 	if _summary.visible: description = _summary.text + "\n\n" + description
+	# При Enter мышь остаётся на подписи сравнения. Снимаем наведение
+	# до открытия окна и возвращаем карточки под ним в том же кадре.
+	var shown := _board.pair.visible
+	_board.pair.hide()
 	_choice.explain(_more,Board.SLOTS[_slot],description)
+	_board.pair.visible = shown
 
 
 func _input(event: InputEvent) -> void:

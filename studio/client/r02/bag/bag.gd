@@ -21,6 +21,7 @@ var _automatic := Automatic.new()
 var _reference := preload("res://r02/bag/reference.gd").new()
 var _links := MenuButton.new()
 var _hero_id := ""
+var _hero_names := {}
 var _rules_button: Button
 var _sorting: Dictionary = {}
 var _hold_notice := ""
@@ -98,6 +99,7 @@ var _position := 0
 var _previous_id := ""
 var _scroll_y := 0
 var _pending := false
+var _live := {}
 var _batch := false
 var _picking := false
 var _picker_context: Dictionary = {}
@@ -384,6 +386,66 @@ func open_list_find(saved: Dictionary, home: Dictionary, view: Dictionary) -> bo
 	return true
 
 
+func can_refresh_live() -> bool:
+	# Ключ уже поставленного в очередь действия тоже мог устареть.
+	return _stage.is_visible_in_tree() and not _held and not _picking and not _report \
+		and _reference.link.is_empty() and _list_source.is_empty() and _live.is_empty()
+
+
+func begin_refresh() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	var reviewing := not _offer.is_empty()
+	if reviewing:
+		# У предложения свои страницы. До проверки запомнили позицию в обычной сумке.
+		_selected = _previous_id
+	else:
+		_remember()
+	_live = {"id":_selected, "interrupted":reviewing or _pending,
+		"details":0.0 if reviewing else _details.get_v_scroll_bar().value}
+	if focus != null and not reviewing:
+		if _list.is_ancestor_of(focus):
+			_live.action = focus.get_index() == 1
+		else:
+			_live.focus = focus
+	_pending = true
+	process_mode = PROCESS_MODE_DISABLED
+	_review.disabled = true
+	_offer = {}
+	_manual.clear()
+	_pin_id = ""
+	_goal = {}
+	_resume_filter = {}
+	_excluded.clear()
+
+
+func refresh_live(home: Dictionary, view: Dictionary) -> void:
+	var saved := _live
+	_live = {}
+	heroes.present(home)
+	present(view, home)
+	if saved.is_empty() or _held:
+		return
+	var same: bool = _selected == saved.id
+	var focus: Control = saved.get("focus")
+	if same:
+		_details.get_v_scroll_bar().set_deferred("value", saved.details)
+		if saved.get("action", false):
+			for line in _list.get_children():
+				if line.get_node("Inspect").get_meta("item") == _selected:
+					focus = line.get_child(1)
+					break
+	if saved.interrupted:
+		_message.text = "Отряд вернулся. Действие отменено. Проверьте вещь и цену заново."
+	elif not same:
+		_message.text = "Отряд вернулся. Прежняя вещь недоступна с этим фильтром."
+	elif is_instance_valid(focus) and focus.is_visible_in_tree() and not (focus is BaseButton and focus.disabled):
+		focus.grab_focus()
+	var row := get_viewport().gui_get_focus_owner()
+	if row != null and _list.is_ancestor_of(row):
+		# Сначала ScrollContainer применяет сохранённый сдвиг к новым строкам.
+		get_tree().process_frame.connect(_reveal_row.bind(row), CONNECT_ONE_SHOT)
+
+
 func income_changed(home: Dictionary) -> void:
 	if not _account.is_empty() and not _same_wallet(home):
 		_scope_stale = true
@@ -442,6 +504,7 @@ func open_recent(ids: Array) -> void:
 
 
 func begin(new_only: bool, picking: bool) -> void:
+	_live = {}
 	_scope_stale = false
 	_resume_filter = {}
 	_goal = {}
@@ -539,6 +602,9 @@ func present(view: Dictionary, home: Dictionary = {}) -> void:
 		_reference.reset()
 		_stage.show()
 	_hero_id = view.get("hero_id", "")
+	_hero_names.clear()
+	for hero: Dictionary in home.get("heroes", []):
+		_hero_names[hero.id] = HeroPicker.Portrait.display_name(hero, home.heroes)
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_sorting = {}
@@ -697,6 +763,7 @@ func reject_oversize() -> void:
 
 
 func show_error(message: String) -> void:
+	_live = {}
 	_resume_filter = {}
 	_goal = {}
 	_stale_goal = false
@@ -946,12 +1013,12 @@ func _add_row(row: Dictionary) -> void:
 		inspect.accessibility_name += " · %s · %s" % [row.effect, row.condition]
 	var protection := Art.set_protection(row)
 	var reason: String = protection if not protection.is_empty() else row.reason
-	inspect.accessibility_name += " · " + (row.owner if not row.owner.is_empty() else "На складе")
+	var owner: String = _hero_names.get(row.get("owner_id"), row.owner) if not row.owner.is_empty() else "На складе"
+	inspect.accessibility_name += " · " + owner
 	inspect.tooltip_text = inspect.accessibility_name + ("\n" + reason if not reason.is_empty() else "")
 	inspect.set_meta("item", row.id)
 	inspect.draw.connect(_icon.bind(inspect, row))
 	var color := Color.from_string(row.color, LIGHT)
-	var owner: String = row.owner if not row.owner.is_empty() else "На складе"
 	var title := _label(inspect, Rect2(50, 0, 358, 22), 17, color)
 	var power := _label(inspect, Rect2(412, 0, 124, 22), 16, LIGHT)
 	power.name = "Stat"
@@ -965,7 +1032,11 @@ func _add_row(row: Dictionary) -> void:
 		title.text += " · Новая"
 	var caption := _label(inspect, Rect2(50, 22, 486, 22), 16, SOFT)
 	var status: String = reason if not row.can_salvage else "Металл +%d" % int(row.metal)
-	caption.text = "%s · %s · %s" % [row.quality, Art.set_protection(row, true) if not protection.is_empty() else status, owner]
+	if not protection.is_empty():
+		status = Art.set_protection(row, true)
+	# Номер тёзки должен читаться и в короткой строке.
+	var namesake: bool = not row.owner.is_empty() and owner != row.owner
+	caption.text = " · ".join([owner, row.quality, status] if namesake else [row.quality, status, owner])
 	if row["new"] and not tag.is_empty():
 		caption.text = "Новая · " + caption.text
 	if _can_narrow():
@@ -1099,7 +1170,7 @@ func _inspect(id: String) -> void:
 	if row.owner.is_empty():
 		_details.add_text("На складе\n")
 	else:
-		_details.add_text("Владелец · " + row.owner + "\n")
+		_details.add_text("Владелец · " + _hero_names.get(row.get("owner_id"), row.owner) + "\n")
 	if not row.effect.is_empty():
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
 	var compare: bool = row.owner.is_empty() and not _held and _offer.is_empty()
@@ -1133,7 +1204,7 @@ func _inspect(id: String) -> void:
 	if not str(row.get("busy_reason", "")).is_empty():
 		_details.add_text(row.busy_reason + "\n")
 	if compare and change.is_empty():
-		_details.add_text("\nСравнение с надетым  ·  %s\n" % heroes.current.get("name", "Герой"))
+		_details.add_text("\nСравнение с надетым  ·  %s\n" % _hero_names.get(_hero_id, heroes.current.get("name", "Герой")))
 		var hands: Array = row.get("ring_comparisons",[])
 		for part in (hands if not hands.is_empty() else [row]):
 			if not hands.is_empty():

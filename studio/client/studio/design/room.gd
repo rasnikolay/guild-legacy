@@ -13,6 +13,7 @@ var header := Panel.new()
 var panorama := TextureRect.new()
 var service := Panel.new()
 var back := UI.button("←  Во двор")
+var title := UI.label("Зал гильдии","page")
 var slots := UI.row(UI.BLOCK)
 var details := UI.column(UI.INSET)
 var _pad := UI.inset(details,MARGIN)
@@ -54,7 +55,6 @@ func _ready() -> void:
 	back.size_flags_vertical = SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): exited.emit())
 	line.add_child(back)
-	var title := UI.label("Зал гильдии","page")
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	line.add_child(title)
 	slots.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -68,7 +68,7 @@ func _ready() -> void:
 	scroll.add_child(_pad)
 	resized.connect(_fit)
 	_fit()
-	back.grab_focus()
+	if is_visible_in_tree(): back.grab_focus()
 
 func _panel(node: Panel, edge: Side) -> void:
 	var box := UI.box(Color(UI.FIELD,0.96) if node == header else UI.FIELD, UI.BRONZE,0)
@@ -93,6 +93,6 @@ func _fit() -> void:
 	slots.visible = wide
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		exited.emit()
