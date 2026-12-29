@@ -5,16 +5,21 @@ const UI := preload("../design/ui.gd")
 const Stock := preload("stock.gd")
 const Landscape := preload("map.gd")
 const Orders := preload("orders.gd")
+const GuildOrders := preload("guild_orders.gd")
 
 signal requested(request: Dictionary)
 signal closed
 
-enum Destination { NONE, ROSTER, RECALL, DEVELOPMENT, YARD }
+enum Destination { NONE, ROSTER, RECALL, DEVELOPMENT, YARD, JOBS }
 
 var _area := UI.column(0)
 var _header := BoxContainer.new()
 var _back := UI.button("←  Во двор")
 var _heading := UI.label("Земли гильдии", "page")
+var _jobs := UI.button("Заказы")
+var _board: GuildOrders
+var _wallet := {}
+var _job := -1
 var _stock := Stock.new()
 var _map := Landscape.new()
 var _dock := BoxContainer.new()
@@ -54,6 +59,10 @@ func _ready() -> void:
 	_back.pressed.connect(_navigate.bind(Destination.YARD))
 	caption.add_child(_back)
 	caption.add_child(_heading)
+	_jobs.custom_minimum_size = Vector2(108, UI.HIT)
+	_jobs.pressed.connect(_navigate.bind(Destination.JOBS))
+	caption.add_child(_jobs)
+	_jobs.hide()
 	_header.add_child(caption)
 	_header.add_child(_stock)
 	_area.add_child(_map)
@@ -127,7 +136,8 @@ func _bar(content: Control, edge: int) -> void:
 
 func _fit() -> void:
 	_stock.fit(size.x >= 1240)
-	_header.vertical = size.x < 1030
+	_header.vertical = size.x < (1100 if _jobs.visible else 1030)
+	_heading.text = "Земли" if _jobs.visible and not _header.vertical and size.x < 1450 else "Земли гильдии"
 	_header.add_theme_constant_override("separation", UI.TIGHT if _header.vertical else UI.BLOCK)
 	_heading.theme = UI.theme_for(_header.vertical)
 	_dock.vertical = size.x < 980
@@ -135,6 +145,7 @@ func _fit() -> void:
 	_buttons.size_flags_horizontal = SIZE_FILL if _dock.vertical else SIZE_SHRINK_END
 
 func reset() -> void:
+	_clear_jobs()
 	if is_instance_valid(_dialog): _dialog.close()
 	_timer.stop()
 	hide()
@@ -172,6 +183,9 @@ func _finish() -> void:
 	closed.emit()
 
 func _refresh() -> void:
+	if is_instance_valid(_board):
+		if is_instance_valid(_board.confirmation): return
+		_board.refreshing = true
 	if visible and not is_instance_valid(_dialog) and not _warning.is_visible_in_tree():
 		_read("refresh")
 
@@ -191,7 +205,11 @@ func sync_after_run(home: Dictionary) -> bool:
 		focused = _dialog._choices.find(get_viewport().gui_get_focus_owner())
 		cancel = _dialog.cancel.has_focus()
 		close = _dialog.close_button.has_focus()
-	if is_instance_valid(_dialog) or not _pending.is_empty():
+	if is_instance_valid(_board):
+		# Новый итог похода снимает подтверждение. Выбор заказа остаётся.
+		_board.close()
+		_after_refresh = Destination.JOBS
+	elif is_instance_valid(_dialog) or not _pending.is_empty():
 		_after_refresh = _active
 	_pending = "refresh"
 	receive({"ok":true, "home":home})
@@ -226,6 +244,8 @@ func receive(answer: Dictionary) -> bool:
 	if fresh:
 		var campaign: String = home.get("campaign_id", "")
 		if not _campaign.is_empty() and _campaign != campaign:
+			_clear_jobs()
+			_active = Destination.NONE
 			_index = -1
 			destination = Destination.NONE
 			phase = ""
@@ -234,11 +254,30 @@ func receive(answer: Dictionary) -> bool:
 			destination = Destination.NONE
 		_campaign = campaign
 		_data = data
+		_wallet = {"gold":home.get("gold"), "metal":home.get("metal")}
+		_jobs.visible = GuildOrders.available(data) and _wallet.gold is String and _wallet.metal is String
+		if not _jobs.visible: _clear_jobs()
+		_fit()
 		_render()
+	_jobs.disabled = not ok
 	if not ok:
+		if is_instance_valid(_board): _board.close()
 		_retry.grab_focus()
 		return true
+	if is_instance_valid(_board):
+		_board.update(_data, _wallet)
+		_schedule()
+		return true
 	match phase:
+		"fulfill":
+			_open_jobs(true)
+			return true
+		"retry":
+			if _active == Destination.JOBS and _jobs.visible:
+				_navigate(Destination.JOBS)
+				return true
+			if _index >= 0: _map.marks[_index].grab_focus()
+			else: _back.grab_focus()
 		"enter":
 			_write({"action":"settle"}, "arrive")
 			return true
@@ -311,8 +350,33 @@ func _orders_closed() -> void:
 	_dialog = null
 	_schedule()
 
+func _clear_jobs() -> void:
+	if is_instance_valid(_board): _board.close()
+	_jobs.hide()
+	_wallet = {}
+	_job = -1
+
+func _open_jobs(delivered := false) -> void:
+	if not _jobs.visible or _jobs.disabled: return
+	_board = GuildOrders.new()
+	_board.closed.connect(_jobs_closed)
+	_board.resumed.connect(_schedule)
+	_board.fulfilled.connect(_fulfill)
+	_board.present(_area, _jobs, _data, _wallet, _job, delivered)
+	_schedule()
+
+func _jobs_closed() -> void:
+	_job = _board.selected
+	_board = null
+	if not _warning.is_visible_in_tree(): _active = Destination.NONE
+	_schedule()
+
+func _fulfill(index: int) -> void:
+	_active = Destination.JOBS
+	_write({"action":"fulfill", "index":index})
+
 func _navigate(destination: Destination) -> void:
-	if not is_visible_in_tree() or is_instance_valid(_dialog): return
+	if not is_visible_in_tree() or is_instance_valid(_dialog) or is_instance_valid(_board): return
 	# Чтение меняет ключ. Запоминаем только переход, без приказа,
 	# выбранного спутника или цены. Окно построим по новому ответу.
 	if _pending == "refresh":
@@ -320,6 +384,9 @@ func _navigate(destination: Destination) -> void:
 		return
 	if not _pending.is_empty(): return
 	_active = destination
+	if destination == Destination.JOBS:
+		_open_jobs()
+		return
 	if destination == Destination.YARD:
 		if _data.is_empty() or _warning.is_visible_in_tree():
 			_finish()
@@ -337,7 +404,7 @@ func _navigate(destination: Destination) -> void:
 			_orders().development(_area, _improve, _data.plots, plot)
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or is_instance_valid(_dialog): return
+	if not is_visible_in_tree() or is_instance_valid(_dialog) or is_instance_valid(_board): return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if event.echo or _pending not in ["", "refresh"]: return
