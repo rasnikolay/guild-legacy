@@ -34,11 +34,7 @@ fn code(rule: Rule) -> u8 {
 /// Общие данные сумки и отчёта. Квитанция не хранит прежние настройки.
 pub(super) fn receipt_view(state: &State, entry: Entry) -> Value {
     let item = &entry.receipt.item;
-    let quality_key = match item.issued().spec.quality {
-        Quality::Gray => "gray",
-        Quality::Green => "green",
-        Quality::Blue => "blue",
-    };
+    let quality_key = crate::gear::quality_key(item.issued().spec.quality);
     let (status, missing, reason) = match state.sort_history.return_status(stock(state), entry) {
         ReturnStatus::Available => ("available", 0, String::new()),
         ReturnStatus::Missing(n) => (

@@ -6,7 +6,7 @@ const Board := preload("res://r02/gear/board.gd")
 const FILTERS := ["Все вещи", "Закреплённые"] + Board.SLOTS
 const QUALITIES := ["Все редкости", "Серые", "Зелёные", "Синие"]
 const SORTS := ["Сначала новые", "По месту", "По заточке", "По имени", "По редкости"]
-const Art := preload("art.gd")
+const CardData := preload("card_data.gd")
 const GOALS := ["По группе", "По боссу", "Защита"]
 const KEYS := ["group", "single", "guard"]
 var full := false
@@ -43,8 +43,8 @@ func read(view: Dictionary, reset: bool) -> void:
 		ring = 12
 	if full:
 		for card: Dictionary in view.rows:
-			if card.get("id") is String and int(card.get("slot",-1)) in range(16):
-				by_id[card.id] = card
+			if card.get("id") is String and CardData.valid_slot(card.get("slot")):
+				by_id[card.id] = CardData.display(card)
 	refresh()
 
 
@@ -61,22 +61,12 @@ func _before(a: Dictionary, b: Dictionary) -> bool:
 		3:
 			if a.name != b.name: return a.name.naturalnocasecmp_to(b.name) < 0
 		4:
-			var left := _tier(a)
-			var right := _tier(b)
+			var left := CardData.tier(a)
+			var right := CardData.tier(b)
 			if left != right: return left > right
 	# Сравниваем десятичные номера без округления при переводе в double.
 	if a.id.length() != b.id.length(): return a.id.length() > b.id.length()
 	return a.id > b.id
-
-
-static func _is_ring(slot: Variant) -> bool:
-	# JSON передаёт 12.0 и 13.0. В отличие от «in» числовое равенство
-	# сопоставляет их с целыми номерами мест без округления.
-	return slot == 12 or slot == 13
-
-
-static func _tier(card: Dictionary) -> int:
-	return int(Art.TIERS.get(card.get("color",""),0))
 
 
 func filtered() -> bool:
@@ -89,10 +79,10 @@ func clear_filters() -> void:
 
 
 func accepts(card: Dictionary) -> bool:
-	if quality != 0 and _tier(card) != quality: return false
+	if quality != 0 and CardData.tier(card) != quality: return false
 	if filter == 0: return true
 	if filter == 1: return card.get("pinned",false)
-	if _is_ring(filter-2): return _is_ring(card.slot)
+	if CardData.is_ring(filter-2): return CardData.is_ring(card.slot)
 	return card.slot == filter-2
 
 
@@ -113,7 +103,7 @@ func reveal(id: String) -> bool:
 
 
 func card_at(row: Dictionary, worn: Dictionary) -> Dictionary:
-	if not _is_ring(row.slot): return row
+	if not CardData.is_ring(row.slot): return row
 	var card := row.duplicate()
 	card.slot = ring
 	card.erase("score")

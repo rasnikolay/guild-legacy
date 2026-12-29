@@ -11,6 +11,7 @@ signal requested(request: Dictionary)
 
 const Automatic := preload("res://r02/bag/automatic.gd")
 const Pair := preload("pair.gd")
+const CardData := preload("res://r02/gear/card_data.gd")
 const Score := preload("score.gd")
 const Comparison := preload("res://r02/gear/comparison.gd")
 const Grid := preload("grid.gd")
@@ -678,7 +679,7 @@ func present(view: Dictionary, home: Dictionary = {}) -> void:
 	var reviewing := not _offer.is_empty()
 	_rows.clear()
 	for row: Dictionary in view.rows:
-		_rows[row.id] = row
+		_rows[row.id] = CardData.display(row)
 	_hold_notice = ""
 	_available = int(view.salvage_count) if view.has("salvage_count") else view.rows.filter(func(row): return row.can_salvage).size()
 	_release_only = view.get("storage_hold", false) and view.get("salvage_count") == 0
@@ -947,7 +948,7 @@ func _resort(_index: int) -> void:
 
 
 func _rarity(row: Dictionary) -> int:
-	return ["#c6cfd3", "#9ce3b9", "#96caff"].find(row.color) + 1
+	return CardData.tier(row)
 
 
 static func search_matches(row: Dictionary, query: String) -> bool:
@@ -962,9 +963,10 @@ static func search_matches(row: Dictionary, query: String) -> bool:
 
 
 func _matches(row: Dictionary) -> bool:
+	if not CardData.valid_slot(row.get("slot")): return false
 	if _fresh.selected >= 3 and row.id not in _recent_ids():
 		return false
-	var ring: bool = _slot.selected in [13,14] and int(row.slot) in [12,13] and row.get("owner_id","") == ""
+	var ring: bool = _slot.selected in [13,14] and CardData.is_ring(row.slot) and row.get("owner_id","") == ""
 	return (_slot.selected == 0 or ring or int(row.slot) == _slot.selected - 1) \
 		and (_quality.selected == 0 or _quality.selected == _rarity(row)) \
 		and (_fresh.selected == 0 or _fresh.selected >= 3 or bool(row["new"]) == (_fresh.selected == 1)) \
@@ -1068,7 +1070,7 @@ func _add_row(row: Dictionary) -> void:
 	inspect.mouse_entered.connect(_layout.hover.bind(line, true))
 	inspect.mouse_exited.connect(_layout.hover.bind(line, false))
 	inspect.focus_entered.connect(_inspect.bind(row.id))
-	var worn_ring: bool = int(row.slot) in [12,13] and not row.owner.is_empty()
+	var worn_ring: bool = CardData.is_ring(row.slot) and not row.owner.is_empty()
 	var title_name: String = row.name
 	if worn_ring:
 		var place: String = SLOTS[int(row.slot)]
@@ -1296,7 +1298,7 @@ func _inspect(id: String) -> void:
 	_details.accessibility_name = "Свойства · %s · №%s" % [row.name, id]
 	_details.scroll_to_line(0)
 	var place: String = SLOTS[int(row.slot)]
-	if int(row.slot) in [12,13] and row.owner.is_empty(): place = "Кольцо"
+	if CardData.is_ring(row.slot) and row.owner.is_empty(): place = "Кольцо"
 	_layout.card()
 	var paired := _pair.shows_stat()
 	if paired:
@@ -1809,8 +1811,9 @@ func _gear_actions() -> void:
 func _open_gear() -> void:
 	if _pending or _gear.disabled or not _gear.is_visible_in_tree() or not _rows.has(_selected): return
 	var row: Dictionary = _rows[_selected]
+	if not CardData.valid_slot(row.get("slot")): return
 	var request := {"op":"bag_gear","key":row.key}
-	if row.slot in [12,13] and row.get("owner_id","") == "":
+	if CardData.is_ring(row.slot) and row.get("owner_id","") == "":
 		request.slot = 13 if _slot.selected == 14 else 12
 	_remember()
 	_send(request)

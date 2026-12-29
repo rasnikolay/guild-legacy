@@ -98,6 +98,14 @@ pub fn wide(item: &Item) -> bool {
         }
 }
 
+pub(crate) fn quality_key(quality: Quality) -> &'static str {
+    match quality {
+        Quality::Gray => "gray",
+        Quality::Green => "green",
+        Quality::Blue => "blue",
+    }
+}
+
 pub(crate) fn color(quality: Quality) -> &'static str {
     match quality {
         Quality::Gray => "#c6cfd3",
@@ -195,6 +203,7 @@ pub(crate) fn card_at(
         "short": crate::names::short(item),
         "rank": format!("+{}", item.level()),
         "quality": quality,
+        "quality_key": quality_key(spec.quality),
         "color": color(spec.quality),
         "wide": wide(item),
         "shape": crate::names::shape(item),

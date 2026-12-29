@@ -109,7 +109,7 @@ func _stock_route() -> bool:
 
 
 func _bag_ring(hand: int) -> bool:
-	var view := _view(hand)
+	var view: Dictionary = JSON.parse_string(JSON.stringify(_view(hand)))
 	view.merge({"metal":"0","message":"","code":"ready","pin_enabled":true})
 	view.erase("focus_id")
 	bag.begin(false,false)
