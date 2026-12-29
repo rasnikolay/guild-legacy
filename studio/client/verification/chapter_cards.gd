@@ -62,11 +62,16 @@ func _matches(card, row: Dictionary) -> bool:
 	if not _check(card.has_node("Property")==not property.is_empty() and
 			(property.is_empty() or card.get_node("Property").text==property),"только известное свойство"): return false
 	if row.has("item_id"):
+		var win := "Победа №%d"%row.win
+		if row.title!=item.kind: win="%s  ·  %s"%[item.kind,win]
 		return _check(card.get_node("Number").text=="№"+row.item_id and card.get_node("Title").text==row.title
-				and card.get_node("Kind").text=="%s  ·  Победа №%d"%[item.kind,row.win]
+				and card.get_node("Kind").text==win
 				and not card.has_node("Odds"),"фактический экземпляр без процентов")
-	return _check(card.get_node("Title").text==item.kind and not card.has_node("Number")
-			and card.get_node("Odds").text=="Впервые %d %%   ·   Повтор %d %%"%[row.first_pct,row.repeat_pct],
+	var odds := "Впервые %d %%   ·   Повтор %d %%"%[row.first_pct,row.repeat_pct]
+	if row.first_pct==0 and row.repeat_pct>0: odds="Только на повторах  ·  %d %%"%row.repeat_pct
+	if row.name!=item.kind and not _check(card.get_node("Kind").text==item.kind,"вид рядом с именем"): return false
+	return _check(card.get_node("Title").text==row.name and not card.has_node("Number")
+			and card.get_node("Odds").text==odds,
 			"прогноз без номера")
 
 

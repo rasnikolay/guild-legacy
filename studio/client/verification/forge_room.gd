@@ -4,6 +4,7 @@ extends "res://verification/loot_route.gd"
 # desktop_entry, затем повторно открываем выбранный клинок во дворе.
 # GL_TEST_WIDE=1 выбирает оплату при 1280, GL_TEST_ZOOM=100 — ввод с клавиатуры при 100%.
 # При любом запуске проходим осмотр и отмену во всех четырёх размерах.
+# GL_FORGE_STORED=1 проверяет закреплённый клинок из первой вылазки вместо надетого.
 const Room := preload("res://studio/design/room.gd")
 var forge
 var room
@@ -134,6 +135,42 @@ func _pay() -> bool:
 		and forge._review.disabled and forge._message.text == offer.summary, "одна оплата по показанной цене и итог")
 
 
+func _choose_spare(gear) -> bool:
+	for row in gear._rows:
+		if not row.visible or row._item.get("slot") != 0: continue
+		var id: String = row._item.id
+		if not _tap(row) or not _tap(gear._trial) or not await _page("trial"): return false
+		_key(KEY_ESCAPE)
+		if not await _page("gear"): return false
+		if not _check(gear.selected_item_id() == id and gear._worn().id != id,
+				"после испытания должен быть выбран свободный клинок"): return false
+		if not _tap(gear._pin) or not await _page("gear"): return false
+		return _check(gear.selected_item_id() == id and gear._chosen().pinned, "находка должна быть закреплена")
+	return _check(false, "в сумке должна быть награда вылазки")
+
+
+func _quote_fits(spare: bool, paid: bool) -> bool:
+	var pane: ScrollContainer = forge._forecast
+	var frame := pane.get_global_rect()
+	if not _check(not pane.get_v_scroll_bar().visible and pane.scroll_vertical == 0,
+			"прогноз цены и нехватки должен помещаться без прокрутки"): return false
+	var expected: Array = [forge._offer.note]
+	if spare:
+		expected.append(forge._offer.worn)
+		expected.append(forge._offer.context)
+	if paid:
+		for row in forge._offer.resources:
+			expected.append(row[2])
+			expected.append(row[3])
+		if not _check(forge._review.disabled and not forge._confirm.visible and forge._receipt.get_line_count() == 1,
+				"итог в одну строку без повторной оплаты"): return false
+	for label: Label in pane.find_children("*", "Label", true, false):
+		if not label.is_visible_in_tree(): continue
+		if not _check(frame.encloses(label.get_global_rect()), "текст за краем прогноза " + label.text): return false
+		expected.erase(label.text)
+	return _check(expected.is_empty(), "в прогнозе нужны сравнение, цены и пояснение " + str(expected))
+
+
 func _run() -> void:
 	if not await _start(): return
 	var home = game.get_node("Home")
@@ -145,7 +182,9 @@ func _run() -> void:
 	if not _tap(home._entrances.smith) or not await _page("gear"): return
 	var gear = game.get_node("Gear")
 	if not _tap(gear._slots[0]): return
-	var item: String = gear._worn().id
+	var spare := OS.get_environment("GL_FORGE_STORED") == "1"
+	if spare and not await _choose_spare(gear): return
+	var item: String = gear._chosen().id
 	if not _tap(gear._forge) or not await _page("forge"): return
 	forge = game.get_node("Forge")
 	if not _check(forge._back.text.ends_with("К снаряжению"), "подпись обратного пути к вещи"): return
@@ -164,7 +203,7 @@ func _run() -> void:
 			await _resize(width, scale)
 			var problems := Room.check(forge.size, forge._head.get_rect(), room.get_rect(), forge._desk.get_rect())
 			if not _check(problems.is_empty(), ", ".join(problems)): return
-			if not _check(not forge._forecast.get_v_scroll_bar().visible, "прогноз цены должен помещаться целиком"): return
+			if not _quote_fits(spare, false): return
 			if not _check(root.content_scale_size == root.size and root.content_scale_factor == scale,
 					"кузница должна использовать высоту окна при выбранном масштабе"): return
 			if not _controls() or not _layers() or not _look() or not _review(): return
@@ -176,7 +215,7 @@ func _run() -> void:
 	for width in [740, 1280]:
 		for scale in [1.0, 1.25]:
 			await _resize(width, scale)
-			if not _check(not forge._forecast.get_v_scroll_bar().visible, "причина нехватки должна помещаться целиком"): return
+			if not _quote_fits(spare, true): return
 			var heading: Label = forge.get_node("Forecast").find_child("ForecastHeading", true, false)
 			if not _check(heading.get_line_count() == 1, "следующая ступень должна быть видна целиком"): return
 			if not _controls(): return
@@ -185,7 +224,9 @@ func _run() -> void:
 	await _resize(pay_width, pay_scale)
 	_key(KEY_ESCAPE)
 	if not await _page("gear"): return
-	if not _check(gear._worn().id == item and gear._worn().rank == "+1", "возврат к заточенной вещи"): return
+	var selected: Dictionary = gear._chosen() if spare else gear._worn()
+	if not _check(selected.id == item and selected.rank == "+1", "возврат к заточенной вещи"): return
+	if spare and not _check(gear._worn().id != item and selected.pinned, "заточка не меняет владельца и закрепление"): return
 	if not await _return_to(home._entrances.smith): return
 	if not _check(root.content_scale_size == original and is_equal_approx(root.content_scale_factor, pay_scale),
 			"возврат холста и сохранение масштаба"): return

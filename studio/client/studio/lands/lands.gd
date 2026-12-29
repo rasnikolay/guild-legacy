@@ -9,6 +9,8 @@ const Orders := preload("orders.gd")
 signal requested(request: Dictionary)
 signal closed
 
+enum Destination { NONE, ROSTER, RECALL, DEVELOPMENT, YARD }
+
 var _area := UI.column(0)
 var _header := BoxContainer.new()
 var _back := UI.button("←  Во двор")
@@ -30,6 +32,8 @@ var _dialog: Orders
 var _data := {}
 var _index := -1
 var _pending := ""
+var _campaign := ""
+var _after_refresh := Destination.NONE
 var _timer := Timer.new()
 var _window: Window
 var _original_canvas: Vector2i
@@ -46,7 +50,7 @@ func _ready() -> void:
 	_bar(_header, SIDE_BOTTOM)
 	var caption := UI.row(UI.INSET)
 	_back.custom_minimum_size = Vector2(124, UI.HIT)
-	_back.pressed.connect(_leave)
+	_back.pressed.connect(_navigate.bind(Destination.YARD))
 	caption.add_child(_back)
 	caption.add_child(_heading)
 	_header.add_child(caption)
@@ -64,9 +68,9 @@ func _ready() -> void:
 	lines.add_child(_status)
 	_summary.add_child(lines)
 	_dock.add_child(_buttons)
-	_guard.pressed.connect(_roster)
-	_recall.pressed.connect(_confirm_recall)
-	_improve.pressed.connect(_development)
+	_guard.pressed.connect(_navigate.bind(Destination.ROSTER))
+	_recall.pressed.connect(_navigate.bind(Destination.RECALL))
+	_improve.pressed.connect(_navigate.bind(Destination.DEVELOPMENT))
 	for button in [_improve, _recall, _guard]:
 		button.custom_minimum_size.x = 144
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -136,6 +140,8 @@ func reset() -> void:
 	_data = {}
 	_index = -1
 	_pending = ""
+	_campaign = ""
+	_after_refresh = Destination.NONE
 
 func open(index := -1) -> void:
 	if visible: return
@@ -159,13 +165,6 @@ func _write(order: Dictionary, phase := "") -> void:
 	_pending = order.action if phase.is_empty() else phase
 	requested.emit({"op":"land", "key":_data.key, "revision":_data.revision, "order":order})
 
-func _leave() -> void:
-	if not _pending.is_empty(): return
-	if _data.is_empty() or _warning.is_visible_in_tree():
-		_finish()
-	else:
-		_write({"action":"settle"}, "leave")
-
 func _finish() -> void:
 	reset()
 	closed.emit()
@@ -178,8 +177,13 @@ func receive(answer: Dictionary) -> bool:
 	if not visible or answer.get("page", "home") != "home":
 		reset()
 		return false
+	# Нельзя подтвердить уже открытую смету или выбор поверх нового снимка.
+	if is_instance_valid(_dialog): _dialog.close()
+	_timer.stop()
 	var phase := _pending
 	_pending = ""
+	var destination := _after_refresh
+	_after_refresh = Destination.NONE
 	var home: Dictionary = answer.home if answer.get("home") is Dictionary else {}
 	var data: Dictionary = home.lands if home.get("lands") is Dictionary else {}
 	var fresh: bool = data.get("key") is String and data.get("revision") is String \
@@ -191,6 +195,15 @@ func receive(answer: Dictionary) -> bool:
 	if not ok:
 		_warning.text = answer.get("error", data.get("error", "Не удалось обновить земли."))
 	if fresh:
+		var campaign: String = home.get("campaign_id", "")
+		if not _campaign.is_empty() and _campaign != campaign:
+			_index = -1
+			destination = Destination.NONE
+			phase = ""
+		elif destination == Destination.RECALL and _index >= 0 \
+				and _data.plots[_index].guard != data.plots[_index].guard:
+			destination = Destination.NONE
+		_campaign = campaign
 		_data = data
 		_render()
 	if not ok:
@@ -204,10 +217,12 @@ func receive(answer: Dictionary) -> bool:
 			_finish()
 			return true
 		"join":
-			_roster()
+			_navigate(Destination.ROSTER)
 			return true
 		"refresh":
-			pass
+			if destination != Destination.NONE:
+				_navigate(destination)
+				if not _pending.is_empty() or is_instance_valid(_dialog): return true
 		_:
 			if _index >= 0: _map.marks[_index].grab_focus()
 			else: _back.grab_focus()
@@ -251,6 +266,7 @@ func _render() -> void:
 
 func _select(index: int) -> void:
 	if _pending not in ["", "refresh"]: return
+	_after_refresh = Destination.NONE
 	_index = index
 	_render()
 	if not _guard.disabled: _guard.grab_focus()
@@ -266,20 +282,29 @@ func _orders_closed() -> void:
 	_dialog = null
 	_schedule()
 
-func _ready_for_order() -> bool:
-	return _index >= 0 and _pending.is_empty() and not is_instance_valid(_dialog) and not _warning.is_visible_in_tree()
-
-func _roster() -> void:
-	if _ready_for_order():
-		_orders().roster(_area, _guard, _data, _data.plots[_index])
-
-func _confirm_recall() -> void:
-	if _ready_for_order():
-		_orders().recall(_area, _recall, _data.plots[_index])
-
-func _development() -> void:
-	if _ready_for_order():
-		_orders().development(_area, _improve, _data.plots, _data.plots[_index])
+func _navigate(destination: Destination) -> void:
+	if not is_visible_in_tree() or is_instance_valid(_dialog): return
+	# Чтение меняет ключ. Запоминаем только переход, без приказа,
+	# выбранного спутника или цены. Окно построим по новому ответу.
+	if _pending == "refresh":
+		_after_refresh = destination
+		return
+	if not _pending.is_empty(): return
+	if destination == Destination.YARD:
+		if _data.is_empty() or _warning.is_visible_in_tree():
+			_finish()
+		else:
+			_write({"action":"settle"}, "leave")
+		return
+	if _index < 0 or _warning.is_visible_in_tree(): return
+	var plot: Dictionary = _data.plots[_index]
+	match destination:
+		Destination.ROSTER:
+			_orders().roster(_area, _guard, _data, plot)
+		Destination.RECALL:
+			if plot.guard != "": _orders().recall(_area, _recall, plot)
+		Destination.DEVELOPMENT:
+			_orders().development(_area, _improve, _data.plots, plot)
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or is_instance_valid(_dialog): return
@@ -288,8 +313,9 @@ func _input(event: InputEvent) -> void:
 		if event.echo or _pending not in ["", "refresh"]: return
 		if _index >= 0 and not _data.is_empty():
 			var previous := _index
+			_after_refresh = Destination.NONE
 			_index = -1
 			_render()
 			_map.marks[previous].grab_focus()
 		else:
-			_leave()
+			_navigate(Destination.YARD)

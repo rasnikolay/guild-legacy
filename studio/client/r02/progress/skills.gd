@@ -477,7 +477,7 @@ func _render(message: String) -> void:
 	_back.tooltip_text = "К узлу гильдии · Esc" if not _group_origin.is_empty() else "К развитию · Esc"
 	_back.accessibility_name = _back.tooltip_text
 	_preview.text = "Отмена · Esc" if reviewing else "Проверить выбор"
-	_commit.text = "Оплатить тренировку" if selected == "training" else "Подтвердить"
+	_commit.text = "Открыть первые умения" if selected == "training" else "Подтвердить"
 	if _refresh:
 		_preview.text = "Обновить выбор"
 	_preview.disabled = _pending or (not reviewing and not _refresh and action.key.is_empty())

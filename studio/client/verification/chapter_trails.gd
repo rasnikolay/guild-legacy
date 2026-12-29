@@ -8,12 +8,21 @@ const ANCHORS := {
 	2: ["heather",Vector2(78,551),Vector2(666,549),Vector2(1387,461)],
 	3: ["gate",Vector2(89,464),Vector2(692,545),Vector2(1509,351)],
 	4: ["strand",Vector2(151,410),Vector2(739,433),Vector2(1503,498)],
+	5: ["pier",Vector2(251,716),Vector2(906,605),Vector2(1554,339)],
+	6: ["cove",Vector2(116,389),Vector2(776,778),Vector2(1540,346)],
+	7: ["beacon",Vector2(1547,681),Vector2(795,676),Vector2(305,394)],
 	8: ["cliff",Vector2(96,588),Vector2(732,619),Vector2(1540,390)],
 	9: ["span",Vector2(192,727),Vector2(819,456),Vector2(1322,247)],
 	10: ["smelter",Vector2(1340,779),Vector2(622,667),Vector2(200,290)],
 	11: ["crater",Vector2(208,713),Vector2(955,670),Vector2(1392,331)],
 	12: ["garden",Vector2(89,404),Vector2(674,519),Vector2(1508,343)],
+	13: ["bowls",Vector2(1470,692),Vector2(791,668),Vector2(190,322)],
+	14: ["wings",Vector2(136,554),Vector2(888,528),Vector2(1316,287)],
+	15: ["steps",Vector2(1494,615),Vector2(766,591),Vector2(213,254)],
 	16: ["rift",Vector2(105,488),Vector2(716,535),Vector2(1492,343)],
+	17: ["frost",Vector2(1542,440),Vector2(900,696),Vector2(183,605)],
+	18: ["mirror",Vector2(147,440),Vector2(679,534),Vector2(1413,297)],
+	19: ["crown",Vector2(1429,707),Vector2(368,773),Vector2(265,358)],
 }
 var screen
 
@@ -107,6 +116,30 @@ func _rim(place: int,i: int) -> bool:
 	return _check(screen.selected==place*10+i+1 and b.has_focus(),"выбор у обода · %d/%d"%[place,i])
 
 
+func _clearance(n: int,team: Array) -> bool:
+	var field=screen.field
+	var area := Rect2(Vector2(0,46),field.size-Vector2(0,99))
+	var taken: Array[Rect2]=[]
+	for b in field.layer.get_children():
+		taken.append(b.get_rect())
+	if not field.land.painting: taken.append(field._flag_box(field.layer.get_child((n-1)%10)))
+	for k in team.size():
+		var member=field.pieces.get_child(k)
+		var scale_on_map: float=member.scale.x
+		# Независимый от поиска места контроль головы, корпуса и острия
+		# на правом краю (III–10, III–19).
+		var body := Rect2(Vector2(-20,-65),Vector2(40,72))
+		if team[k]==1 and member._forward.x>0.75:
+			body=body.expand(Vector2(56,-15))
+		var box := Rect2(member.position+body.position*scale_on_map,body.size*scale_on_map)
+		var where := "%d/%d · %s × %s"%[n,k,root.size,root.content_scale_factor]
+		if not _check(area.encloses(box),"фигура между подписями и краями · "+where): return false
+		for obstacle in taken:
+			if not _check(not box.intersects(obstacle),"на остановке фигура открыта · "+where): return false
+		taken.append(box)
+	return true
+
+
 func _formation(place: int) -> bool:
 	var field=screen.field
 	var first := place*10+1
@@ -114,8 +147,10 @@ func _formation(place: int) -> bool:
 		var n := first+i
 		field.chart(place,n-1,n,n,n,[1])
 		var anchor: Vector2=field.map_hero.position
+		if not _clearance(n,[1]): return false
 		field.chart(place,n-1,n,n,n,[1,2,3])
 		if not _check(field.map_hero.position.distance_to(anchor)<0.001,"строй не сдвигает ведущего · %d"%n): return false
+		if not _clearance(n,[1,2,3]): return false
 		for member in field.pieces.get_children():
 			if not _check(member.position.x>=23.9 and member.position.x<=field.size.x-23.9,
 					"место в строю у края · %d"%n): return false
@@ -149,12 +184,29 @@ func _march(place: int) -> bool:
 	for member in field.pieces.get_children():
 		if not _check(member._forward.dot(facing.normalized())>0.999,
 				"взгляд у рубежа · %d"%place): return false
-	return _check(not field.marching and absf(field.map_hero.position.x-goal.x)<0.1
-			and field.map_hero.position.y<goal.y,"остановка у рубежа · %d"%place)
+	# У края или соседнего знака место может быть сбоку или ниже рубежа.
+	# Конец движения должен совпадать с осмотром той же точки в покое.
+	var arrival := PackedVector2Array()
+	for actor in field.pieces.get_children(): arrival.append(actor.position)
+	if not _check(not field.marching and field.goal==9 and field.target==9 and arrival.size()==3,
+			"остановка у рубежа · %d"%place): return false
+	if not _clearance(first+9,[1,2,3]): return false
+	if place==0 and not _check(absf(arrival[0].x-goal.x)<0.1,"ведущий у ворот I–10"): return false
+	if not _check(arrival[0].distance_to(goal)<3*field.layer.get_child(9).size.x,
+			"ведущий рядом с рубежом · %d"%place): return false
+	field.chart(place,first+8,first+9,first+8,0,[1,2,3])
+	for i in arrival.size():
+		if not _check(field.pieces.get_child(i).position.distance_to(arrival[i])<0.01,
+				"осмотр не сдвигает отряд от рубежа · %d/%d"%[place,i]): return false
+	return true
 
 
 func _run() -> void:
 	if not await _start() or not await _prepare(): return
+	if not _check(ANCHORS.size()==20,"пять глав по четыре панорамы"): return
+	# Обходим окружности в физических пикселях и проверяем два состава
+	# на всех 200 остановках при восьми сочетаниях окна и масштаба.
+	deadline=Time.get_ticks_msec()+60000
 	screen=game.get_node("Chapters")
 	var before: Dictionary=game.snapshot.duplicate(true)
 	for dims in WINDOWS:

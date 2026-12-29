@@ -183,8 +183,9 @@ pub(crate) fn training(s: &State, hero: HeroId, shown: &Preview) -> Option<(Plan
                 ["Золото",have.gold.to_string(),fee.gold.to_string(),left.gold.to_string()],
                 ["Металл",have.metal.to_string(),fee.metal.to_string(),left.metal.to_string()]
             ],
-            "effect":"Для всей гильдии · выбор второго приёма и пассивного умения в «Развитии».",
-            "summary":format!("Тренировка · {} золота и {} металла. Останется {} золота и {} металла.",fee.gold,fee.metal,left.gold,left.metal)
+            "title":crate::progress::TRAINING_TITLE,
+            "effect":crate::progress::TRAINING_EFFECT,
+            "summary":format!("{} · {} золота и {} металла. Останется {} золота и {} металла.",crate::progress::TRAINING_TITLE,fee.gold,fee.metal,left.gold,left.metal)
         }),
     ))
 }

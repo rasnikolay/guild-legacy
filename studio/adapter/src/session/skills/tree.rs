@@ -166,8 +166,12 @@ impl Sources {
             return json!({"kind":"none","text":"Уже выбрано."});
         }
         if let Some(node) = closest(s, p.requires()) {
-            let title = super::research_title(node);
-            return json!({"kind":"node","id":node.id(),"text":format!("Сначала откройте «{title}».")});
+            let text = if node == Research::Training {
+                super::TRAINING_REQUIRED.into()
+            } else {
+                format!("Сначала откройте «{}».", super::research_title(node))
+            };
+            return json!({"kind":"node","id":node.id(),"text":text});
         }
         let missing = p.missing();
         if !p.requires().wins_any.is_empty() && !p.ready() {
@@ -191,7 +195,7 @@ impl Sources {
                 json!({"kind":"none","text":"Нет доступного маршрута. Завершите текущую вылазку."})
             });
         }
-        json!({"kind":"none","text":if p.funded(){"Средств достаточно."}else{p.reason().unwrap_or("Смена бесплатна.")}})
+        json!({"kind":"none","text":if p.funded(){"Средств достаточно."}else{super::reason(p).unwrap_or("Смена бесплатна.")}})
     }
 
     pub(super) fn row(
@@ -217,7 +221,10 @@ impl Sources {
                 (g, m) => format!("Не хватает {g} золота и {m} металла."),
             }
         } else {
-            p.reason().or(unavailable(action)).unwrap_or("").to_owned()
+            super::reason(&p)
+                .or(unavailable(action))
+                .unwrap_or("")
+                .to_owned()
         };
         let available = reason.is_empty();
         let key = if available && !prefix.is_empty() {

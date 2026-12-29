@@ -5,6 +5,7 @@ var _folder: String
 var _shot := false
 var _failed := false
 var _limit := 0
+var _paused_frames := 0
 
 func _initialize() -> void:
 	_limit=Time.get_ticks_msec()+40000
@@ -64,6 +65,70 @@ func _click(point: Vector2) -> void:
 		event.button_index=MOUSE_BUTTON_LEFT
 		event.pressed=state
 		root.push_input(event,true)
+
+
+func _crossing(fight: Control, target: int, budget: int) -> bool:
+	# Движение начинается после подтверждения скорости и идёт по тактам физики.
+	if not await _page("fight", 0): return false
+	for _frame in budget:
+		if fight._cross_steps >= target: break
+		await physics_frame
+	return _check(fight._cross_steps >= target, "Переход остановился на %d из %d" % [fight._cross_steps, target])
+
+
+func _saved_body() -> Dictionary:
+	var path: String = _game.studio_root.path_join("studio-current.bin")
+	var record: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return record.body if record is Dictionary and record.get("body") is Dictionary else {}
+
+
+func _count_pause() -> void:
+	# Во дворе и справочнике поход получает один такт за кадр физики без команды.
+	if _game.page in ["home", "journal"] and _game.pending.is_empty():
+		_paused_frames += 1
+
+
+func _paused_journal(home: Control, journal: Control, tick: int) -> bool:
+	_paused_frames = 0
+	physics_frame.connect(_count_pause)
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
+	var expected := _saved_body()
+	var runs: Array = _game.snapshot.runs.duplicate(true)
+	var revision: String = _game.snapshot.revision
+	if not _check(int(_game.snapshot.room) == 2 and _game.snapshot.gold == "0" and runs.size() == 1
+			and runs[0].paused and runs[0].speed == 4 and runs[0].tick == tick,
+			"Неверная точка после выхода"): return false
+	if not _check(expected.get("revision") == int(revision) and expected.get("samples") is Array
+			and expected.samples.size() == 1 and expected.samples[0] is Dictionary
+			and expected.samples[0].get("time") is Array and not expected.samples[0].time.is_empty()
+			and expected.samples[0].get("paused") != null,
+			"Не сохранён один приостановленный поход"): return false
+	_press(home._buttons.journal)
+	if not await _page("journal"): return false
+	if not _check(journal._entries.size() == 1 and journal._entries[0].observations.size() == 1
+			and not journal._entries[0].body.is_empty() and journal._entries[0].sources.is_empty(),
+			"Справочник показал чужой этап"): return false
+	if not _check(_game.snapshot.revision == revision and _game.snapshot.runs == runs and _saved_body() == expected,
+			"Открытие справочника изменило запись или поход"): return false
+	physics_frame.disconnect(_count_pause)
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
+	if not _check(journal._rows.is_empty() and journal._reader == null and journal._entries.is_empty(),
+			"После закрытия сохранены старые строки справочника"): return false
+	# Возврат записывает накопленное время один раз. В секунде 240 единиц, такт даёт 4.
+	if not _check(_paused_frames > 0, "На паузе не прошло ни одного такта"): return false
+	expected.revision += 1
+	expected.samples[0].time[0] += 4 * _paused_frames
+	expected.samples[0].paused += 4 * _paused_frames
+	revision = str(int(expected.revision))
+	if not _check(_game.snapshot.revision == revision and _game.snapshot.runs == runs and _saved_body() == expected,
+			"При возврате должна сохраниться только пауза за %d тактов и одна ревизия" % _paused_frames): return false
+	_press(home.runs.buttons[0])
+	if not await _page("fight"): return false
+	return _check(_game.snapshot.revision == revision and int(_game.snapshot.room) == 2
+			and _game.snapshot.runs == runs and _saved_body() == expected, "Продолжение изменило запись")
+
 
 func _run() -> void:
 	var args:=OS.get_cmdline_user_args()
@@ -149,9 +214,7 @@ func _run() -> void:
 				"Переход должен сохранить темп и показать участников"): return
 		_press(fight._hud._tempo._pause)
 		if not _check(_game.page=="fight" and int(_game.snapshot.room)==2 and fight._speed==4,"Не получен второй зал. Экран %s, зал %d, скорость %d, шаг %s, команда %s, фаза %d, причина %s" % [_game.page,_game.snapshot.room,fight._speed,fight._view.get("tick",-1),_game.pending,fight._phase,_game.last_error]): return
-		for _frame in 60:
-			if fight._cross_steps >= 200: break
-			await process_frame
+		if not await _crossing(fight, 200, 60): return
 		_tap(KEY_SPACE)
 		var arrival_tick := int(fight._view.tick)
 		var foe = fight._field._targets[2]
@@ -160,22 +223,7 @@ func _run() -> void:
 		_click(point)
 		if not _check(int(fight._view.selected)==focus_before and int(fight._view.tick)==arrival_tick and arrival_tick in range(4),
 				"Щелчок не должен менять решение героя"): return
-		_tap(KEY_ESCAPE)
-		if not await _page("home"): return
-		var revision: String=_game.snapshot.revision
-		if not _check(int(_game.snapshot.room)==2 and _game.snapshot.gold=="0","Неверная точка после выхода"): return
-		_press(home._buttons.journal)
-		if not await _page("journal"): return
-		if not _check(journal._entries.size()==1 and journal._entries[0].observations.size()==1
-				and not journal._entries[0].body.is_empty() and journal._entries[0].sources.is_empty(),
-				"Справочник показал чужой этап"): return
-		_tap(KEY_ESCAPE)
-		if not await _page("home"): return
-		if not _check(journal._rows.is_empty() and journal._reader==null and _game.snapshot.revision==revision,
-				"После закрытия сохранены старые строки или изменилась запись"): return
-		_press(home.runs.buttons[0])
-		if not await _page("fight"): return
-		if not _check(_game.snapshot.revision==revision and int(_game.snapshot.room)==2,"Продолжение изменило запись"): return
+		if not await _paused_journal(home, journal, arrival_tick): return
 		if not _check(fight._speed == 0 and fight._resume == 4 and fight._view.tick == arrival_tick,
 				"Продолжение должно сохранить паузу и скорость"): return
 		_tap(KEY_4)
@@ -186,9 +234,7 @@ func _run() -> void:
 			if _game.page!="fight" or fight._room==3:
 				break
 		if not _check(int(_game.snapshot.room)==3,"Не получен третий зал"): return
-		for _frame in 90:
-			if fight._cross_steps >= 116: break
-			await process_frame
+		if not await _crossing(fight, 116, 90): return
 		if not _check(fight._cross_steps in range(116,124) and int(fight._view.tick) in range(4),
 				"Бой начался до конца перехода или камера пропустила стык"): return
 		_tap(KEY_SPACE)
@@ -196,15 +242,14 @@ func _run() -> void:
 		if not _check(is_equal_approx(fight._field._hero._health,
 				float(fight._view.hero_hp) / float(fight._view.hero_max)),
 				"Здоровье над героем осталось от прежней встречи"): return
+		if not await _page("fight", 0): return
 		for _frame in 6:
-			await process_frame
+			await physics_frame
 		if not _check(frozen==fight._cross_steps and _game.get_node("Ambience")._paused,
 				"Пауза не остановила шаги и движение"): return
 		await _picture("crossing")
 		_tap(KEY_2)
-		for _frame in 90:
-			if fight._cross_steps==240: break
-			await process_frame
+		if not await _crossing(fight, 240, 90): return
 		if not _check(fight._cross_steps==240 and not _game.get_node("Ambience")._paused,
 				"Проход не завершён на второй скорости"): return
 		_tap(KEY_4)
@@ -215,14 +260,21 @@ func _run() -> void:
 		if not await _page("receipt",16): return
 		if not _check(_game.snapshot.gold=="5" and _game.snapshot.wins=="1" and _game.snapshot.metal=="2","Нет награды после подтверждения"): return
 		var shape: String = _game.get_node("Receipt")._appearance.shape
+		var prize: String = _game.get_node("Receipt")._attempt.find_id
 		await _picture("receipt")
 		_press(_game.get_node("Receipt").get_node("%Gear"))
 		if not await _page("gear"): return
-		var prize: String=gear._selected_id
 		if not _check(not shape.is_empty() and shape==gear._chosen().shape,
 				"Рисунок награды изменился в снаряжении"): return
-		if not _check(gear._chosen().stat.contains("8"),"Не выбрана полученная вещь"): return
+		if not _check(not prize.is_empty() and gear._selected_id == prize and gear._chosen().stat.contains("8"),
+				"Не выбрана полученная вещь"): return
 		await _picture("gear")
+		if not _check(gear._review.visible and gear._review._right.id == prize,
+				"Сравнение открыто для другой находки"): return
+		_press(gear._review._full)
+		if not await _page("gear"): return
+		if not _check(not gear._review.visible and gear._selected_id == prize,
+				"Потерян выбор при переходе ко всем вещам"): return
 		_press(gear._trial)
 		if not await _page("trial"): return
 		await _picture("try")

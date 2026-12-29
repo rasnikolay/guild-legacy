@@ -66,7 +66,7 @@ func _price(lesson) -> bool:
 	return (lesson.is_visible_in_tree() and lesson._selected == "training" and not lesson._training
 		and lesson._cancel.is_visible_in_tree() and lesson._cancel.has_focus()
 		and lesson._apply.is_visible_in_tree() and not lesson._apply.disabled
-		and lesson._apply.text == "Оплатить тренировку" and not lesson._offer.get("key", "").is_empty()
+		and lesson._apply.text == "Открыть первые умения" and not lesson._offer.get("key", "").is_empty()
 		and int(lesson._offer.gold) == 5 and int(lesson._offer.metal) == 2
 		and lesson._cost.is_visible_in_tree() and lesson._cost.text.contains("5 золота")
 		and lesson._cost.text.contains("2 металла") and lesson._cost.text.contains("Останется")

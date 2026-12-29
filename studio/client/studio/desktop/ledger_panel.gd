@@ -15,6 +15,7 @@ var _rates := bar.rates
 var _free := bar.free_count
 var _busy := bar.busy_count
 var _common := UI.label("Нет постоянного потока", "note")
+var _overflow := UI.label("", "note", UI.GOLD)
 var _source: Button
 var _owner: Button
 var _key := ""
@@ -84,12 +85,21 @@ func _ready() -> void:
 	add_child(_panel)
 	theme = UI.theme_for()
 	_panel.add_theme_stylebox_override("panel", UI.box(UI.PANEL, UI.BRONZE))
-	for node: Control in [_title, body, back, _selector, _pin, _common]:
+	for node: Control in [_title, body, back, _selector, _pin, _common, _overflow]:
 		_panel.add_child(node)
 	_title.text = "Запасы и люди"
 	_title.add_theme_font_override("font", UI.face("title"))
 	_title.add_theme_color_override("font_color", UI.TITLE)
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_selector.add_theme_stylebox_override("focus", UI.ring())
+	var popup := _selector.get_popup()
+	var background := UI.box(UI.FIELD, UI.BRONZE)
+	background.set_content_margin_all(UI.TIGHT)
+	popup.add_theme_stylebox_override("panel", background)
+	popup.add_theme_stylebox_override("hover", UI.box(UI.PANEL, UI.FOCUS))
+	popup.add_theme_font_override("font", UI.face("text"))
+	popup.add_theme_color_override("font_color", UI.INK)
+	popup.add_theme_color_override("font_hover_color", UI.FOCUS)
 	_selector.add_item("Все ресурсы")
 	for key: String in Ledger.NAMES:
 		_selector.add_item(Ledger.NAMES[key])
@@ -117,6 +127,7 @@ func _toggle_pin() -> void:
 	else:
 		bar.pins.append(_key)
 	bar.arrange()
+	_pin_notice()
 	_details(true)
 
 
@@ -136,15 +147,23 @@ func layout(factor: float) -> void:
 	_title.size = Vector2(back.position.x - 48, back.size.y)
 	_title.add_theme_font_size_override("font_size", roundi(26 * factor))
 	var y := back.get_rect().end.y + 12
-	_selector.add_theme_font_size_override("font_size", roundi(16 * factor))
+	# У PopupMenu отдельная тема. Высота пункта равна высоте шрифта
+	# плюс v_separation, а длинный список прокручивается самим Godot.
+	var points := ceili(UI.TYPE.control.x * factor)
+	_selector.add_theme_font_size_override("font_size", points)
+	var popup := _selector.get_popup()
+	popup.add_theme_font_size_override("font_size", points)
+	popup.add_theme_constant_override("v_separation", ceili(UI.HIT * factor - UI.face("text").get_height(points)))
 	_selector.position = Vector2(30, y)
 	_selector.size = Vector2(229, 42) * factor
 	_pin.position = Vector2(_selector.get_rect().end.x + 12, y)
 	_pin.add_theme_font_size_override("font_size", roundi(16 * factor))
 	_pin.size = Vector2(158, 42) * factor
-	_common.add_theme_font_size_override("font_size", roundi(15 * factor))
-	_common.position = Vector2(_pin.get_rect().end.x + 16, y)
-	_common.size = Vector2(_panel.size.x - _common.position.x - 16, _pin.size.y)
+	for note in [_common, _overflow]:
+		note.add_theme_font_size_override("font_size", roundi(15 * factor))
+		note.position = Vector2(_pin.get_rect().end.x + 16, y)
+		note.size = Vector2(_panel.size.x - note.position.x - 16, _pin.size.y)
+	if _ledger != null: _pin_notice()
 	body.position = Vector2(30, _pin.get_rect().end.y + 16)
 	body.size = _panel.size - body.position - Vector2(26, 26)
 	body.add_theme_font_size_override("normal_font_size", roundi(19 * factor))
@@ -230,11 +249,18 @@ func _cancel_hint() -> void:
 func present(home: Dictionary) -> void:
 	_ledger = Ledger.new(home)
 	bar.update_data(_ledger)
-	_common.visible = _ledger.rates.values().all(func(rate):
-		return rate.get("net") == "0" and rate.get("sources") == [])
+	_pin_notice()
 	_update_hint()
 	if visible:
 		_details(true)
+
+
+func _pin_notice() -> void:
+	_overflow.visible = bar.pins.size() > bar.pin_slots
+	_overflow.text = "Вверху последние %d из %d.\nОстальные — в списке." % [bar.pin_slots, bar.pins.size()]
+	bar.all.tooltip_text = _overflow.text if _overflow.visible else ""
+	_common.visible = not _overflow.visible and _ledger.rates.values().all(func(rate):
+		return rate.get("net") == "0" and rate.get("sources") == [])
 
 
 func _section(caption: String) -> void:

@@ -91,6 +91,9 @@ const MAPS := {
 			[[0,1],[4,3],[6,7]]
 		]
 	},
+	5: preload("chapter_ii.gd").SECTION_20,
+	6: preload("chapter_ii.gd").SECTION_30,
+	7: preload("chapter_ii.gd").SECTION_40,
 	# III
 	8: {
 		"path":"res://studio/chapters/scenery/cliff.png",
@@ -175,6 +178,9 @@ const MAPS := {
 			[[9,8],[0,1],[5,4]]
 		]
 	},
+	13: preload("chapter_iv.gd").SECTION_20,
+	14: preload("chapter_iv.gd").SECTION_30,
+	15: preload("chapter_iv.gd").SECTION_40,
 	# V
 	16: {
 		"path":"res://studio/chapters/scenery/rift.png",
@@ -192,4 +198,7 @@ const MAPS := {
 			[[9,8],[2,3],[1,0]]
 		]
 	},
+	17: preload("chapter_v.gd").SECTION_20,
+	18: preload("chapter_v.gd").SECTION_30,
+	19: preload("chapter_v.gd").SECTION_40,
 }

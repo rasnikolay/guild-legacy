@@ -7,6 +7,10 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
+pub(crate) const TRAINING_TITLE: &str = "Открыть первые умения";
+pub(crate) const TRAINING_REQUIRED: &str = "Сначала откройте первые умения в разделе «Развитие».";
+pub(crate) const TRAINING_EFFECT: &str = "Откроет два приёма и два пассивных умения. Каждый герой сможет бесплатно выбрать по одному и менять их.";
+
 pub fn view(s: &State, prefix: &str) -> Value {
     view_for(s, guild_systems::campaign::FOUNDER, prefix).unwrap_or(Value::Null)
 }
@@ -60,7 +64,9 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
             "active": active,
         }));
     }
-    let hint = if busy {
+    let hint = if let Some(site) = s.guard_site(hero) {
+        site.guard_reason
+    } else if busy {
         "Герой в походе. Изменить бонус можно после возвращения."
     } else if options.is_empty() {
         "Бонус можно выбрать дома с 5-го уровня героя."

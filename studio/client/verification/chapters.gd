@@ -143,6 +143,52 @@ func _gear_geometry(dims: Vector2i,zoom: float) -> bool:
 		used.append(rect)
 	return true
 
+func _progress_geometry(panel: Control,dims: Vector2i,zoom: float) -> bool:
+	var progress=game.get_node("Progress")
+	var window := Rect2(Vector2.ZERO,Vector2(dims))
+	var transform := root.get_final_transform()
+	if not _check(root.size==dims and root.content_scale_size==dims and root.content_scale_factor==zoom
+			and root.content_scale_aspect==aspect and root.content_scale_mode==mode
+			and progress._saved_canvas==original,"режим и исходный холст развития"): return false
+	if not _check(panel.is_visible_in_tree() and (transform*panel.get_global_rect()).is_equal_approx(window)
+			and (transform*progress.get_global_rect()).is_equal_approx(window),"развитие должно заполнять окно"): return false
+	var focus := root.gui_get_focus_owner()
+	if not _check(focus!=null and panel.is_ancestor_of(focus),"фокус внутри развития"): return false
+	var used: Array[Rect2]=[]
+	for button in panel.get_children():
+		if not button is Button or not button.is_visible_in_tree(): continue
+		var rect: Rect2=transform*button.get_global_rect()
+		if not _check(window.encloses(rect.grow(4)) and rect.size.x>=39.9 and rect.size.y>=39.9,
+				"границы кнопки и фокуса развития "+button.name): return false
+		for other in used:
+			if not _check(not rect.grow(7.9).intersects(other),"перекрытие в развитии "+button.name): return false
+		used.append(rect)
+	return true
+
+func _development(dims: Vector2i,zoom: float) -> bool:
+	var progress=game.get_node("Progress")
+	var lesson=progress._lesson
+	if not _progress_geometry(lesson,dims,zoom) or not _click(lesson._other): return false
+	await process_frame
+	if not _progress_geometry(progress.get_node("Page"),dims,zoom): return false
+	var hero=progress.get_node("%HeroName")
+	if not _check(hero.text=="Ш".repeat(36) and hero.tooltip_text==hero.text
+			and hero.mouse_filter!=Control.MOUSE_FILTER_IGNORE,"имя в личном листе"): return false
+	_key(KEY_ESCAPE)
+	await process_frame
+	if not _check(lesson._other.has_focus(),"возврат к кнопке героя"): return false
+	# Обзор и тренировка подстраивают холст. Полный список по-прежнему использует исходный.
+	if not _click(lesson._all): return false
+	await process_frame
+	if not _restored() or not _check(progress._skills.is_visible_in_tree() and root.content_scale_factor==zoom
+			and root.size==dims and progress._window==null,"исходный холст списка умений"): return false
+	_key(KEY_ESCAPE)
+	await process_frame
+	if not _progress_geometry(lesson,dims,zoom) or not _check(lesson._all.has_focus(),"возврат ко всем умениям"): return false
+	if dims.x!=740: return _click(lesson._back)
+	_key(KEY_ESCAPE)
+	return true
+
 func _preparation(branch: String) -> bool:
 	var dims := root.size
 	var canvas := root.content_scale_size
@@ -156,10 +202,10 @@ func _preparation(branch: String) -> bool:
 	if not _press(branch) or not await _page("gear" if branch=="Gear" else "progress"): return false
 	if branch=="Gear":
 		if not _gear_geometry(dims,zoom) or not _click(game.get_node("Gear")._back): return false
-	else:
-		if not _restored(): return false
-		game._leave()
+	elif not await _development(dims,zoom):
+		return false
 	if not await _page("chapters"): return false
+	if branch=="Skills" and not _check(game.get_node("Progress")._window==null,"развитие должно отпустить холст"): return false
 	if not _check(root.size==dims and root.content_scale_size==canvas and root.content_scale_factor==zoom
 			and root.content_scale_aspect==aspect and root.content_scale_mode==mode
 			and root.get_final_transform()==transform and screen.get_global_rect()==area
@@ -443,7 +489,7 @@ func _run() -> void:
 	for dims in [WINDOWS[1],WINDOWS[0]]:
 		for zoom in [1.25,1.0]:
 			if not await _resize_window(dims,zoom) or not await _preparation("Gear"): return
-	if not await _preparation("Skills"): return
+			if not await _preparation("Skills"): return
 	if args.size()==2 and args[1]=="all":
 		if not await _journey(): return
 	if not _press("Back") or not await _page("home") or not _restored(): return

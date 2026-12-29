@@ -9,8 +9,8 @@ static func forecast(modal: Control, rows: Array, source: Button, board: Control
 	modal.open_panel("Награды  ·  "+stage,source,board,298+rows.size()*56)
 	var sheet: Panel = modal.sheet
 	UI.text(sheet,Rect2(32,99,560,42),
-		"Первый приз получен. При повторе каждая вещь выпадает независимо." if cleared
-		else "За первую победу вы получите одну вещь. При повторах у каждой свой шанс.",
+		"Первый приз получен. На повторах шансы независимы." if cleared
+		else "За первую победу гарантирована одна вещь. На повторах шансы независимы.",
 		16,UI.INK,false,false,true)
 	UI.text(sheet,Rect2(32,154,318,28),"Вещь",16,UI.MUTED)
 	for i in 2:
@@ -30,7 +30,7 @@ static func forecast(modal: Control, rows: Array, source: Button, board: Control
 	var bottom := 189+56*rows.size()
 	UI.line(sheet,Rect2(32,bottom,560,1))
 	UI.text(sheet,Rect2(32,bottom+9,560,66),
-		"За один повтор можно получить несколько вещей или ни одной. В серии ×5 шансы проверяются за каждую победу.",
+		"0 % в столбце «Впервые» — только на повторах. В серии ×5 за каждую победу можно получить несколько вещей или ни одной.",
 		16,UI.MUTED,false,false,true)
 	modal.seal("Close")
 
@@ -58,7 +58,12 @@ static func choices(page: Control, index: int, initial: bool) -> void:
 		var icon: Button=modal.card.icon(sheet,"Icon%d"%i,Vector2(32,y+3),row)
 		var inset := 52 if icon else 0
 		var b := UI.button(sheet,"Item%d"%i,Rect2(32+inset,y,560-inset,50),"",page.inspect_reward.bind(i))
+		var item: Dictionary=row.get("item",{})
+		var stat: String=item.get("stat","")
+		var detail: String=item.get("property","")
+		if not detail.is_empty(): stat+="  ·  "+detail
 		b.tooltip_text=desc+"  ·  "+win
+		if not stat.is_empty(): b.tooltip_text+="\n"+stat
 		b.accessibility_name=b.tooltip_text
 		# У номера победы до десяти цифр. Оставляем ему одну полную строку,
 		# а у названия сохраняем перенос и зазор до номера.
@@ -69,6 +74,9 @@ static func choices(page: Control, index: int, initial: bool) -> void:
 		count.size.x=maxf(144,ceilf(measured.x)+8)
 		count.position.x=b.size.x-5-count.size.x
 		description.size.x=count.position.x-15
+		if not stat.is_empty() and description.get_line_count()==1:
+			description.size.y=24
+			UI.text(b,Rect2(14,25,description.size.x,24),stat,15,UI.GOOD).name="Stat"
 	if many:
 		var y := h-75
 		UI.button(sheet,"Previous",Rect2(32,y,159,46),"‹  Назад",choices.bind(page,maxi(0,start-PAGE),false)).disabled=start==0

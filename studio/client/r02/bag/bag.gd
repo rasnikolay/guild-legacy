@@ -114,6 +114,9 @@ func _fit_stage() -> void:
 	_stage.scale = Vector2.ONE * minf(1.0, minf(ratio.x, ratio.y))
 	# С учётом keep сохраняем цель от 40 пикселей в пределах шапки.
 	var pixels := get_viewport().get_final_transform().get_scale() * _stage.scale
+	# На узком экране панель уменьшается вместе со складом. Подробности
+	# можно прокручивать, поэтому сохраняем читаемый размер основного текста.
+	_details.add_theme_font_size_override("normal_font_size",clampi(roundi(15.0 / maxf(pixels.x,0.1)),17,23))
 	var height := _back.size.y * minf(pixels.x, pixels.y)
 	_back.scale = Vector2.ONE * clampf(40.0 / maxf(height, 1.0), 1.0, 1.6)
 
@@ -189,7 +192,6 @@ func _ready() -> void:
 	_place(_stage, panel, Rect2(830, 150, 414, 392))
 	_place(panel, _goal_art, Rect2(18, 14, 378, 146))
 	_place(panel, _details, Rect2(18, 14, 378, 300))
-	_details.add_theme_font_size_override("normal_font_size", 17)
 	_details.add_theme_color_override("default_color", LIGHT)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_details.focus_mode = FOCUS_ALL
@@ -931,7 +933,14 @@ func _add_row(row: Dictionary) -> void:
 	var inspect := _button(line, Rect2(0, 0, 546, 44), "", _inspect.bind(row.id))
 	inspect.name = "Inspect"
 	inspect.focus_entered.connect(_inspect.bind(row.id))
-	inspect.accessibility_name = "%s %s · %s · №%s" % [row.name, row.rank, row.quality, row.id]
+	var worn_ring: bool = int(row.slot) in [12,13] and not row.owner.is_empty()
+	var title_name: String = row.name
+	if worn_ring:
+		var place: String = SLOTS[int(row.slot)]
+		title_name = place if row.name == "Кольцо" else row.name + " · " + place
+	inspect.accessibility_name = "%s %s · %s · №%s · %s" % [title_name, row.rank, row.quality, row.id, row.stat]
+	if not row.effect.is_empty():
+		inspect.accessibility_name += " · %s · %s" % [row.effect, row.condition]
 	var protection := Art.set_protection(row)
 	var reason: String = protection if not protection.is_empty() else row.reason
 	inspect.accessibility_name += " · " + (row.owner if not row.owner.is_empty() else "На складе")
@@ -940,9 +949,13 @@ func _add_row(row: Dictionary) -> void:
 	inspect.draw.connect(_icon.bind(inspect, row))
 	var color := Color.from_string(row.color, LIGHT)
 	var owner: String = row.owner if not row.owner.is_empty() else "На складе"
-	var title := _label(inspect, Rect2(50, 0, 486, 22), 17, color)
+	var title := _label(inspect, Rect2(50, 0, 358, 22), 17, color)
+	var power := _label(inspect, Rect2(412, 0, 124, 22), 16, LIGHT)
+	power.name = "Stat"
+	power.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	power.text = row.stat
 	var trait_label: String = {"group":"по группе", "shield":"по щиту"}.get(row.get("effective_trait", ""), "")
-	title.text = "№%s   %s   %s" % [row.id, row.rank, row.name]
+	title.text = "№%s   %s   %s" % [row.id, row.rank, title_name]
 	if not trait_label.is_empty():
 		title.text += " · " + trait_label
 	if row["new"]:
@@ -1021,7 +1034,7 @@ func _show_estimate(row: Dictionary) -> void:
 	elif step.is_empty() or _gold.is_empty() or _metal.is_empty():
 		return
 	else:
-		var stat := "Атака" if int(row.slot) in [0, 2] else "Здоровье"
+		var stat: String = row.stat.get_slice(" +", 0)
 		var gold := int(step.gold)
 		var metal := int(step.metal)
 		# Остатки приходят как u64. Для небольшой цены достаточно первых девяти цифр.
@@ -1074,13 +1087,18 @@ func _inspect(id: String) -> void:
 	_details.add_text("№%s  %s  %s\n" % [id, row.rank, row.name])
 	_details.pop()
 	_details.scroll_to_line(0)
-	_details.add_text("%s · %s · %s\n" % [SLOTS[int(row.slot)], row.stat, row.quality])
+	var place: String = SLOTS[int(row.slot)]
+	if int(row.slot) in [12,13] and row.owner.is_empty(): place = "Кольцо"
+	var prefix := "" if row.name == place else place + " · "
+	_details.add_text("%s%s · %s\n" % [prefix, row.stat, row.quality])
 	if row.owner.is_empty():
 		_details.add_text("На складе\n")
 	else:
 		_details.add_text("Владелец · " + row.owner + "\n")
 	if not row.effect.is_empty():
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
+	if not row.get("source","").is_empty():
+		_details.add_text(row.source + "\n")
 	if row.pinned and row.reason != "Закреплено":
 		_details.add_text("Закреплено\n")
 	var protection := Art.set_protection(row)
@@ -1096,7 +1114,7 @@ func _inspect(id: String) -> void:
 				_links.text = "Проверить набор · " + str(_links.get_popup().item_count) + " ▾"
 				_links.show()
 				_details.size.y = 246
-	elif not row.can_salvage:
+	elif not row.can_salvage and not (row.reason == "Надето" and not row.owner.is_empty()):
 		_details.add_text(row.reason + "\n")
 	if not str(row.get("busy_reason", "")).is_empty():
 		_details.add_text(row.busy_reason + "\n")

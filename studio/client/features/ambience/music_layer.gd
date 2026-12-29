@@ -66,9 +66,11 @@ func set_gain(gain: float) -> void:
 
 
 func hold(value: bool) -> void:
-	stream_paused = value
+	if has_stream_playback():
+		stream_paused = value
 	for voice in _voices:
-		voice.stream_paused = value
+		if voice.has_stream_playback():
+			voice.stream_paused = value
 
 
 func release_track() -> void:
@@ -77,6 +79,7 @@ func release_track() -> void:
 	theme = ""
 	for voice in _voices:
 		voice.stop()
+		voice.stream = null
 
 
 # Два коротких тембра в памяти. Плавная огибающая на обоих концах каждого звука.

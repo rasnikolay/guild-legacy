@@ -193,7 +193,8 @@ func _fill(row: Dictionary) -> void:
 	for state in ["normal","hover","pressed"]:
 		add_theme_stylebox_override(state,frame)
 	_portrait(self,Rect2(14,14,54,54),item)
-	UI.text(self,Rect2(78,9,198,54),row.title if issued else item.kind,19,UI.TITLE,false,true,true).name="Title"
+	var title: String=row.title if issued else row.get("name",item.kind)
+	UI.text(self,Rect2(78,9,198,54),title,19,UI.TITLE,false,true,true).name="Title"
 	_close=UI.button(self,"Close",Rect2(WIDTH-54,10,44,44),"×",dismiss.bind(true),"plain")
 	_close.accessibility_name="Закрыть карточку"
 	_close.add_theme_font_size_override("font_size",26)
@@ -207,9 +208,17 @@ func _fill(row: Dictionary) -> void:
 		# У полного u128 до 39 цифр. Номер из ответа остаётся строкой.
 		if number.get_line_count()>1: number.size.y=48
 		y+=int(number.size.y)+5
-		UI.text(self,Rect2(16,y,WIDTH-32,25),"%s  ·  Победа №%d"%[item.kind,row.win],16,UI.INK).name="Kind"
+		var win := "Победа №%d"%row.win
+		if title!=item.kind: win="%s  ·  %s"%[item.kind,win]
+		UI.text(self,Rect2(16,y,WIDTH-32,25),win,16,UI.INK).name="Kind"
 	else:
-		UI.text(self,Rect2(16,y+3,WIDTH-32,25),"Впервые %d %%   ·   Повтор %d %%"%[row.first_pct,row.repeat_pct],16,UI.INK).name="Odds"
+		if title!=item.kind:
+			UI.text(self,Rect2(16,y+3,WIDTH-32,25),item.kind,16,UI.MUTED).name="Kind"
+			y+=25
+		var odds := "Впервые %d %%   ·   Повтор %d %%"%[row.first_pct,row.repeat_pct]
+		if row.first_pct==0 and row.repeat_pct>0:
+			odds="Только на повторах  ·  %d %%"%row.repeat_pct
+		UI.text(self,Rect2(16,y+3,WIDTH-32,25),odds,16,UI.INK).name="Odds"
 	y+=30
 	UI.text(self,Rect2(16,y,148,27),item.get("stat","База +%d"%item.power),18,UI.GOOD).name="Power"
 	UI.text(self,Rect2(164,y,156,27),item.get("quality",""),16,accent).name="Quality"

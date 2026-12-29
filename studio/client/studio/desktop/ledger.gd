@@ -17,6 +17,7 @@ const SOURCES := {
 const LANDS := ["wood", "stone", "wheat", "marble", "silver_ore", "gold_ore"]
 var workshop := false
 var plots := {}
+var _guards := {}
 var stocks := {}
 var rates := {}
 var series := PackedStringArray()
@@ -36,7 +37,6 @@ func _init(home: Dictionary) -> void:
 			continue
 		stocks[key] = _decimal(home.get(key))
 		rates[key] = _rate(flows.get(key))
-	_roster(home, yard)
 	_receipts(home)
 	var lands: Variant = home.get("lands")
 	if lands is Dictionary and lands.get("plots") is Array:
@@ -45,10 +45,13 @@ func _init(home: Dictionary) -> void:
 				continue
 			var key: String = plot.key
 			plots[key] = plot
+			if plot.get("guard") is String and not plot.guard.is_empty():
+				_guards[plot.guard] = str(plot.get("name", ""))
 			stocks[key] = _decimal(plot.get("stock"))
 			var rate := _decimal(plot.get("rate"))
 			rates[key] = {} if rate.is_empty() else {
 				"net": ("+" if rate != "0" else "") + rate, "sources":[]}
+	_roster(home, yard)
 
 
 static func _decimal(value: Variant) -> String:
@@ -61,11 +64,9 @@ static func _decimal(value: Variant) -> String:
 
 func guard_count() -> String:
 	if plots.size() != LANDS.size(): return ""
-	var guards := {}
 	for row in plots.values():
 		if not row.get("guard") is String: return ""
-		if not row.guard.is_empty(): guards[row.guard] = true
-	return "В карауле %d" % guards.size()
+	return "В карауле %d" % _guards.size()
 
 
 func description(key: String) -> String:
@@ -132,15 +133,22 @@ static func _rate(rows: Variant) -> Dictionary:
 func _roster(home: Dictionary, yard: Dictionary) -> void:
 	var founder: String = home.get("founder_id", "")
 	var available := {}
+	var tasks := {}
 	for row in yard.get("heroes", []):
 		var id: String = row.get("hero_id", "")
 		if not id.is_empty() and row.get("free") is bool:
 			available[id] = available.get(id, true) and row.free
-	var tasks := {}
+			if row.get("on_guard") == true:
+				tasks[id] = "В карауле"
 	for run in home.get("runs", []):
 		for slot in run.get("slots", []):
 			if not str(slot).is_empty() and not str(run.get("title", "")).is_empty():
 				tasks[slot] = ("Поход на паузе · " if run.get("paused") else "В походе · ") + run.title
+	# Один и тот же ID связывает список героев с текущим участком.
+	# Уточняем общую причину занятости, сохраняя счётчики из yard.heroes.
+	for id: String in _guards:
+		var site: String = _guards[id]
+		tasks[id] = "В карауле" if site.is_empty() else "В карауле · " + site
 	var seen := {}
 	var line: Variant = yard.get("line")
 	for hero in home.get("heroes", []):

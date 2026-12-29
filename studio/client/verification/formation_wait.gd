@@ -12,8 +12,10 @@ func _run() -> void:
 	main.add_child(main._preferences)
 	main._preferences.add_child(main._preferences._delay)
 	main.add_child(main._settings)
-	for node in [main._settings._panel,main._settings._back,main._settings._screen,main._settings._unmute]:
-		main._settings.add_child(node)
+	var settings = main._settings
+	for node in [settings._panel, settings._back, settings._screen, settings._unmute,
+			settings._campaigns, settings._exit]:
+		settings.add_child(node)
 	main.page = "map"
 	var party = _map._party
 	party.can_request = main._can_request_party

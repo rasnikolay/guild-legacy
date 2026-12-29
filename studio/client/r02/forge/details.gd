@@ -159,12 +159,16 @@ func _bill(body: VBoxContainer, rows: Array, shortages: Array, salvage: bool) ->
 		group.tooltip_text = values[0] + " · в запасе " + values[1]
 
 
-static func fit(body: Control, compact: bool) -> void:
+static func fit(body: Control, compact: bool, comparison := false) -> void:
 	for row: HBoxContainer in body.find_children("*", "HBoxContainer", true, false):
 		if not row.has_meta("line_height"): continue
 		var height: int = row.get_meta("line_height")
 		var minimum := 48 if height == 58 else (28 if height >= 44 else 22)
-		row.custom_minimum_size.y = minimum if compact else height
+		var line := minimum if compact else height
+		# Уплотняем только отступы. Текст и значки сохраняют свой минимум.
+		if comparison and height != 58:
+			line = 20 if compact else roundi(height * 0.8)
+		row.custom_minimum_size.y = line
 	for label: Label in body.find_children("*", "Label", true, false):
 		if not label.has_meta("points"): continue
 		var points: int = label.get_meta("points")

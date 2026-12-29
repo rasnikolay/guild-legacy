@@ -320,6 +320,48 @@ fn перенос_прежних_побед_без_вещей_должен_пр�
 }
 
 #[test]
+fn прежняя_вещь_должна_остаться_в_сумке_рядом_с_новой_после_повтора() {
+    let mut old = ready();
+    let stage = Stage::new(10).unwrap();
+    for _ in 0..3 {
+        old.earn_road(stage).unwrap();
+    }
+    // Свойства прежней выдачи сохранены в самой вещи. Текущий прогноз
+    // не должен заново определять их при загрузке или следующей победе.
+    let previous = old
+        .inventory
+        .issue(guild_systems::inventory::ItemSpec {
+            def: ItemDef::Cloak,
+            quality: Quality::Green,
+            base: 1,
+            property: None,
+        })
+        .unwrap();
+    old.finish_road_change().unwrap();
+    let (dir, mut session) = open(&old);
+    let forecast = entry(stage);
+    let receipt = repeat(&mut session, 1);
+    let new = &receipt["loot"][2];
+    let mut back = Session::open(dir.path()).unwrap();
+    let bag = back.request(json!({"op":"bag"}));
+    let rows = bag["view"]["rows"].as_array().unwrap();
+    let find = |id: &Value| rows.iter().find(|row| row["id"] == *id).unwrap();
+    let saved = find(&json!(previous.id.get().to_string()));
+    assert_eq!(saved["slot"], Slot::Cloak as usize);
+    assert_eq!(saved["stat"], "Здоровье +1");
+    assert_eq!(saved["color"], crate::gear::color(previous.spec.quality));
+    let current = find(&new["item_id"]);
+    assert_eq!(current["name"], new["title"]);
+    assert_eq!(current["shape"], new["item"]["shape"]);
+    assert_eq!(current["stat"], forecast["drops"][2]["item"]["stat"]);
+    assert_eq!(current["slot"], forecast["drops"][2]["item"]["slot"]);
+    assert_eq!(
+        rows.len(),
+        old.inventory.storage().len() + 1 + receipt["loot"].as_array().unwrap().len()
+    );
+}
+
+#[test]
 fn блокировка_записи_не_должна_разделять_выдачу_и_победу() {
     let before = ready();
     let (dir, mut s) = open(&before);

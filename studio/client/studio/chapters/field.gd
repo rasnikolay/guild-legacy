@@ -23,6 +23,8 @@ var paused := false
 var marching := false
 var _first_stop := 0
 var _last_stop := 0
+var _departure := PackedVector2Array()
+var _arrival := PackedVector2Array()
 var map_hero: Node2D
 var goal := -1
 var target := -1
@@ -203,41 +205,106 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 		_first_stop=clampi(start-index*10-1,0,_last_stop) if start>0 else _last_stop
 		marching=_first_stop<_last_stop
 		elapsed=0.0
+		var scale_on_map := clampf(minf(stretch.x,stretch.y)*0.85,0.52,0.94)
+		_arrival=_formation(_last_stop,team,scale_on_map)
+		_departure=_formation(_first_stop,team,scale_on_map) if marching else _arrival
 		for j in team.size():
 			var actor := Company.make(int(team[j]))
 			pieces.add_child(actor)
-			actor.scale=Vector2.ONE*clampf(stretch.x*0.85,0.52,0.94)
-			_place_member(actor,0,j,team.size())
+			actor.scale=Vector2.ONE*scale_on_map
+			_place_member(actor,0,j)
 			if j==0: map_hero=actor
 	overlay.queue_redraw()
 
-# Пока отряд идёт, у каждого своя касательная. У знака спутники
-# встают позади ведущего или с другой стороны, если там край поля.
-func _place_member(actor: Node2D,step: float,index: int,count: int) -> void:
+# Границы покоя относительно ступней в масштабе модели, с запасом на
+# дыхание и тень. Меч наклонён относительно взгляда. На крутом повороте
+# кончик может выступать с противоположной стороны.
+func _silhouette(id: int,facing: Vector2,factor: float) -> Rect2:
+	var blade := facing.rotated(PI/6)
+	var left := 71 if id==1 and blade.x < -0.15 else 37
+	var right := 71 if id==1 and blade.x > 0.15 else 37
+	var bottom := 38 if id==1 and facing.y>0.25 else 19
+	return Rect2(Vector2(-left,-82)*factor,Vector2(left+right,82+bottom)*factor)
+
+
+# Ближайшее свободное место либо напротив цели, либо у одной из граней
+# препятствий. Перебираем только эти координаты и только при раскладке.
+func _rest_position(aim: Vector2,shape: Rect2,blocked: Array[Rect2],leader: bool) -> Vector2:
+	var field := size.max(Landscape.Panorama.MIN_FIELD)
+	var low := Vector2(maxf(24,2-shape.position.x),48-shape.position.y)
+	var high := Vector2(minf(field.x-24,field.x-2-shape.end.x),field.y-55-shape.end.y)
+	# Ведущий предпочитает встать над знаком, спутники — в ряд с ним.
+	var weight := Vector2(1.0 if leader else 0.6,1)
+	var best := aim.clamp(low,high)
+	var xs := PackedFloat32Array([best.x,low.x,high.x])
+	var ys := PackedFloat32Array([best.y,low.y,high.y])
+	for box in blocked:
+		xs.append(box.position.x-shape.end.x-1)
+		xs.append(box.end.x-shape.position.x+1)
+		ys.append(box.position.y-shape.end.y-1)
+		ys.append(box.end.y-shape.position.y+1)
+	var score := INF
+	for x in xs:
+		if x<low.x or x>high.x: continue
+		for y in ys:
+			if y<low.y or y>high.y: continue
+			var foot := Vector2(x,y)
+			var cost := ((foot-aim)*weight).length_squared()
+			if cost>=score: continue
+			var area := Rect2(foot+shape.position,shape.size)
+			var free := true
+			for box in blocked:
+				if area.intersects(box):
+					free=false
+					break
+			if free:
+				best=foot
+				score=cost
+	assert(score<INF,"Нет свободной позиции рядом со знаком")
+	return best
+
+
+func _formation(stop: int,team: Array,factor: float) -> PackedVector2Array:
+	var blocked: Array[Rect2]=[]
+	for button: Button in layer.get_children():
+		blocked.append(button.get_rect().grow(1))
+	var mark: Button=layer.get_child(stop)
+	if not land.painting: blocked.append(_flag_box(mark).grow(1))
+	var facing := _tangent(land.trail.distances[stop])
+	var aim := mark.get_rect().get_center()+Vector2(0,22*factor)
+	var group := PackedVector2Array()
+	for id in team:
+		var shape := _silhouette(int(id),facing,factor)
+		var foot := _rest_position(aim,shape,blocked,group.is_empty())
+		group.append(foot)
+		blocked.append(Rect2(foot+shape.position,shape.size).grow(1))
+		# Ведущий остаётся на месте, спутники ищут свободную сторону.
+		aim=group[0]+Vector2(-signf(facing.x)*20,3)
+	return group
+
+
+func _tangent(at: float) -> Vector2:
+	return (-land.trail.normal(at).orthogonal()*land.stretch()).normalized()
+
+
+# Между остановками каждый смотрит вдоль своей части пути. У знака
+# плавно выводим его из колонны на заранее выбранное свободное место.
+func _place_member(actor: Node2D,step: float,index: int) -> void:
 	var trail := land.trail
 	var length := _last_stop-_first_stop
 	var from := trail.distances[_first_stop]
 	var to := trail.distances[_last_stop]
 	var at := maxf(from,lerpf(from,to,step/maxi(1,length))-32*index)
-	var stretch := land.stretch()
-	var point := trail.curve.sample_baked(at)*stretch
+	var point := trail.curve.sample_baked(at)*land.stretch()
 	var near := minf(step,length-step)
-	if near<0.36:
-		var stop := _first_stop if step<length*0.5 else _last_stop
-		var center: Vector2=layer.get_child(stop).get_rect().get_center()
-		# У первой отметки щит может выступить дальше её обода.
-		# Один и тот же отступ для одиночки и ведущего полного отряда.
-		center.x=clampf(center.x,24,land.size.x-24)
-		var side := -1.0 if trail.normal(trail.distances[stop]).y<=0 else 1.0
-		var end := center.x+side*24*(count-1)
-		if end<24 or end>land.size.x-24: side=-side
-		var rest := center+Vector2(index*side*24,-31+index*3)
-		var blend := smoothstep(0.0,0.36,near)
+	if near<0.5:
+		var leaving := step<length*0.5
+		var rest := _departure[index] if leaving else _arrival[index]
+		var blend := smoothstep(0.0,0.5,near)
 		point=rest.lerp(point,blend)
-		at=lerpf(trail.distances[stop],at,blend)
+		at=lerpf(from if leaving else to,at,blend)
 	actor.position=point
-	var facing := -trail.normal(at).orthogonal()*stretch
-	actor.pose("walk" if marching else "idle",fmod(elapsed*(3.3 if marching else 0.6),1.0),facing.normalized())
+	actor.pose("walk" if marching else "idle",fmod(elapsed*(3.3 if marching else 0.6),1.0),_tangent(at))
 
 
 func play(row: Dictionary, enemy: Dictionary) -> void:
@@ -352,7 +419,7 @@ func _process(delta: float) -> void:
 		var step := minf(elapsed*5.2,_last_stop-_first_stop)
 		marching=step<_last_stop-_first_stop
 		for j in pieces.get_child_count():
-			_place_member(pieces.get_child(j),step,j,pieces.get_child_count())
+			_place_member(pieces.get_child(j),step,j)
 	if replay.is_empty() and glow-last_time>0.033:
 		overlay.queue_redraw()
 		last_time=glow

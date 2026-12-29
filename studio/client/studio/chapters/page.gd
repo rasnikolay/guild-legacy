@@ -7,6 +7,7 @@ const Modal := preload("dialog.gd")
 const Rewards := preload("rewards.gd")
 const ROMAN := ["I","II","III","IV","V"]
 signal requested(data: Dictionary)
+signal place_changed(chapter_number: int, watching: bool)
 var board := Control.new()
 var field := Field.new()
 var face := Beast.new()
@@ -398,6 +399,8 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 		_chart_controls(place)
 	_details(current,item)
 	_nav()
+	if not resizing:
+		place_changed.emit(chapter, _watching)
 
 func _nav() -> void:
 	var index := 7

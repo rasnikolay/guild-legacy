@@ -1,6 +1,9 @@
 //! Условия и цены повторно проверяются в кампании. Клиент возвращает только ключ.
 use super::{Page, STALE, Session};
-use crate::company::{options, pairs, specialties};
+use crate::{
+    company::{options, pairs, specialties},
+    progress::{TRAINING_EFFECT, TRAINING_REQUIRED, TRAINING_TITLE},
+};
 use guild_systems::{
     campaign::{Command, State},
     ids::HeroId,
@@ -11,6 +14,7 @@ use guild_systems::{
 use serde_json::{Value, json};
 
 mod follow_up;
+mod schools;
 mod tree;
 pub(super) use tree::gold_wins;
 
@@ -58,7 +62,7 @@ pub(super) fn suggested(s: &State, hero: HeroId) -> Result<Value, String> {
 }
 
 const ACTIONS: [(&str, &str, Action); 29] = [
-    ("training", "Тренировка", Action::Training),
+    ("training", TRAINING_TITLE, Action::Training),
     ("guild_drill", "Учения гильдии", Action::GuildDrill),
     ("watch", "Школа Стража", Action::Watch),
     ("breach", "Школа Пробойника", Action::Breach),
@@ -140,6 +144,13 @@ fn unavailable(action: Action) -> Option<&'static str> {
     }
 }
 
+fn reason(plan: &Plan) -> Option<&'static str> {
+    plan.reason().map(|message| match message {
+        "Сначала откройте тренировку." => TRAINING_REQUIRED,
+        other => other,
+    })
+}
+
 struct Details {
     condition: String,
     effect: String,
@@ -171,7 +182,8 @@ fn details(
     } else {
         "следующий удар"
     };
-    let training = "Нужна тренировка. Смена бесплатна.";
+    let training = "После открытия первых умений смена бесплатна.";
+    let after_training = "После открытия первых умений. Один раз для гильдии.";
     let branch = |name: &str, count: u64| {
         format!(
             "Учения гильдии, уровень {}/5, владение «{name}» {}/12.",
@@ -187,20 +199,20 @@ fn details(
         Action::Reaction(Some(Branch::Defense))=>(format!("{} Защитный удар и ветвь «Оборона».",branch("Защитный удар",mastery[3])),"Раз за зал один из двух зарядов может защитить союзника от обхода. В одиночку оба остаются герою.".into()),
         Action::Reaction(_)=>return Err(STALE.into()),
         Action::Reserve(None)=>("Бесплатно.".into(),"Оставить обычную атаку без замены.".into()),
-        Action::Reserve(Some(Secondary::Sweep))=>(format!("Тренировка, уровень {}/2, основной приём — Защитный удар.",progress.level()),format!("Один раз за зал вместо обычной атаки по группе — {group} + {second}. Готовность основного приёма не меняется.")),
-        Action::Reserve(Some(Secondary::BraceHit))=>(format!("Тренировка, уровень {}/2, основной приём — Размах.",progress.level()),format!("Один раз за зал вместо обычной атаки герой ударит и ослабит {block} на 2. Готовность основного приёма не меняется.")),
+        Action::Reserve(Some(Secondary::Sweep))=>(format!("Первые умения, уровень {}/2, основной приём — Защитный удар.",progress.level()),format!("Один раз за зал вместо обычной атаки по группе — {group} + {second}. Готовность основного приёма не меняется.")),
+        Action::Reserve(Some(Secondary::BraceHit))=>(format!("Первые умения, уровень {}/2, основной приём — Размах.",progress.level()),format!("Один раз за зал вместо обычной атаки герой ударит и ослабит {block} на 2. Готовность основного приёма не меняется.")),
         Action::Reserve(_)=>return Err(STALE.into()),
-        Action::Infirmary=>("После тренировки, один раз для гильдии.".into(),"Открывает лечение. Сохраните атаку для быстрых побед и поддержку для затяжного боя во втором наборе.".into()),
+        Action::Infirmary=>(after_training.into(),"Открывает лечение. Сохраните атаку для быстрых побед и поддержку для затяжного боя во втором наборе.".into()),
         Action::Secondary(Secondary::Mend)=>("Нужен лазарет. Смена бесплатна.".into(),format!("Вместо удара на {} по одиночной цели без щита восстанавливает до 5 здоровья. При потере от 3 выбирает наименьшую долю здоровья, в одиночку лечит себя. Стойкость даёт +5 здоровья, защита строя помогает в первом ряду.",after.single_damage(stats.basic(1,false)))),
         Action::Branch(Branch::Medic)=>(format!("Лазарет. {}",branch("Лечение",state.skills.support.healing(hero).mastery)),"Остаток тех же 5 единиц лечения переходит второму раненому. За 3 + 2 один зачёт.".into()),
         Action::Specialize(..)|Action::ChoosePair(..)=>return Err(STALE.into()),
         Action::PairStudy=>("После победы у воды или у мастерских.".into(),"В каждом наборе можно выбрать защиту или темп. Две первые заточки отдельно стоят 6 золота и 4 металла.".into()),
         Action::Study(node)=>crate::company::specialties::study(node),
-        Action::Training => ("Первая полная победа. Один раз для гильдии.".into(),"Откроет два приёма на выбор и два пассивных умения. Первая заточка стоит 3 золота и 2 металла.".into()),
-        Action::GuildDrill => ("Сначала тренировка. Один раз для гильдии.".into(),"Откроет ветви для всей гильдии. Урон не изменится. Герой выбирает ветвь отдельно и бесплатно при достаточном уровне и владении.".into()),
-        Action::Watch => ("После тренировки. Один раз для гильдии.".into(),
+        Action::Training => ("После первой полной победы. Оплата один раз для всей гильдии.".into(),TRAINING_EFFECT.into()),
+        Action::GuildDrill => (after_training.into(),"Откроет ветви для всей гильдии. Урон не изменится. Герой выбирает ветвь отдельно и бесплатно при достаточном уровне и владении.".into()),
+        Action::Watch => (after_training.into(),
             "Откроет «Прикрытие» и «Защиту строя». Для ветви Стража потребуются учения и личное владение.".into()),
-        Action::Breach => ("После тренировки. Один раз для гильдии.".into(),
+        Action::Breach => (after_training.into(),
             "Откроет «Пробой» и «Сосредоточение». Для ветви Пробойника потребуются учения и личное владение.".into()),
         Action::Secondary(Secondary::Cover) => {
             let whom=if after.branch==Some(Branch::Warden) {"до двух живых участников строя"} else {"переднего живого союзника или себя"};
@@ -338,7 +350,7 @@ impl Session {
             "watch":watch,"breach":breach,"rescue_study":book.studies[0],"finish_study":book.studies[1],"joint_study":book.studies[2],
             "infirmary":book.support.infirmary,"pair_study":book.pair_study,
             "mastery":{"mend":book.support.healing(self.selected_hero).mastery.to_string(),"cover":cover,"sunder":sunder,"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
-            "suggested_id":suggestion.get("id"),"actions":actions});
+            "suggested_id":suggestion.get("id"),"schools":schools::view(&actions),"actions":actions});
         Ok(())
     }
 
@@ -364,7 +376,8 @@ impl Session {
             let mut reply = self.workshop(id, None)?;
             let token = reply["view"]["sharpen"]["token"].as_str().ok_or(STALE)?;
             let key = format!("{token}:confirm_training");
-            reply["view"]["skill_offer"] = json!({"id":"training","key":key});
+            reply["view"]["skill_offer"] =
+                json!({"id":"training","title":TRAINING_TITLE,"key":key});
             self.skill_offer = Some((key, plan));
             return Ok(reply);
         }
@@ -409,7 +422,7 @@ impl Session {
             return Err(reason.into());
         }
         let plan = Plan::new(&self.state, &self.state.skills, self.selected_hero, action)?;
-        if let Some(reason) = plan.reason() {
+        if let Some(reason) = reason(&plan) {
             return Err(reason.into());
         }
         let mut reply = self.development("")?;
@@ -443,7 +456,7 @@ impl Session {
             self.commit(Command::Skill(Box::new(plan)))?;
             let mut reply = self.workshop(id, None)?;
             reply["view"]["message"] = if action == Action::Training {
-                "Тренировка оплачена. Выберите умения в «Развитии». Вещь осталась без изменений."
+                "Первые умения открыты для всей гильдии. Выберите их в «Развитии». Вещь не изменилась."
             } else {
                 "Выбор сохранён для набора."
             }
@@ -453,6 +466,8 @@ impl Session {
         self.commit(Command::Skill(Box::new(plan)))?;
         let mut reply = self.development(if matches!(action, Action::ChoosePair(..)) {
             "Выбор сохранён. Примените набор для нового похода."
+        } else if action == Action::Training {
+            "Первые умения открыты для всей гильдии. Выберите приём и пассивное умение."
         } else if action.research().is_some() {
             "Исследование завершено."
         } else {
