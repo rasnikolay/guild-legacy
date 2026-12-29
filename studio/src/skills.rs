@@ -41,6 +41,8 @@ use crate::{
     treasury::Amount,
 };
 use std::collections::BTreeMap;
+#[path = "skills/chapters.rs"]
+mod chapters;
 #[path = "skills/milestones.rs"]
 pub mod milestones;
 #[path = "skills/options.rs"]
@@ -84,6 +86,8 @@ impl Schools {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Book {
+    /// Только победы глав с личным вкладом. Старые победы не расширяют лимит.
+    pub chapter_battles: BTreeMap<HeroId, u64>,
     pub pair_study: bool,
     pub support: Support,
     pub studies: [bool; 3],
@@ -277,10 +281,28 @@ impl Book {
         if attempt == 0 || !(1..=ENCOUNTERS).contains(&encounter) {
             return Err(STALE);
         }
-        let mut record = self.record(hero);
-        if record.last.is_some_and(|last| last >= (attempt, encounter)) {
+        if self
+            .record(hero)
+            .last
+            .is_some_and(|last| last >= (attempt, encounter))
+        {
             return Ok(false);
         }
+        let record = self.credit_actions(hero, uses, school_uses, healing, selection, reserve)?;
+        record.last = Some((attempt, encounter));
+        Ok(true)
+    }
+
+    fn credit_actions(
+        &mut self,
+        hero: HeroId,
+        uses: [u32; 4],
+        school_uses: [u32; 2],
+        healing: [u32; 4],
+        selection: Selection,
+        reserve: Option<Secondary>,
+    ) -> Result<&mut Record, &'static str> {
+        let mut record = self.record(hero);
         if !options::compatible(selection.secondary, reserve) {
             return Err(STALE);
         }
@@ -319,9 +341,9 @@ impl Book {
         if next_healing != Healing::default() {
             self.support.by_hero.insert(hero, next_healing);
         }
-        record.last = Some((attempt, encounter));
-        self.heroes.insert(hero, record);
-        Ok(true)
+        let target = self.heroes.entry(hero).or_default();
+        *target = record;
+        Ok(target)
     }
 
     pub fn branch_mastery(&self, hero: HeroId, branch: Branch) -> u64 {
@@ -399,6 +421,7 @@ impl Book {
         if (self.guild_drill || !self.schools.is_empty()) && !self.training {
             return Err(STALE);
         }
+        self.check_chapter_counts()?;
         self.support.validate(self)?;
         for node in [Study::Rescue, Study::Finish, Study::Joint] {
             if self.studies[node as usize] {
@@ -421,17 +444,12 @@ impl Book {
             {
                 return Err(STALE);
             }
-            let max = match record.last {
-                None => 0,
-                Some((n, room)) if n > 0 && (1..=ENCOUNTERS).contains(&room) => {
-                    ((u128::from(n) - 1) * u128::from(ENCOUNTERS) + u128::from(room)) * 3
-                }
-                _ => return Err(STALE),
-            };
+            let battles = self.battle_limit(hero)?;
+            let max = battles * 3;
             // Дополнительный зачёт возможен только для пары разных приёмов,
             // максимум раз за зал. Старые одиночные лимиты остаются прежними.
             let extra = if level_for(hero)? >= 2 {
-                (max / 3).min(u128::from(record.mastery[2].min(record.mastery[3])))
+                battles.min(u128::from(record.mastery[2].min(record.mastery[3])))
             } else {
                 0
             };

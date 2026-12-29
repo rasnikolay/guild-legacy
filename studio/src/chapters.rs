@@ -63,6 +63,8 @@ struct Victory {
     first: bool,
 }
 impl Victory {
+    const REPEAT_XP_V1: u64 = 2;
+
     fn gold_v1(self) -> u64 {
         let base = 2 + u64::from(self.stage.tier()) / 3;
         if !self.first {
@@ -78,7 +80,7 @@ impl Victory {
     }
     fn experience_v1(self) -> u64 {
         if !self.first {
-            2
+            Self::REPEAT_XP_V1
         } else if self.stage.boss() {
             20
         } else {
@@ -185,6 +187,7 @@ impl Road {
             return Err(INVALID);
         }
         let (mut gold, mut xp, mut shared) = (0u128, 0u128, 0u128);
+        let (mut victories, mut group_wins, mut seats) = (0u64, 0u64, 0u64);
         for (i, &count) in self.wins.iter().enumerate() {
             let repeats = u128::from(count.checked_sub(1).ok_or(INVALID)?);
             let stage = Stage(i as u8 + 1);
@@ -193,8 +196,33 @@ impl Road {
             gold += u128::from(first) + repeats * u128::from(again);
             let earned = u128::from(exp) + repeats * u128::from(repeat);
             xp += earned;
-            if stage.chapter() >= 4 {
+            victories += u64::from(count);
+            let companions = capacity(stage.chapter()) - 1;
+            if companions > 0 {
+                group_wins += u64::from(count);
+                seats += u64::from(count) * companions as u64;
                 shared += earned
+            }
+        }
+        // Состав меняется между победами. Одиночные этапы, включая их
+        // повторы поздним отрядом, не дают спутникам ни одного места.
+        for (&hero, &n) in &s.skills.chapter_battles {
+            if n > victories {
+                return Err(INVALID);
+            }
+            if hero != FOUNDER {
+                let person = s
+                    .trails
+                    .company
+                    .companions
+                    .iter()
+                    .find(|h| h.id == hero)
+                    .ok_or(INVALID)?;
+                if n > group_wins || n * Victory::REPEAT_XP_V1 > person.progress.total_experience()
+                {
+                    return Err(INVALID);
+                }
+                seats = seats.checked_sub(n).ok_or(INVALID)?;
             }
         }
         Ok((gold, xp, shared))

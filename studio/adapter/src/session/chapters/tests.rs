@@ -3,6 +3,8 @@ use crate::library::Library;
 use guild_systems::{ids::ItemId, inventory::ItemDef};
 use tempfile::TempDir;
 
+mod mastery;
+
 // В этой кампании на этапе 10 победы 2…6 дают 1, 0, 3, 0, 0 предметов.
 fn initial() -> State {
     State::new(135.try_into().unwrap(), "r02", "Гильдия", "Основатель").unwrap()
