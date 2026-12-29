@@ -182,6 +182,14 @@ pub(crate) fn card_at(
         "can_trial": stored && change.is_some(),
         "metric": metric,
     });
+    if stored && let Some(swap) = change {
+        let mut score = values(
+            item_score(swap.before.equipment().get(slot)),
+            item_score(swap.after.equipment().get(slot)),
+        );
+        score["hint"] = "Оценка вещи с заточкой. За единицу здоровья — 1 балл, атаки или условного урона — 5. Бонус действует только при своём условии.".into();
+        result["score"] = score;
+    }
     result["comparison"] = Value::Array(rows.unwrap_or_default());
     result
 }
@@ -200,6 +208,7 @@ pub(crate) fn inventory_card(
         let compare = |slot: Slot, value: &Value| {
             let worn = current.equipment().get(slot);
             json!({"slot":slot as usize, "comparison":value["comparison"],"note":value["note"],
+                "score":value["score"],
                 "worn_id":worn.map(|i|i.id().get().to_string()).unwrap_or_default()})
         };
         row["ring_comparisons"] = json!([compare(Slot::Ring1, &row), compare(Slot::Ring2, &other)]);
@@ -207,16 +216,39 @@ pub(crate) fn inventory_card(
     row
 }
 
+// Ориентир для сравнения одного места. Вес не участвует в подборе и бою.
+// Урон при выполнении условия учитываем один раз. Вклад прежнего героя и
+// остальных мест не меняет оценку самой вещи.
+fn item_score(item: Option<&Item>) -> u64 {
+    let Some(item) = item else { return 0 };
+    let value = u64::from(item.value());
+    let bonus = match item.effective_property() {
+        Some(Property::Group(n) | Property::Shield(n)) => u64::from(n),
+        None => 0,
+    };
+    (if item.slot().is_attack() {
+        5 * value
+    } else {
+        value
+    }) + 5 * bonus
+}
+
 fn row(label: &str, change: Change) -> Value {
-    let (delta, tone) = match change.delta {
-        0 => ("0".to_owned(), "neutral"),
-        n if n > 0 => (format!("+{n}"), "gain"),
-        n => (format!("−{}", n.unsigned_abs()), "loss"),
+    let mut row = values(u64::from(change.before), u64::from(change.after));
+    row["label"] = label.into();
+    row
+}
+
+fn values(before: u64, after: u64) -> Value {
+    use std::cmp::Ordering;
+    let (delta, tone) = match after.cmp(&before) {
+        Ordering::Equal => ("0".to_owned(), "neutral"),
+        Ordering::Greater => (format!("+{}", after - before), "gain"),
+        Ordering::Less => (format!("−{}", before - after), "loss"),
     };
     json!({
-        "label": label,
-        "before": change.before.to_string(),
-        "after": change.after.to_string(),
+        "before": before.to_string(),
+        "after": after.to_string(),
         "delta": delta,
         "tone": tone,
     })
@@ -384,5 +416,74 @@ mod tests {
         let row = &slot["items"][0]["comparison"][0];
         assert_eq!(row["before"], "35");
         assert_eq!(row["after"], "43");
+    }
+
+    #[test]
+    fn оценка_должна_учитывать_заточку_и_действующее_условное_свойство() {
+        let mut s = state(Inventory::new(FOUNDER));
+        let id = s
+            .inventory
+            .issue(ItemSpec {
+                quality: Quality::Green,
+                property: Some(Property::Group(3)),
+                ..plain(ItemDef::Blade)
+            })
+            .unwrap()
+            .id;
+        s.inventory.sharpen(id).unwrap();
+        let data = view(&s, "g");
+        let score = &data["slots"][0]["items"][0]["score"];
+        assert_eq!(score["before"], "15");
+        assert_eq!(score["after"], "60");
+        assert_eq!(score["delta"], "+45");
+        assert_eq!(score["tone"], "gain");
+        assert!(score["hint"].as_str().unwrap().contains("услов"));
+        // Сам бой хранит условие отдельно от обычного удара.
+        assert_eq!(data["slots"][0]["items"][0]["comparison"][0]["after"], "9");
+    }
+
+    #[test]
+    fn оценка_пустого_места_должна_начинаться_с_нуля_без_личных_бонусов() {
+        let mut s = state(Inventory::new(FOUNDER));
+        s.progress = PersonalProgress::restore(400, Some(PersonalChoice::Health)).unwrap();
+        s.inventory.issue(plain(ItemDef::Helm)).unwrap();
+        let data = view(&s, "g");
+        let score = &data["slots"][Slot::Helm as usize]["items"][0]["score"];
+        assert_eq!(score["before"], "0");
+        assert_eq!(score["after"], "8");
+    }
+
+    #[test]
+    fn одно_кольцо_должно_сравниваться_с_каждым_местом_отдельно() {
+        let mut s = State::new(NonZeroU128::MIN, "test", "Гильдия", "Герой").unwrap();
+        for (slot, base) in [(Slot::Ring1, 8), (Slot::Ring2, 9)] {
+            let id = s
+                .inventory
+                .issue(ItemSpec {
+                    base,
+                    ..plain(ItemDef::Ring)
+                })
+                .unwrap()
+                .id;
+            s.inventory.equip_at(FOUNDER, id, slot).unwrap();
+        }
+        let id = s.inventory.issue(plain(ItemDef::Ring)).unwrap().id;
+        let data = crate::gear_page::desktop(&s, FOUNDER, "g", Some(id), None).unwrap();
+        let row = &data["rows"][0];
+        let first = &row["ring_comparisons"][0]["score"];
+        let second = &row["ring_comparisons"][1]["score"];
+        assert_eq!(row["score"], *first);
+        assert_eq!(
+            first,
+            &data["slots"][Slot::Ring1 as usize]["items"][0]["score"]
+        );
+        assert_eq!(
+            second,
+            &data["slots"][Slot::Ring2 as usize]["items"][0]["score"]
+        );
+        assert_eq!(first["delta"], "0");
+        assert_eq!(first["tone"], "neutral");
+        assert_eq!(second["delta"], "−5");
+        assert_eq!(second["tone"], "loss");
     }
 }
