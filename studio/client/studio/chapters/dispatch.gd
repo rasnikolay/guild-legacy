@@ -28,14 +28,14 @@ func open(page: Control, n: int, farm: bool, source: String) -> void:
 	if page._pending or page._watching or page.world.visible or page.lineup.visible or not page._known(n): return
 	if page.view.copy or (farm and n>page.cleared): return
 	if page.modal.visible: page.modal.close()
-	if (n-1)/40+1 != page.chapter:
+	if page._chapter_for(n) != page.chapter:
 		page._world_open(n)
 		return
 	if page.selected!=n: page._pick(n)
 	stage=n
 	farming=farm
 	focus=source
-	var limit:=int(page.view.limits[(n-1)/40])
+	var limit:=int(page.view.limits[page._chapter_for(n)-1])
 	var first: bool=n>page.cleared
 	var founder:=int(page.home.founder_id)
 	_roster=page.view.heroes.duplicate(true)
@@ -55,7 +55,7 @@ func open(page: Control, n: int, farm: bool, source: String) -> void:
 	page.card.dismiss()
 	page.board.focus_behavior_recursive=Control.FOCUS_BEHAVIOR_DISABLED
 	page.board.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_DISABLED
-	page.lineup.open({"stage":n,"title":"%s · Уровень %d"%[page.view.places[(n-1)/10],(n-1)%40+1],"limit":limit,"first":first,
+	page.lineup.open({"stage":n,"title":"%s · Уровень %d"%[page.view.places[(n-1)/10],int(page.view.entries[n-1].local)],"limit":limit,"first":first,
 			"farm":farm,"founder":founder,"slots":slots,"heroes":_roster})
 
 func _busy(slots: Array) -> bool:
@@ -84,7 +84,7 @@ func remember(page: Control) -> void:
 	if not result.get("slots") is Array: return
 	var n:=int(result.last.stage)
 	var slots: Array=result.slots.map(func(id):return int(id))
-	_drafts[(n-1)/40+1]={"slots":slots,"line":page._line_for(n)}
+	_drafts[page._chapter_for(n)]={"slots":slots,"line":page._line_for(n)}
 
 # Изменение задания требует нового согласия, обычная выплата его не сбрасывает.
 func stale(people: Array) -> bool:

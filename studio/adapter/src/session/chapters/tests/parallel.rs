@@ -22,7 +22,7 @@ fn two_chapters() -> (TempDir, Session) {
     assert_eq!(farms.len(), 2);
     assert_eq!(farms[0].stage.number(), 1);
     assert_eq!(farms[0].slots[0], Some(HeroId::new(2).unwrap()));
-    assert_eq!(farms[1].stage.number(), SECOND_ENTRY);
+    assert_eq!(farms[1].stage.number(), u16::from(SECOND_ENTRY));
     assert_eq!(farms[1].slots[0], Some(FOUNDER));
     (dir, game)
 }

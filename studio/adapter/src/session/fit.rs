@@ -2,7 +2,7 @@
 use super::{Command, STALE, Session, State};
 use crate::arena::{Build, strike_preview};
 use guild_systems::{
-    chapters::{LENGTH, Stage},
+    chapters::Stage,
     ids::{HeroId, ItemId},
     inventory::{Item, Outfit, Slot},
     stats::{Stats, stats},
@@ -49,7 +49,7 @@ impl Plan {
         let mut taken = BTreeSet::new();
         let recipients = if others {
             let road = &s.trails.chapters;
-            let end = Stage::new(road.entered.saturating_mul(LENGTH))?;
+            let end = Stage::end_of(road.entered)?;
             road.line_at(end)
                 .into_iter()
                 .filter(|id| *id != selected)

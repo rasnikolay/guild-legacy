@@ -18,7 +18,7 @@ pub(in crate::session) fn clock_ms() -> Result<u64, String> {
 }
 
 pub(super) fn label(stage: Stage) -> String {
-    const NUMBERS: [&str; 5] = ["I", "II", "III", "IV", "V"];
+    const NUMBERS: [&str; guild_systems::chapters::COUNT as usize] = ["I", "II", "III", "IV", "V"];
     format!(
         "{}–{}",
         NUMBERS[usize::from(stage.chapter() - 1)],

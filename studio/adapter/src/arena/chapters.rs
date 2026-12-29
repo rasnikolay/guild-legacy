@@ -8,14 +8,14 @@ use crate::company;
 use guild_systems::chapters::Stage;
 use serde_json::{Value, json};
 
-pub const REGION: [&str; 5] = [
+pub const REGION: [&str; guild_systems::chapters::COUNT as usize] = [
     "Янтарная долина",
     "Море фонарей",
     "Каменный пояс",
     "Небесный сад",
     "Ледяная корона",
 ];
-pub const SITES: [&str; 20] = [
+pub const SITES: [&str; guild_systems::chapters::COUNT as usize * 4] = [
     "Лисий брод",
     "Дозорная мельница",
     "Вересковый круг",

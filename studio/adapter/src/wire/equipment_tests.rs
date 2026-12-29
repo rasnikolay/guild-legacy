@@ -31,7 +31,7 @@ fn step(s: &State, cmd: Command) -> State {
 
 fn full() -> State {
     let mut s = decode(&legacy_bytes()).unwrap();
-    for n in 1..=120 {
+    for n in 1u16..=120 {
         let reward = s.earn_road_with_loot(Stage::new(n).unwrap()).unwrap();
         if n % 10 == 0 {
             let slot = Slot::ALL[usize::from(n / 10) + 3];

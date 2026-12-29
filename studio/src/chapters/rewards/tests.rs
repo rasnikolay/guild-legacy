@@ -41,7 +41,7 @@ fn первая_победа_должна_дать_по_одной_сильно�
             assert!(reward.items.is_empty());
             assert!(stage.drops().all(|row| row.first_pct == 0));
         }
-        if n % LENGTH == 0 && n < END {
+        if n % u16::from(LENGTH) == 0 && n < END {
             state.trails.chapters.advance().unwrap();
         }
     }

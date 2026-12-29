@@ -12,11 +12,11 @@ use tempfile::TempDir;
 mod journal;
 mod thresholds;
 
-fn stage(n: u8) -> Stage {
+fn stage(n: impl TryInto<u16>) -> Stage {
     Stage::new(n).unwrap()
 }
 
-fn cleared(n: u8) -> State {
+fn cleared(n: u16) -> State {
     let mut s = State::new(1.try_into().unwrap(), "test", "Гильдия", "Основатель").unwrap();
     for i in 1..=n {
         if i > 1 && stage(i).local() == 1 {

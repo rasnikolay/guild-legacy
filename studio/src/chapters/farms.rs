@@ -66,7 +66,7 @@ pub(super) struct Away {
 impl Road {
     fn repeats(&self, stage: Stage) -> Result<u32, &'static str> {
         self.wins
-            .get(usize::from(stage.number() - 1))
+            .get(stage.index())
             .and_then(|n| n.checked_sub(1))
             .ok_or(INVALID)
     }

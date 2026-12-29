@@ -1,7 +1,7 @@
 use crate::{gear, names};
 use guild_systems::{
     campaign::{FOUNDER, State},
-    chapters::{LENGTH, Stage},
+    chapters::Stage,
     ids::ItemId,
     inventory::{Equipment, Item, Property, Slot},
     stats::stats,
@@ -44,7 +44,7 @@ pub(super) fn home_with_land_key(s: &State, land_key: Option<&str>) -> Value {
         row
     }).collect::<Vec<_>>();
     let road = &s.trails.chapters;
-    let Ok(end) = Stage::new(road.entered.saturating_mul(LENGTH)) else {
+    let Ok(end) = Stage::end_of(road.entered) else {
         return Value::Null;
     };
     let line: Vec<_> = road

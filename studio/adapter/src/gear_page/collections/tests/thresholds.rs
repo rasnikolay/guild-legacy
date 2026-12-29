@@ -99,7 +99,7 @@ fn подсказка_должна_различать_надетые_части_
             let part = stage(n).drops().find_map(|d| d.source.part()).unwrap();
             let missing: Vec<_> = part
                 .active_family()
-                .filter(|p| stages[i + 1..].contains(&p.stage()))
+                .filter(|p| stages[i + 1..].iter().any(|&v| u16::from(v) == p.stage()))
                 .map(expected_source)
                 .collect();
             assert_eq!(family["missing"], json!(missing));

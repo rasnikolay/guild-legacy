@@ -13,7 +13,7 @@ mod tests;
 // Порядок семейств и частей соответствует design/balance/sets.js.
 // После выпуска не перенумеровывать. У кольца указано рекомендуемое место,
 // надеть экземпляр можно на любую руку.
-const CATALOGUE: [[(Slot, u8); 8]; 6] = {
+const CATALOGUE: [[(Slot, u16); 8]; 6] = {
     use Slot::*;
     [
         [
@@ -99,10 +99,10 @@ impl Part {
     pub fn index(self) -> u8 {
         (self.0 - 1) % 8 + 1
     }
-    fn entry(self) -> (Slot, u8) {
+    fn entry(self) -> (Slot, u16) {
         CATALOGUE[usize::from(self.family() - 1)][usize::from(self.index() - 1)]
     }
-    pub fn stage(self) -> u8 {
+    pub fn stage(self) -> u16 {
         self.entry().1
     }
     pub fn slot(self) -> Slot {
@@ -195,7 +195,7 @@ pub(crate) fn active_mask() -> u64 {
     (1_u64 << 48) - 1
 }
 
-pub(crate) fn parts_at(stage: u8) -> impl Iterator<Item = Part> {
+pub(crate) fn parts_at(stage: u16) -> impl Iterator<Item = Part> {
     active().filter(move |p| p.stage() == stage)
 }
 

@@ -82,7 +82,7 @@ fn первая_часть_в_исходном_месте_должна_пере�
         assert_eq!(fs::read(&current).unwrap(), raw);
         assert!(!reserve.exists());
         let next = next_part(&old, stage);
-        assert_eq!(next.trails.chapters.wins[usize::from(n - 1)], win);
+        assert_eq!(next.trails.chapters.wins[stage.index()], win);
         assert_eq!(next.inventory.found_parts(), Part::new(code).unwrap().bit());
         store.commit(&old, &next).unwrap();
         assert_eq!(version(&fs::read(&current).unwrap()), 8, "этап {n}");

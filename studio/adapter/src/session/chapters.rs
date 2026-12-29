@@ -23,19 +23,19 @@ mod tests;
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub(super) enum Order {
     Fight {
-        stage: u8,
+        stage: u16,
     },
     Repeat {
-        stage: u8,
+        stage: u16,
         count: u8,
     },
     Deploy {
-        stage: u8,
+        stage: u16,
         slots: [u64; 5],
         confirmed: bool,
     },
     Farm {
-        stage: u8,
+        stage: u16,
         slots: [u64; 5],
         confirmed: bool,
     },
@@ -260,7 +260,7 @@ impl Session {
         // характеристики, которые получит основатель на арене.
         let mut lines = Vec::new();
         for chapter in 1..=COUNT {
-            let end = Stage::new(chapter * guild_systems::chapters::LENGTH)?;
+            let end = Stage::end_of(chapter)?;
             lines.push(
                 r.line_at(end)
                     .into_iter()
@@ -284,18 +284,20 @@ impl Session {
         let current = guild_systems::stats::stats(equipped, &selected.progress)
             .with_guild(s.circle.bonuses(self.selected_hero));
         let view = json!({
-            "collection":crate::gear_page::collections::view(self.selected_hero, &current, r),
-            "heroes":parties::heroes(s)?, "limits": (1..=COUNT).map(capacity).collect::<Vec<_>>(),
-            "key":self.prefix, "chapter":r.entered, "cleared":r.cleared(),
-            "goal":r.goal().map_or(0,Stage::number),
-            "regions":chapters::REGION, "places":chapters::SITES, "entries":entries,
-            "gold":s.treasury.balance().gold.to_string(), "prices":prices,
-            "lessons":r.lessons, "limit":r.limit(), "guard":r.guard,
-            "attack":stats.attack(), "health":stats.start_hp(30).saturating_add(bonus),
-            "line":lines[usize::from(r.entered-1)], "lines":lines,
-            "capacity":capacity(r.entered), "recruits":recruits,
-            "copy":self.profiles.legacy_selected(), "income":income(s), "receipt":receipt
-        });
+                   "collection":crate::gear_page::collections::view(self.selected_hero, &current, r),
+                   "heroes":parties::heroes(s)?, "limits": (1..=COUNT).map(capacity).collect::<Vec<_>>(),
+                   "key":self.prefix, "chapter":r.entered, "cleared":r.cleared(),
+                   "goal":r.goal().map_or(0,Stage::number),
+        "can_advance":r.goal().is_none() && r.entered<COUNT,"complete":r.cleared()==END,
+        "length":guild_systems::chapters::LENGTH,
+                   "regions":chapters::REGION, "places":chapters::SITES, "entries":entries,
+                   "gold":s.treasury.balance().gold.to_string(), "prices":prices,
+                   "lessons":r.lessons, "limit":r.limit(), "guard":r.guard,
+                   "attack":stats.attack(), "health":stats.start_hp(30).saturating_add(bonus),
+                   "line":lines[usize::from(r.entered-1)], "lines":lines,
+                   "capacity":capacity(r.entered), "recruits":recruits,
+                   "copy":self.profiles.legacy_selected(), "income":income(s), "receipt":receipt
+               });
         Ok(self.reply("chapters", view))
     }
 

@@ -24,9 +24,18 @@ pub(super) struct Saved(
 #[serde(deny_unknown_fields)]
 struct Parties {
     farms: Vec<SavedFarm>,
-    away: Vec<(u8, Vec<u64>, u32)>,
+    away: Vec<(u16, Vec<u64>, u32)>,
 }
 
+// Только профиль текущих версий. Новая шкала требует своего писателя.
+const FILE_END: u16 = 200;
+const _: () = assert!(guild_systems::chapters::END <= FILE_END);
+fn saved_stage(n: u16) -> Result<Stage, &'static str> {
+    if n > FILE_END {
+        return Err(INVALID);
+    }
+    Stage::new(n)
+}
 impl Parties {
     fn empty(&self) -> bool {
         self.farms.is_empty() && self.away.is_empty()
@@ -44,7 +53,7 @@ fn parties<'de, D: Deserializer<'de>>(d: D) -> Result<Parties, D::Error> {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SavedFarm {
-    stage: u8,
+    stage: u16,
     slots: [u64; 5],
     started_at_ms: u64,
     next_at_ms: u64,
@@ -72,7 +81,7 @@ impl SavedFarm {
 
     fn restore(self) -> Result<Farm, &'static str> {
         Ok(Farm {
-            stage: Stage::new(self.stage)?,
+            stage: saved_stage(self.stage)?,
             slots: self.slots.map(HeroId::new),
             started_at_ms: self.started_at_ms,
             next_at_ms: self.next_at_ms,
@@ -138,7 +147,7 @@ impl Saved {
                 .into_iter()
                 .map(|id| HeroId::new(id).ok_or(INVALID))
                 .collect::<Result<_, _>>()?;
-            let key = (Stage::new(stage)?, ids);
+            let key = (saved_stage(stage)?, ids);
             if road
                 .away
                 .last_key_value()
@@ -223,5 +232,35 @@ mod tests {
         envelope.body.chapters.as_mut().unwrap().5.farms[0].next_at_ms -= 1;
         envelope.checksum = envelope.body.checksum().unwrap();
         assert!(decode(&serde_json::to_vec(&envelope).unwrap()).is_err());
+    }
+}
+
+#[test]
+fn прежняя_шкала_должна_сохранить_каждый_номер_награду_и_байты() {
+    let bytes = include_bytes!("../../tests/fixtures/route.json");
+    let original = super::decode(bytes).unwrap();
+    assert_eq!(super::encode(&original).unwrap(), bytes);
+    let rows: Vec<_> = (1..=FILE_END)
+        .map(|id| {
+            let s = saved_stage(id).unwrap();
+            assert_eq!(original.trails.chapters.wins[s.index()], 1);
+            (
+                s.number(),
+                s.chapter(),
+                s.local(),
+                s.prize(true),
+                s.prize(false),
+            )
+        })
+        .collect();
+    assert_eq!(
+        serde_json::to_vec(&rows).unwrap(),
+        include_bytes!("../../tests/fixtures/coords.json")
+    );
+}
+#[test]
+fn старый_формат_не_должен_принимать_расширенную_шкалу() {
+    for n in [0, 201, 255, 256, 1600] {
+        assert!(saved_stage(n).is_err());
     }
 }

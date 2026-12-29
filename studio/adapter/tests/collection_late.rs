@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use std::fs;
 use tempfile::TempDir;
 
-fn stage(n: u8) -> Stage {
+fn stage(n: impl TryInto<u16>) -> Stage {
     Stage::new(n).unwrap()
 }
 
@@ -96,21 +96,28 @@ fn обе_строки_одной_победы_должны_совпасть_с_
         let mut s = ready(seed, 200);
         let (dir, mut game, store) = open(&s);
         let map = view(&mut game, json!({"op":"chapters"}));
-        let rows = map["entries"][usize::from(n - 1)]["drops"]
+        let rows = map["entries"][stage(n).index()]["drops"]
             .as_array()
             .unwrap();
         assert_eq!(rows.len(), 2);
-        let command = json!({"op":"chapter","key":map["key"],"order":{"kind":"repeat","stage":n,"count":count}});
-        let done = view(&mut game, command.clone());
-        let loot = done["receipt"]["loot"].as_array().unwrap();
+        // Studio запускает ровно одну ручную попытку по свежему ключу.
+        let mut key = map["key"].clone();
+        let mut loot = Vec::new();
+        for _ in 0..count {
+            let command =
+                json!({"op":"chapter","key":key,"order":{"kind":"repeat","stage":n,"count":1}});
+            let done = view(&mut game, command.clone());
+            assert_eq!(game.request(command)["ok"], false);
+            key = done["key"].clone();
+            loot.extend(done["receipt"]["loot"].as_array().unwrap().iter().cloned());
+        }
         assert_eq!(loot.len(), items);
         assert_eq!(loot[0]["win"], 2);
         assert_eq!(loot[1]["win"], 2);
         assert_ne!(loot[0]["item_id"], loot[1]["item_id"]);
-        for (row, item) in rows.iter().zip(loot) {
+        for (row, item) in rows.iter().zip(&loot) {
             assert_eq!(row["item"], item["item"]);
         }
-        assert_eq!(game.request(command)["ok"], false);
         for _ in 0..count {
             s.earn_road(stage(n)).unwrap();
         }

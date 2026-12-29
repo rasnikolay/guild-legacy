@@ -314,8 +314,11 @@ func _world_stage(n: int) -> void:
 	_started=0
 	_draw_page()
 
+func _chapter_for(n: int) -> int:
+	return int(view.entries[n-1].chapter)
+
 func _known(n: int) -> bool:
-	return not view.is_empty() and n>=1 and n<=int(view.chapter)*40 and n<=view.entries.size() \
+	return not view.is_empty() and n>=1 and n<=view.entries.size() and _chapter_for(n)<=int(view.chapter) \
 			and (n<=int(view.cleared) or n==int(view.goal))
 
 func _can_watch(result: Dictionary) -> bool:
@@ -474,7 +477,7 @@ func show_error(message: String) -> void:
 	_notice.add_theme_color_override("font_color",UI.WARN)
 
 func _number(n: int) -> String:
-	return "%s–%d"%[ROMAN[(n-1)/40],(n-1)%40+1]
+	return str(view.entries[n-1].label)
 
 func _index() -> int:
 	return (selected-1)/10
@@ -493,7 +496,7 @@ func collection_source(stage: int, code: int) -> void:
 
 func _pick(n: int,focus := "Action") -> void:
 	if _pending or _first_playback or modal.visible or lineup.visible or world.visible or not board.is_visible_in_tree() or not _known(n): return
-	if (n-1)/40+1!=chapter:
+	if _chapter_for(n)!=chapter:
 		_world_open(n)
 		return
 	var keep_walk := not _watching and field.marching and _entry==(n-1)/10
@@ -565,7 +568,7 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 		labels.remove_child(child)
 		child.queue_free()
 	var current := int(receipt.last.stage) if _watching else selected
-	chapter=(current-1)/40+1
+	chapter=_chapter_for(current)
 	_compact=size.x<1030
 	_gutter=12 if _compact else 24
 	_b=size.y-_gutter
@@ -798,8 +801,8 @@ func _stage_status(n: int) -> String:
 
 func _details(n: int,item: Dictionary) -> void:
 	var played := n<=cleared
-	var advance: bool=view.goal==0 and selected==cleared and cleared<200
-	var ending := cleared==200 and selected==200
+	var advance: bool=view.can_advance and selected==cleared
+	var ending: bool = view.complete and selected==cleared
 	var low := size.y<640
 	_label(Rect2(_x,85 if low else 92,_a,28),_stage_status(n),15,UI.GOLD,true).name="StageStatus"
 	_label(Rect2(_x,109 if low else 120,_a,40),item.name,22 if _compact else 26,UI.TITLE,true,true)
@@ -870,7 +873,7 @@ func _reveal_loot(count: int) -> void:
 	_button("Loot",Rect2(_x,_b-68,_a,52),"Сравнить находку" if count==1 else "Выбрать находку",_loot,"selected")
 
 func _line_for(n: int) -> Array:
-	return view.lines[(n-1)/40].map(func(id): return int(id))
+	return view.lines[_chapter_for(n)-1].map(func(id): return int(id))
 
 func _open(which: String,source := "",focus := "") -> void:
 	if _pending: return

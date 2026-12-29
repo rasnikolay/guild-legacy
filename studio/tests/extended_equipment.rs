@@ -107,7 +107,7 @@ fn повтор_должен_позволять_найти_каждый_новы
         }
     }
     s.inventory = start().inventory;
-    for n in (10..=120).step_by(10) {
+    for n in (10u16..=120).step_by(10) {
         let stage = Stage::new(n).unwrap();
         let main = stage.drops().next().unwrap();
         assert_eq!(main.repeat_pct, 15);

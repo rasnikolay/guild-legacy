@@ -10,11 +10,11 @@ use crate::{
 };
 use std::num::NonZeroU128;
 
-fn stage(n: u8) -> Stage {
+fn stage(n: impl TryInto<u16>) -> Stage {
     Stage::new(n).unwrap()
 }
 
-fn cleared(n: u8) -> State {
+fn cleared(n: u16) -> State {
     let mut s = State::new(NonZeroU128::MIN, "r02", "Гильдия", "Основатель").unwrap();
     for i in 1..=n {
         if i > 1 && stage(i).local() == 1 {
@@ -76,7 +76,9 @@ fn каталог_должен_ограничивать_число_частей_
         (4, [6, 6, 6, 0, 0, 0]),
         (5, [8; 6]),
     ] {
-        let parts = (1..=48).map(Part).filter(|p| p.stage() <= chapter * LENGTH);
+        let parts = (1..=48)
+            .map(Part)
+            .filter(|p| p.stage() <= u16::from(chapter * LENGTH));
         assert_eq!(Summary::from_parts(parts).counts, counts);
     }
 }
@@ -117,7 +119,7 @@ fn части_должны_выпадать_только_на_целевых_п�
                         }
                     )
                 );
-                assert_eq!(part.stage(), n);
+                assert_eq!(part.stage(), u16::from(n));
                 assert!(part.accepts(row.spec));
                 assert_eq!(part.slot(), row.spec.def.slot());
                 if stage(n).boss() {
@@ -341,7 +343,10 @@ fn возврат_обычной_вещи_после_авторазбора_не
 #[test]
 fn проект_четвёртой_главы_должен_допускать_две_шестёрки_и_четвёрку() {
     let mut gear = [None; Slot::COUNT];
-    for part in (1..=48).map(Part).filter(|p| p.stage() <= 4 * LENGTH) {
+    for part in (1..=48)
+        .map(Part)
+        .filter(|p| p.stage() <= u16::from(4 * LENGTH))
+    {
         gear[part.slot() as usize].get_or_insert(part);
     }
     let summary = Summary::from_parts(gear.into_iter().flatten());
@@ -373,7 +378,7 @@ fn допуск_должен_совпасть_со_всеми_строками_�
             let Some(part) = row.source.part() else {
                 continue;
             };
-            assert_eq!(part.stage(), n);
+            assert_eq!(part.stage(), u16::from(n));
             assert_eq!(seen & part.bit(), 0);
             seen |= part.bit();
             assert!(part.accepts(row.spec));
@@ -571,7 +576,7 @@ fn маска_без_живых_экземпляров_не_должна_раз�
 
 #[test]
 fn сумма_одной_семьи_должна_включать_только_её_достигнутые_пороги() {
-    let both = Summary::from_parts(active().filter(|p| p.stage() <= 3 * LENGTH));
+    let both = Summary::from_parts(active().filter(|p| p.stage() <= u16::from(3 * LENGTH)));
     assert_eq!(
         both.family_bonus(1),
         Bonus {

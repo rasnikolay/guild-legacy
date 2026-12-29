@@ -10,7 +10,7 @@ use tempfile::TempDir;
 fn earned(count: u8) -> State {
     let mut s = State::new(135.try_into().unwrap(), "r02", "Тест", "Основатель").unwrap();
     for n in 1..=count {
-        if n > 1 && (n - 1) % LENGTH == 0 {
+        if n > 1 && (n - 1) % guild_systems::chapters::LENGTH == 0 {
             s.trails.chapters.advance().unwrap();
         }
         s.earn_road(Stage::new(n).unwrap()).unwrap();

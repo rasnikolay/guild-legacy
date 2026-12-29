@@ -14,7 +14,7 @@ pub use rewards::{Drop, RoadReward};
 
 pub const LENGTH: u8 = 40;
 pub const COUNT: u8 = 5;
-pub const END: u8 = LENGTH * COUNT;
+pub const END: u16 = LENGTH as u16 * COUNT as u16;
 pub const INVALID: &str = "Проверьте этап и состав похода.";
 pub const fn capacity(chapter: u8) -> usize {
     match chapter {
@@ -26,24 +26,33 @@ pub const fn capacity(chapter: u8) -> usize {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub struct Stage(u8);
+pub struct Stage(u16);
 impl Stage {
-    pub fn new(number: u8) -> Result<Self, &'static str> {
-        (1..=END)
+    pub fn new(number: impl TryInto<u16>) -> Result<Self, &'static str> {
+        Self::on_scale(number.try_into().map_err(|_| INVALID)?, COUNT)
+    }
+    fn on_scale(number: u16, chapters: u8) -> Result<Self, &'static str> {
+        (1..=u16::from(chapters) * u16::from(LENGTH))
             .contains(&number)
             .then_some(Self(number))
             .ok_or(INVALID)
     }
-    pub fn number(self) -> u8 {
+    pub fn number(self) -> u16 {
         self.0
     }
+    pub fn index(self) -> usize {
+        usize::from(self.0 - 1)
+    }
+    pub fn end_of(chapter: u8) -> Result<Self, &'static str> {
+        Self::new(u16::from(chapter) * u16::from(LENGTH))
+    }
     pub fn chapter(self) -> u8 {
-        (self.0 - 1) / LENGTH + 1
+        u8::try_from((self.0 - 1) / u16::from(LENGTH) + 1).expect("номер главы проверен")
     }
     pub fn local(self) -> u8 {
-        (self.0 - 1) % LENGTH + 1
+        u8::try_from((self.0 - 1) % u16::from(LENGTH) + 1).expect("позиция в главе")
     }
-    pub fn tier(self) -> u8 {
+    pub fn tier(self) -> u16 {
         (self.0 - 1) / 10
     }
     pub fn boss(self) -> bool {
@@ -126,17 +135,20 @@ impl Default for Road {
     }
 }
 impl Road {
-    pub fn cleared(&self) -> u8 {
-        self.wins.len() as u8
+    pub fn cleared(&self) -> u16 {
+        u16::try_from(self.wins.len()).unwrap_or(u16::MAX)
     }
     pub fn goal(&self) -> Option<Stage> {
-        (self.cleared() < self.entered * LENGTH).then(|| Stage(self.cleared() + 1))
+        (self.cleared() < u16::from(self.entered) * u16::from(LENGTH))
+            .then(|| Stage(self.cleared() + 1))
     }
     pub fn permits(&self, stage: Stage) -> bool {
         stage.number() <= self.cleared() || self.goal() == Some(stage)
     }
     pub fn limit(&self) -> u8 {
-        (1 + self.cleared() / 10).min(COUNT * 4)
+        u8::try_from(1 + self.cleared() / 10)
+            .unwrap_or(u8::MAX)
+            .min(COUNT.saturating_mul(4))
     }
     pub fn price(level: u8) -> u64 {
         18 + u64::from(level) * 3
@@ -184,8 +196,8 @@ impl Road {
     ) -> Result<(u128, u128), &'static str> {
         if !(1..=COUNT).contains(&self.entered)
             || self.wins.len() > END as usize
-            || self.cleared() < (self.entered - 1) * LENGTH
-            || self.cleared() > self.entered * LENGTH
+            || self.cleared() < u16::from(self.entered - 1) * u16::from(LENGTH)
+            || self.cleared() > u16::from(self.entered) * u16::from(LENGTH)
             || self.lessons.iter().any(|l| *l > self.limit())
         {
             return Err(INVALID);
@@ -203,7 +215,7 @@ impl Road {
         let (mut victories, mut group_wins, mut seats) = (0u64, 0u64, 0u64);
         for (i, &count) in self.wins.iter().enumerate() {
             let repeats = u128::from(count.checked_sub(1).ok_or(INVALID)?);
-            let stage = Stage(i as u8 + 1);
+            let stage = Stage::new(i + 1)?;
             let (first, exp) = stage.prize(true);
             let (again, repeat) = stage.prize(false);
             gold += u128::from(first) + repeats * u128::from(again);
@@ -339,7 +351,7 @@ impl State {
         slots: Slots,
     ) -> Result<RoadReward, &'static str> {
         let team = self.road_party(stage, slots)?;
-        let index = usize::from(stage.number() - 1);
+        let index = stage.index();
         let win = match self.trails.chapters.wins.get(index) {
             None => 1, // road_party допускает только следующий этап.
             Some(0) => return Err(INVALID),
@@ -397,4 +409,16 @@ fn default_slots(line: &[HeroId]) -> Result<Slots, &'static str> {
 fn расстановка_не_должна_молча_отрезать_лишнего_участника() {
     let line = [1, 2, 3, 4].map(|i| HeroId::new(i).unwrap());
     assert!(default_slots(&line).is_err());
+}
+
+#[test]
+fn номер_должен_сохранять_координаты_за_границей_байта_на_условной_шкале() {
+    for n in [1, 40, 41, 255, 256, 1600] {
+        let s = Stage::on_scale(n, 40).unwrap();
+        assert_eq!((u16::from(s.chapter()) - 1) * 40 + u16::from(s.local()), n);
+        assert_eq!(s.index(), usize::from(n - 1));
+    }
+    assert!(Stage::on_scale(0, 40).is_err());
+    assert!(Stage::on_scale(1601, 40).is_err());
+    assert!(Stage::new(256).is_err());
 }

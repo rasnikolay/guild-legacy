@@ -14,6 +14,11 @@ pub(super) fn describe(item: &mut Value, source: Source) {
 pub(super) fn entry(stage: Stage, road: &Road) -> Value {
     let mut entry = chapters::describe(stage);
     let permitted = road.permits(stage);
+    entry["stage"] = stage.number().into();
+    entry["chapter"] = stage.chapter().into();
+    entry["local"] = stage.local().into();
+    entry["label"] = super::farms::label(stage).into();
+    entry["available"] = permitted.into();
     // У закрытых рубежей остаётся прежний общий прогноз без меток.
     // Вне рубежа сама строка может выдать источник части.
     if !permitted && !stage.boss() {
