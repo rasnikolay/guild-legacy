@@ -243,16 +243,42 @@ func _aid_pennant(shade: Color) -> void:
 
 func _founder_board(shade: Color) -> void:
 	draw_set_transform(TRAINING + Vector2(45, 85))
-	draw_rect(Rect2(-32, -11, 64, 28), Color("17172299"))
-	draw_rect(Rect2(-32, -14, 64, 28), Color("342125") * shade)
-	draw_rect(Rect2(-31, -13, 62, 25), Color("79462e") * shade)
-	draw_rect(Rect2(-30, -11, 60, 22), Color("492d25") * shade)
-	draw_line(Vector2(-30,-12), Vector2(30,-12), Color("efbd77") * shade, 1.8)
+	var plank := PackedVector2Array([Vector2(-32,-12), Vector2(-30,-14), Vector2(30,-14),
+			Vector2(32,-12), Vector2(32,11), Vector2(29,14), Vector2(-30,14), Vector2(-32,12)])
+	draw_colored_polygon(Transform2D(0.0, Vector2(0,3)) * plank, Color("17172299"))
+	draw_colored_polygon(plank, Color("2c1c21") * shade)
+	var light := Color("efb769") * shade
+	var oak := Color("a05a32") * shade
+	var cut := Color("562e24") * shade
+	# Верхняя фаска ловит свет, снизу виден тёмный торец.
+	draw_polygon(PackedVector2Array([Vector2(-31,-12), Vector2(-29,-13.5), Vector2(29,-13.5),
+			Vector2(31,-12), Vector2(28,-10.5), Vector2(-28,-10.5)]),
+			PackedColorArray([oak, light, Color("cd8647") * shade, oak, cut, oak]))
+	draw_polygon(PackedVector2Array([Vector2(-31,-12), Vector2(-28,-10), Vector2(-28,10),
+			Vector2(-31,12)]), PackedColorArray([light, oak, cut, oak]))
+	draw_polygon(PackedVector2Array([Vector2(28,-10), Vector2(31,-12), Vector2(31,11),
+			Vector2(28,10)]), PackedColorArray([oak, cut, cut, Color("79402a") * shade]))
+	draw_polygon(PackedVector2Array([Vector2(-31,12), Vector2(-28,10), Vector2(28,10),
+			Vector2(30,12)]), PackedColorArray([cut, oak, Color("79402a") * shade, cut]))
+	draw_polygon(PackedVector2Array([Vector2(-29,-10.8), Vector2(29,-10.8),
+			Vector2(29,10.8), Vector2(-29,10.8)]), PackedColorArray([Color("81452c") * shade,
+			Color("563024") * shade, Color("382124") * shade, cut]))
+	draw_line(Vector2(-28,-12.8), Vector2(7,-12.8), light, 0.9, true)
+	draw_line(Vector2(-28,10.8), Vector2(-8,10.8), Color("da9356") * shade, 0.8, true)
+	# Волокна древесины остаются по сторонам от мелового знака.
 	for side in [-1, 1]:
 		var nail := Vector2(25 * side, 0)
-		draw_line(nail + Vector2(-4,6), nail + Vector2(4,5), Color("91603e") * shade, 1.3)
-		draw_circle(nail, 3, IRON)
-		draw_circle(nail + Vector2(0,-1), 1.7, Color("f1c479") * shade)
+		var grain := PackedVector2Array([Vector2(29 * side,-7), Vector2(22 * side,-6),
+				Vector2(19 * side,-7), Vector2(14 * side,-6)])
+		draw_polyline(grain, Color("341c1d9e") * shade, 1.2, true)
+		draw_line(grain[0] + Vector2.DOWN, grain[1] + Vector2.DOWN, oak, 0.8, true)
+		draw_polyline(PackedVector2Array([Vector2(28 * side,6), Vector2(22 * side,5),
+				Vector2(18 * side,7), Vector2(13 * side,7)]), Color("c5794180") * shade, 1.2, true)
+		draw_circle(nail + Vector2(0.6,0.8), 3.2, Color("27171bc0"), true, -1, true)
+		draw_circle(nail, 3, IRON, true, -1, true)
+		draw_circle(nail, 2.1, oak, true, -1, true)
+		draw_circle(nail + Vector2(-0.5,-0.6), 1.4, light, true, -1, true)
+		draw_circle(nail + Vector2(-1,-1), 0.65, Color("ffe4a0") * shade, true, -1, true)
 	for stroke: Array in CHALK[_chalk]:
 		var points := PackedVector2Array()
 		for i in range(0, stroke.size(), 2):
@@ -536,9 +562,15 @@ func _training_bag(shade: Color) -> void:
 	draw_line(a, b, IRON, 8, true)
 	draw_line(a, b, Color("75402b") * shade, 5, true)
 	draw_line(a + Vector2.UP * 2, b + Vector2.UP * 2, Color("dc9d56") * shade, 1.6, true)
+	draw_line(a + Vector2(6,0), pin + Vector2(-4,1), Color("a86134") * shade, 1.1, true)
+	draw_line(pin + Vector2(4,1.5), b + Vector2(-5,1), Color("482321") * shade, 1.2, true)
+	var brass := Color("e4a259") * shade
+	var glint := Color("ffe1a0") * shade
 	for end: Vector2 in [a, b]:
-		draw_circle(end, 4.5, IRON)
-		draw_circle(end + Vector2.UP, 2.4, Color("eab977") * shade)
+		draw_circle(end, 4.5, IRON, true, -1, true)
+		draw_circle(end, 2.7, Color("944b29") * shade, true, -1, true)
+		draw_circle(end + Vector2(-0.4,-0.7), 2, brass, true, -1, true)
+		draw_circle(end - Vector2.ONE, 1, glint, true, -1, true)
 	# Sample the courtyard clock directly. A wet bag moves less in gusts.
 	var swing := _wind * (1.0 - 0.4 * _rain) * (0.075 * sin(2.4 * _time) + 0.015 * sin(4.1 * _time))
 	var shadow := Vector2(pin.x - 2 - 25 * sin(swing), foot.y)
@@ -546,34 +578,63 @@ func _training_bag(shade: Color) -> void:
 	draw_circle(Vector2.ZERO, 15, Color("16182b47"))
 	draw_circle(Vector2.ZERO, 10, Color("16182b38"))
 	draw_set_transform(pin, swing)
+	var fold := Color("3a1c20") * shade
+	var russet := Color("8b4028") * shade
+	var lit := Color("dc8445") * shade
+	var wax := Color("f2bb72") * shade
 	for side in [-1, 1]:
 		var shoulder := Vector2(8 * side, 12)
 		draw_line(Vector2.ZERO, shoulder, IRON, 4, true)
-		draw_line(Vector2.ZERO, shoulder, Color("e2bc82") * shade, 1.8, true)
-	draw_circle(Vector2.ZERO, 4, IRON)
-	draw_circle(Vector2.ZERO, 2, Color("ffdba0") * shade)
-	draw_colored_polygon(_bag_shape, Color("693129") * shade)
-	draw_colored_polygon(_bag_face, Color("b65b35") * shade)
-	draw_polyline(_bag_shape, IRON, 2.6, true)
-	draw_line(_bag_shape[-1], _bag_shape[0], IRON, 2.6, true)
-	var rim := Color("ffcb7a") * shade
-	draw_line(Vector2(-9, 12), Vector2(9, 12), Color("43252a") * shade, 4, true)
-	draw_line(Vector2(-9, 11), Vector2(7, 11), rim, 1.6, true)
-	draw_line(Vector2(-10, 16), Vector2(-10, 24), Color("ec9954") * shade, 2, true)
-	draw_line(Vector2(5, 14), Vector2(5, 28), Color("4a2421") * shade, 2, true)
-	for y in [17, 21, 25]:
-		draw_line(Vector2(3, y), Vector2(7, y - 1), rim, 1.3, true)
-	draw_line(Vector2(-10, 27), Vector2(10, 28), IRON, 3.5, true)
-	draw_line(Vector2(-9, 27), Vector2(6, 28), Color("c48c52") * shade, 1.5, true)
+		draw_line(Vector2.ZERO, shoulder, russet, 2.4, true)
+		draw_line(Vector2.LEFT, shoulder + Vector2.LEFT, wax, 1, true)
+	draw_circle(Vector2.ZERO, 4, IRON, true, -1, true)
+	draw_circle(Vector2.ZERO, 2.5, brass, false, 1.6, true)
+	draw_arc(Vector2.ZERO, 2.5, -2.9, -1.2, 8, glint, 1, true)
+
+	# Одна выкройка. Свет переходит от выпуклой левой стороны к тёмному шву.
+	var umber := Color("62291f") * shade
+	draw_polygon(_bag_shape, PackedColorArray([lit, russet, umber, fold, umber, fold,
+			umber, russet, Color("bb6131") * shade, Color("efa35c") * shade]))
+	draw_polygon(_bag_face, PackedColorArray([Color(lit,0.28), Color(russet,0.5),
+			Color(umber,0.38), Color(umber,0.25), Color(fold,0.5), Color(russet,0.4),
+			Color(lit,0.65), Color(wax,0.54)]))
+	draw_polyline(_bag_shape, Color("311a1feb") * shade, 1.7, true)
+	draw_line(_bag_shape[-1], _bag_shape[0], fold, 1.7, true)
+	draw_polyline_colors(PackedVector2Array([Vector2(-9,11), Vector2(-12,15), Vector2(-12,24),
+			Vector2(-10,28)]), PackedColorArray([lit, wax, lit, russet]), 1.3, true)
+	# Подворот горловины и две клёпаные петли на ремнях.
+	draw_polygon(PackedVector2Array([Vector2(-9,10), Vector2(9,10), Vector2(11,14),
+			Vector2(1,13), Vector2(-11,14)]), PackedColorArray([wax, russet, fold, umber, russet]))
+	draw_line(Vector2(-7,10), Vector2(5,10), brass, 1.1, true)
+	for side in [-1, 1]:
+		var tab := Vector2(8 * side,12)
+		var strap := Vector2(5.5 * side,8)
+		draw_line(strap, tab + Vector2.DOWN * 3, fold, 4.4, true)
+		draw_line(strap, tab + Vector2.DOWN * 2, russet, 2.8, true)
+		draw_circle(tab, 1.35, brass, true, -1, true)
+		draw_circle(tab - Vector2(0.5,0.5), 0.6, glint, true, -1, true)
+	# Стежки следуют округлению бока, нижний кант уходит в тень.
+	var seam := PackedVector2Array([Vector2(4,13), Vector2(5,17), Vector2(5.6,21),
+			Vector2(5,25), Vector2(3,29)])
+	draw_polyline(seam, fold, 1.9, true)
+	for i in range(1,4):
+		var stitch := seam[i]
+		draw_line(stitch + Vector2(-1.7,0.8), stitch + Vector2(1.7,-0.5), wax, 1.15, true)
+	var welt := PackedVector2Array([Vector2(-12,25), Vector2(-7,28), Vector2(2,29),
+			Vector2(8,28.5), Vector2(12,26)])
+	draw_polyline(welt, fold, 2.8, true)
+	draw_polyline_colors(welt, PackedColorArray([lit, brass, russet, umber, fold]), 1.2, true)
+	draw_line(Vector2(-6,31), Vector2(1,31.8), russet, 1, true)
 	draw_set_transform(Vector2.ZERO)
 
 
 func _finishing_bench(shade: Color, day: float) -> void:
 	# Two sealed drawings stay pinned. Only the flywheel and its rod move.
 	draw_texture_rect(STATION, Rect2(212, 125, 56, 70), false, shade)
+	var paper_light := Color("ffe1bb") * shade
 	for index in 2:
 		var paper := Rect2(218 + 22 * index, 131, 21, 21)
-		draw_texture_rect(DRAWINGS[index], paper, false, shade)
+		draw_texture_rect(DRAWINGS[index], paper, false, paper_light)
 	var hub := Vector2(247, 171)
 	var phase := _time * TAU / 2.4
 	var edge := Vector2.from_angle(phase)
