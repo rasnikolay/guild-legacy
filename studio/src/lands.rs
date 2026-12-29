@@ -1,5 +1,8 @@
 //! У каждой земли один ресурс и одно место караула. Время в секундах
 //! с той же шкалы, что у походов. Снимок для экрана не двигает границу.
+mod orders;
+pub use orders::GuildOrder;
+
 use crate::{
     campaign::{Error, FOUNDER, State},
     elapsed::{Elapsed, Event},
@@ -69,6 +72,7 @@ pub enum Action {
     Assign(usize, HeroId),
     Recall(usize),
     Upgrade(usize),
+    Fulfill(usize),
     Settle,
 }
 
@@ -94,6 +98,8 @@ pub struct Plot {
 pub struct Lands {
     pub through: u64,
     pub holdings: [Option<Holding>; 6],
+    /// Число сдач по каждому рецепту в порядке версии земель.
+    pub completed: [u64; 4],
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -150,7 +156,7 @@ impl Lands {
 
     pub(crate) fn validate(&self, state: &State) -> Result<(), &'static str> {
         if self.holdings.iter().all(Option::is_none) {
-            return if self.through == 0 {
+            return if self.through == 0 && self.completed == [0; 4] {
                 Ok(())
             } else {
                 Err(INVALID)
@@ -190,12 +196,14 @@ impl Lands {
             return Err(INVALID);
         }
         for u in self.holdings.iter().flatten().filter_map(|p| p.upgrade) {
-            self.balance(u.ordered_at).ok_or(INVALID)?;
+            self.after_upgrades(u.ordered_at).ok_or(INVALID)?;
         }
-        Ok(())
+        self.validate_orders(state)
     }
 
-    fn balance(&self, at: u64) -> Option<[u64; 6]> {
+    // У сдач нет дат. Не относим их задним числом к моменту стройки.
+    // На текущей границе вычитаем и стройки, и все сдачи (см. stock).
+    fn after_upgrades(&self, at: u64) -> Option<[u64; 6]> {
         let mut stock =
             std::array::from_fn(|i| self.holdings[i].map_or(0, |p| p.production(i, at)));
         for (i, plot) in self.holdings.iter().enumerate() {
@@ -212,7 +220,7 @@ impl Lands {
     }
 
     fn order(&mut self, i: usize) -> Result<(), Error> {
-        let stock = self.balance(self.through).ok_or(Error::Invalid(INVALID))?;
+        let stock = self.stock().ok_or(Error::Invalid(INVALID))?;
         let p = self
             .holdings
             .get_mut(i)
@@ -263,7 +271,7 @@ impl State {
     pub fn land_views(&self, now: u64) -> [Plot; 6] {
         let mut lands = self.trails.lands;
         lands.advance(now);
-        let stock = lands.balance(lands.through).unwrap_or_default();
+        let stock = lands.stock().unwrap_or_default();
         std::array::from_fn(|index| {
             let holding = lands.holdings[index];
             let guard = holding.and_then(|p| p.guard);
@@ -317,6 +325,10 @@ impl State {
         lands.advance(now);
         match action {
             Action::Upgrade(i) => lands.order(i)?,
+            Action::Fulfill(i) => {
+                lands.fulfill(i, &mut next.treasury)?;
+                next.stop_funded();
+            }
             Action::Settle => {
                 let prior = &self.trails.lands;
                 let pending = prior

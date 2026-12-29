@@ -357,6 +357,11 @@ impl Store {
                 s.trails.lands == Default::default()
             })?;
         }
+        if current.trails.lands.completed == [0; 4] && next.trails.lands.completed != [0; 4] {
+            self.preserve("studio-before-orders.glstudio", &current, &bytes, |s, _| {
+                s.trails.lands.completed == [0; 4]
+            })?;
+        }
         if current.trails.chapters == Default::default()
             && next.trails.chapters != Default::default()
         {

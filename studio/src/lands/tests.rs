@@ -2,6 +2,8 @@ use super::{Action::*, *};
 use crate::{campaign::Command, chapters::Stage, elapsed::LIMIT_SECS, roster::company::Change};
 use std::num::NonZeroU128;
 
+mod orders;
+
 fn id(n: u64) -> HeroId {
     HeroId::new(n).unwrap()
 }

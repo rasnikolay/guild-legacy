@@ -6,7 +6,8 @@ use guild_systems::{
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
-const VERSION: u8 = 1;
+const BEFORE_ORDERS: u8 = 1;
+const WITH_ORDERS: u8 = 2;
 
 #[derive(Serialize, Deserialize)]
 struct Record(
@@ -17,7 +18,21 @@ struct Record(
 );
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Saved(u8, u64, [Option<Record>; 6]);
+pub(super) struct Saved(
+    u8,
+    u64,
+    [Option<Record>; 6],
+    #[serde(
+        default,
+        deserialize_with = "counts",
+        skip_serializing_if = "Option::is_none"
+    )]
+    Option<[u64; 4]>,
+);
+
+fn counts<'de, D: Deserializer<'de>>(d: D) -> Result<Option<[u64; 4]>, D::Error> {
+    <[u64; 4]>::deserialize(d).map(Some)
+}
 
 pub(super) fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Saved>, D::Error> {
     Saved::deserialize(d).map(Some)
@@ -26,8 +41,13 @@ pub(super) fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Saved>, 
 impl Saved {
     pub(super) fn capture(lands: Lands) -> Option<Self> {
         (lands != Lands::default()).then(|| {
+            let completed = (lands.completed != [0; 4]).then_some(lands.completed);
             Self(
-                VERSION,
+                if completed.is_some() {
+                    WITH_ORDERS
+                } else {
+                    BEFORE_ORDERS
+                },
                 lands.through,
                 lands.holdings.map(|p| {
                     p.map(|p| {
@@ -39,16 +59,23 @@ impl Saved {
                         )
                     })
                 }),
+                completed,
             )
         })
     }
 
     pub(super) fn restore(self) -> Result<Lands, &'static str> {
-        if self.0 != VERSION || self.2.iter().all(Option::is_none) {
+        if self.2.iter().all(Option::is_none) {
             return Err(INVALID);
         }
+        let completed = match (self.0, self.3) {
+            (BEFORE_ORDERS, None) => [0; 4],
+            (WITH_ORDERS, Some(counts)) if counts != [0; 4] => counts,
+            _ => return Err(INVALID),
+        };
         let mut lands = Lands {
             through: self.1,
+            completed,
             ..Default::default()
         };
         for (slot, record) in lands.holdings.iter_mut().zip(self.2) {
@@ -70,6 +97,7 @@ impl Saved {
 
 #[cfg(test)]
 mod tests {
+    mod orders;
     use super::*;
     use crate::{
         store::Store,
