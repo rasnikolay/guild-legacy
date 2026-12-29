@@ -2,7 +2,7 @@ extends Node2D
 
 ## Один такт дворовых часов. Начало координат на земле между подошвами.
 ## В атласе десять точек на единицу позы. У лука два упругих плеча,
-## тетива натянута даже в покое. Стрелы остаются в колчане.
+## тетива натянута даже в покое. Цель задаётся в координатах лучника.
 const ATLAS := preload("ranger.svg")
 const CYCLE := 16.0
 const UPPER := 10.1
@@ -13,6 +13,11 @@ const BACK_ANKLE := Vector2(-8, -3.2)
 const FRONT_ANKLE := Vector2(6, -3.2)
 const NOCK := Vector2(-5.8, -21.0)
 const HALF_STRING := 25.0
+const SHAFT := 28.0
+const NOCKED := 6.32
+const RELEASE := 8.85
+const LAUNCH := RELEASE + 0.05
+const IMPACT := LAUNCH + 0.30
 
 var body: Transform2D
 var head: Transform2D
@@ -27,6 +32,10 @@ var elbow: Vector2
 var draw_shoulder: Vector2
 var draw_elbow: Vector3
 var fingers: Vector3
+var arrow := Transform2D.IDENTITY # начало в наконечнике, ось X вдоль древка
+var arrow_alpha := 0.0
+var _target := Vector2.ZERO
+var _launch: Vector2
 var _tint := Color.WHITE
 var _seconds := -1.0
 var _wind := 0.0
@@ -34,20 +43,33 @@ var _wind := 0.0
 
 func _init() -> void:
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# Точка схода с тетивы не зависит от того, попал ли спуск в кадр.
+	_pose(LAUNCH)
+	_bend(0.0)
+	_launch = string
 	sample(0, Vector3.RIGHT, true)
 
 
-func sample(seconds: float, sky: Vector3, reduced: bool) -> void:
+func sample(seconds: float, sky: Vector3, reduced: bool, target := Vector2.ZERO) -> void:
 	var t := 0.0 if reduced else fposmod(seconds, CYCLE)
+	# На двух следующих прицеливаниях только отрабатывает стойку.
+	if (t < 5.37 or t >= 12.46 or fposmod(seconds, CYCLE * 3) >= CYCLE
+			or not target.is_finite() or target.x <= _launch.x + SHAFT):
+		target = Vector2.ZERO
 	var wind := 0.0 if reduced else sky.z
 	var day := sky.x * (1.0 - 0.54 * sky.y)
 	var tint := Color("6582a6").lerp(Color.WHITE, day).lerp(Color.WHITE, 0.54)
-	if _seconds == t and _tint == tint and _wind == wind:
+	if _seconds == t and _tint == tint and _wind == wind and _target == target:
 		return
 	_seconds = t
 	_wind = wind
 	_tint = tint
+	_target = target
+	arrow_alpha = 0.0
+	arrow = Transform2D.IDENTITY
 	_pose(t)
+	if _target != Vector2.ZERO:
+		_arrow_pose(t)
 	queue_redraw()
 
 
@@ -86,12 +108,61 @@ func _pose(t: float) -> void:
 	grip += Vector2(0.2, -9.2) * lift + Vector2(5.57 * aim, -1.6) * aim
 	var angle := lerpf(-0.02 + 0.025 * breath, -0.025, reach) + 0.025 * lift
 	bow = Transform2D(angle, shoulder + grip)
-	elbow = _joint(shoulder, bow.origin, UPPER, LOWER)
-	_bend(feel + 0.12 * _hold(t, 5.5, 6.18, 11.18, 11.25) + 0.88 * pow(aim, 1.5))
+	var pull := feel + 0.12 * _hold(t, 5.5, 6.18, 11.18, 11.25) + 0.88 * pow(aim, 1.5)
+	if _target != Vector2.ZERO:
+		pull *= 1.0 - _hold(t, 5.37, 5.48, NOCKED, 6.62)
+	_bend(pull)
 	var rest := draw_shoulder + Vector2(0.45 + 0.58 * breath, 20.05)
 	var hand := rest.lerp(string, reach) + Vector2(2.2, 1.0) * sin(PI * reach)
 	fingers = Vector3(hand.x, hand.y, 4.8 * aim)
+	if _target != Vector2.ZERO:
+		_practice(t, rest)
+	elbow = _joint(shoulder, bow.origin, UPPER, LOWER)
 	_draw_arm_pose(2.77 * aim)
+
+
+func _quiver() -> Transform2D:
+	return Transform2D(0.04 - 0.6 * cloak.get_rotation(), body * Vector2(-7.3, -0.1))
+
+
+func _practice(t: float, rest: Vector2) -> void:
+	if t < RELEASE:
+		var feather := _quiver() * Vector2(3.8, -8.3)
+		fingers = fingers.lerp(Vector3(feather.x, feather.y, 2.4), _hold(t, 5.48, 5.83, 5.92, NOCKED))
+		return
+	# Кисть отходит вдоль скулы, тетива уходит вперёд независимо от неё.
+	fingers += Vector3(-2.1, 0.52, 0) * _hold(t, RELEASE, 8.99, 9.16, 9.94)
+	fingers = fingers.lerp(Vector3(rest.x, rest.y, 0), smoothstep(9.40, 11.18, t))
+	if t < LAUNCH:
+		var u := (t - RELEASE) / (LAUNCH - RELEASE)
+		_bend(1.0 - u * u)
+		return
+	var after := t - LAUNCH
+	var recoil := _hold(after, 0.0, 0.085, 0.11, 0.46)
+	bow.origin += Vector2(-0.74, 0.52) * recoil
+	bow = bow * Transform2D(0.062 * exp(-8.0 * after) * sin(39.0 * after), Vector2.ZERO)
+	_bend(-0.32 * exp(-11.0 * after) * sin(87.0 * after))
+
+
+func _arrow_pose(t: float) -> void:
+	arrow_alpha = _hold(t, 5.83, 6.02, 10.65, 11.25)
+	if arrow_alpha <= 0.0: return
+	# Касательная на сходе продолжает древко. В полёте направление следует
+	# производной параболы, после касания вращение идёт вокруг острия.
+	var rise := Vector2.UP * (_target.x - _launch.x) * 0.105
+	var axis := (_target - _launch + rise).normalized()
+	if t < LAUNCH:
+		var angle := lerp_angle(1.96, axis.angle(), smoothstep(5.88, NOCKED, t))
+		var nock := Vector2(fingers.x, fingers.y) if t < RELEASE else string
+		arrow = Transform2D(angle, nock + Vector2.from_angle(angle) * SHAFT)
+		return
+	var start := _launch + axis * SHAFT
+	var u := minf(1, (t - LAUNCH) / (IMPACT - LAUNCH))
+	var tip := _target if t >= IMPACT else start.lerp(_target, u) + rise * u * (1.0 - u)
+	var tangent := _target - start + rise * (1.0 - 2.0 * u)
+	var hit := maxf(t - IMPACT, 0.0)
+	var wobble := 0.082 * sin(hit * 69.0) * exp(-8.4 * hit)
+	arrow = Transform2D(tangent.angle() + wobble, tip)
 
 
 func _bend(pull: float) -> void:
@@ -102,7 +173,7 @@ func _bend(pull: float) -> void:
 	bottom = bow * Transform2D(bend, Vector2(1, -1), 0.0, Vector2(0, 4))
 	var tip := Vector2(0, -4) + NOCK.rotated(-bend)
 	var offset := sqrt(maxf(0.0, HALF_STRING * HALF_STRING - tip.y * tip.y))
-	string = bow * Vector2(tip.x - offset, 0)
+	string = bow * Vector2(tip.x - signf(pull) * offset, 0)
 
 
 # Ближний локоть выходит из плоскости картины к зрителю и уходит назад.
@@ -163,8 +234,30 @@ func _weapon() -> void:
 	draw_polyline(thread, Color("ffe6af") * _tint, 0.38, true)
 	for limb: Transform2D in [top, bottom]:
 		_part(Rect2(830, 0, 160, 270), Vector2(942, 246), limb, _tint)
+	if arrow_alpha > 0.0:
+		_draw_arrow()
 	_part(Rect2(850, 280, 100, 160), Vector2(900, 360), bow, _tint)
 	_part(Rect2(660, 160, 80, 80), Vector2(700, 200), bow, _tint)
+
+
+func _draw_arrow() -> void:
+	draw_set_transform_matrix(arrow)
+	var tone := Color(_tint, arrow_alpha)
+	var nock := Vector2(-SHAFT, 0)
+	var ink := Color("321c1b") * tone
+	draw_line(nock, Vector2(-0.8, 0), ink, 1.32, true)
+	draw_line(nock, Vector2(-2, 0), Color("efb966") * tone, 0.55, true)
+	# Льняное оперение с тем же вырезом, что на стрелах в колчане.
+	draw_colored_polygon(PackedVector2Array([nock, Vector2(-27, -1.53), Vector2(-22.8, -1.14),
+			Vector2(-21.0, 0), Vector2(-22.8, 1.14), Vector2(-27, 1.53)]), ink)
+	draw_colored_polygon(PackedVector2Array([Vector2(-26.6, -1.08), Vector2(-23, -0.82),
+			Vector2(-21.9, 0), Vector2(-26.9, -0.22)]), Color("ffedb3") * tone)
+	draw_colored_polygon(PackedVector2Array([Vector2(-26.9, 0.22), Vector2(-21.9, 0),
+			Vector2(-23, 0.82), Vector2(-26.6, 1.08)]), Color("bf7736") * tone)
+	draw_colored_polygon(PackedVector2Array([Vector2(-3.3, -1.24), Vector2.ZERO,
+			Vector2(-3.3, 1.24)]), ink)
+	draw_colored_polygon(PackedVector2Array([Vector2(-2.9, -0.86), Vector2(-0.45, 0),
+			Vector2(-2.9, 0.24)]), Color("e9eef0") * tone)
 
 
 func _draw() -> void:
@@ -177,8 +270,7 @@ func _draw() -> void:
 	_leg(BACK_ANKLE, -1.0, _tint)
 	_arm(shoulder, elbow, bow.origin, far)
 	_part(Rect2(0, 0, 240, 400), Vector2(120, 240), body, _tint)
-	_part(Rect2(0, 400, 200, 240), Vector2(105, 505),
-			Transform2D(0.04 - 0.6 * cloak.get_rotation(), body * Vector2(-7.3, -0.1)), _tint)
+	_part(Rect2(0, 400, 200, 240), Vector2(105, 505), _quiver(), _tint)
 	_part(Rect2(660, 0, 140, 160), Vector2(770, 30), tail, _tint)
 	_part(Rect2(480, 0, 180, 160), Vector2(550, 125), head, _tint)
 	var joint := Vector2(draw_elbow.x, draw_elbow.y)
