@@ -4,7 +4,7 @@
 use crate::{
     campaign::State,
     chapters::Stage,
-    inventory::{Equipment, Item, ItemSpec, Quality, Slot, Source},
+    inventory::{Equipment, Item, ItemDef, ItemSpec, Quality, Slot},
 };
 
 #[cfg(test)]
@@ -109,53 +109,84 @@ impl Part {
         self.entry().0
     }
 
-    /// Вторая часть действующей пары. Видимость источника проверяет клиент.
+    /// Вторая часть исходной пары II. Для III используйте active_family()
+    /// и проверку видимости этапа на стороне карты.
     pub fn mate(self) -> Option<Self> {
-        ACTIVE.iter().copied().find(|p| {
-            self.index() <= 2 && p.index() <= 2 && p.family() == self.family() && *p != self
+        self.active_family()
+            .find(|p| self.index() <= 2 && p.index() <= 2 && *p != self)
+    }
+
+    /// Только введённые в игру части этого семейства, включая текущую.
+    pub fn active_family(self) -> impl Iterator<Item = Self> {
+        active().filter(move |p| self.family() == p.family())
+    }
+
+    pub fn pair_bonus(self) -> Option<Bonus> {
+        self.threshold_bonus(2)
+    }
+
+    /// Только прибавка порога, без эффектов меньших порогов.
+    pub fn threshold_bonus(self, threshold: u8) -> Option<Bonus> {
+        self.spec()?;
+        bonus(self.family(), threshold)
+    }
+
+    /// Разрешённое при переносе описание, независимо от будущей таблицы.
+    /// Сравниваем и сам вид, чтобы начальный клинок не стал частью.
+    pub(crate) fn spec(self) -> Option<ItemSpec> {
+        let (_, def, base) = ACTIVE.into_iter().find(|&(part, _, _)| part == self)?;
+        Some(ItemSpec {
+            def,
+            base,
+            quality: Quality::Green,
+            property: None,
         })
     }
 
-    /// Прогноз полной пары. За один экземпляр бонус не начисляется.
-    pub fn pair_bonus(self) -> Option<Bonus> {
-        Some(Summary::from_parts([self, self.mate()?].into_iter()).bonus)
-    }
-
-    /// Разрешённые при переносе описания. Независимы от будущих шансов строки.
     pub(crate) fn accepts(self, spec: ItemSpec) -> bool {
-        ACTIVE.contains(&self)
-            && spec.def.slot() == self.slot()
-            && spec.base == 1
-            && spec.quality == Quality::Green
-            && spec.property.is_none()
+        self.spec() == Some(spec)
     }
 }
 
-const ACTIVE: [Part; 4] = [Part(1), Part(2), Part(9), Part(10)];
+const ACTIVE: [(Part, ItemDef, u32); 8] = {
+    use ItemDef::*;
+    [
+        (Part(1), Offhand, 1),
+        (Part(2), Bracers, 1),
+        (Part(3), Blade, 7),
+        (Part(4), Gloves, 4),
+        (Part(9), Shoulders, 1),
+        (Part(10), Brooch, 1),
+        (Part(11), Chest, 4),
+        (Part(12), Helm, 1),
+    ]
+};
+
+fn active() -> impl Iterator<Item = Part> {
+    ACTIVE.into_iter().map(|(part, _, _)| part)
+}
 
 pub(crate) fn active_mask() -> u64 {
-    ACTIVE.iter().fold(0, |mask, part| mask | part.bit())
+    active().fold(0, |mask, part| mask | part.bit())
 }
 
-pub(crate) fn spare_source(stage: u8) -> Source {
-    ACTIVE
-        .into_iter()
-        .find(|p| p.stage() == stage)
-        .map_or(Source::Route, |p| Source::Collection(p.code()))
+pub(crate) fn part_at(stage: u8) -> Option<Part> {
+    active().find(|p| p.stage() == stage)
 }
 
 // Разобранная часть остаётся открытой. Могло сохраниться меньше экземпляров,
 // чем позволяли повторы, но больше быть не должно.
 pub(crate) fn validate(state: &State) -> Result<(), &'static str> {
     let bag = &state.inventory;
-    if bag.first_part().is_none() {
+    let Some(first) = bag.first_part() else {
         return Ok(());
-    }
+    };
+    let mut first_accounted = bag.item(first).is_some();
     let mut copies = [0usize; 48];
     for part in bag.items().filter_map(Item::part) {
         copies[usize::from(part.code() - 1)] += 1;
     }
-    for part in ACTIVE {
+    for part in active() {
         if bag.found_parts() & part.bit() == 0 {
             continue;
         }
@@ -167,10 +198,17 @@ pub(crate) fn validate(state: &State) -> Result<(), &'static str> {
             .get(usize::from(part.stage() - 1))
             .copied()
             .unwrap_or(0);
-        let need = copies[usize::from(part.code() - 1)].max(1);
-        if !stage.enough_spares(state.campaign, wins, need) {
+        let live = copies[usize::from(part.code() - 1)];
+        // Удалённый первый ID требует хотя бы одного броска сверх живых
+        // экземпляров. Его точный код после разбора не сохраняется.
+        let draws = stage.part_draws(state.campaign, wins, live + 1);
+        first_accounted |= draws > live;
+        if draws < live.max(1) {
             return Err("Для части комплекта не хватает повторных побед.");
         }
+    }
+    if !first_accounted {
+        return Err("Не подтверждена первая находка комплекта.");
     }
     Ok(())
 }
@@ -182,13 +220,53 @@ pub struct Bonus {
     pub health: u32,
 }
 
+// Каждая строка задаёт только прибавку нового порога. Сохраняем
+// действующие пары II, для четырёх частей берём design/balance/set-effects.js.
+fn bonus(family: u8, threshold: u8) -> Option<Bonus> {
+    let (single, health) = match (family, threshold) {
+        (1, 2) => (5, 0),
+        (1, 4) => (0, 4),
+        (2, 2) => (0, 3),
+        (2, 4) => (4, 0),
+        _ => return None,
+    };
+    Some(Bonus {
+        single,
+        group: 0,
+        health,
+    })
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Summary {
     pub counts: [u8; 6],
     pub bonus: Bonus,
 }
 
+impl Bonus {
+    fn add(&mut self, extra: Self) {
+        self.single += extra.single;
+        self.group += extra.group;
+        self.health += extra.health;
+    }
+}
+
 impl Summary {
+    /// Сумма достигнутых порогов одной семьи. Номера начинаются с единицы.
+    pub fn family_bonus(self, family: u8) -> Bonus {
+        let mut total = Bonus::default();
+        if let Some(index) = family.checked_sub(1)
+            && let Some(&count) = self.counts.get(usize::from(index))
+        {
+            for threshold in (2..=count).step_by(2) {
+                if let Some(extra) = bonus(family, threshold) {
+                    total.add(extra);
+                }
+            }
+        }
+        total
+    }
+
     pub(crate) fn equipped(gear: &Equipment) -> Self {
         Self::from_parts(gear.items().filter_map(Item::part))
     }
@@ -199,13 +277,13 @@ impl Summary {
             masks[usize::from(part.family() - 1)] |= 1 << (part.index() - 1);
         }
         let counts = masks.map(|mask| mask.count_ones() as u8);
-        // Только действующие пороги Studio. Оценки из примерки следующих
-        // глав не входят в урон или запас здоровья.
-        let bonus = Bonus {
-            single: 5 * u32::from(counts[0] >= 2),
-            group: 0,
-            health: 3 * u32::from(counts[1] >= 2),
+        let mut result = Self {
+            counts,
+            bonus: Bonus::default(),
         };
-        Self { counts, bonus }
+        for family in 1..=counts.len() as u8 {
+            result.bonus.add(result.family_bonus(family));
+        }
+        result
     }
 }

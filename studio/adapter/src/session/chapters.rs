@@ -172,14 +172,6 @@ fn battle(
     ))
 }
 
-fn entry(stage: Stage) -> Value {
-    let mut view = chapters::describe(stage);
-    if stage.boss() {
-        view["drops"] = Value::Array(stage.drops().map(forecast).collect());
-    }
-    view
-}
-
 fn income(s: &State) -> Option<Value> {
     let n = s.trails.chapters.cleared();
     let number = if n.is_multiple_of(10) {

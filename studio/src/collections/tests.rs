@@ -3,7 +3,7 @@ use crate::{
     campaign::{Command, ENCOUNTERS, FOUNDER},
     chapters::{END, LENGTH},
     ids::{HeroId, ItemId},
-    inventory::{InventoryError, IssuedItem},
+    inventory::{InventoryError, IssuedItem, Source},
     salvage::Review,
     sorting::automatic,
     stats::{Stats, stats},
@@ -27,15 +27,18 @@ fn cleared(n: u8) -> State {
 }
 
 fn find(s: &mut State, n: u8) -> ItemId {
-    let row = stage(n).drops().nth(1).unwrap();
-    for _ in 0..10 {
+    let row = stage(n)
+        .drops()
+        .find(|row| row.source.part().is_some())
+        .unwrap();
+    for _ in 0..50 {
         let reward = s.earn_road_with_loot(stage(n)).unwrap();
         if let Some(item) = reward.items.iter().find(|i| i.source == row.source) {
             assert_eq!(item.spec, row.spec);
             return item.id;
         }
     }
-    panic!("В контрольной кампании не найдена вторая строка этапа {n}");
+    panic!("В контрольной кампании не найдена часть этапа {n}");
 }
 
 fn unlock_forge(mut s: State) -> State {
@@ -97,22 +100,44 @@ fn две_копии_одного_кольца_не_должны_считать�
 }
 
 #[test]
-fn только_вторая_строка_повторов_второй_главы_должна_давать_части() {
+fn части_должны_выпадать_только_на_целевых_повторах_второй_и_третьей_глав() {
     let mut parts = Vec::new();
     for n in 1..=END {
         for (i, row) in stage(n).drops().enumerate() {
             if let Some(part) = row.source.part() {
-                assert_eq!((i, row.first_pct, row.repeat_pct), (1, 0, 30));
+                assert_eq!(
+                    (i, row.first_pct, row.repeat_pct),
+                    (
+                        usize::from(stage(n).boss()),
+                        0,
+                        if matches!(n, 85 | 95 | 105) { 20 } else { 30 }
+                    )
+                );
                 assert_eq!(part.stage(), n);
                 assert!(part.accepts(row.spec));
-                assert_eq!(part.mate().unwrap().mate(), Some(part));
+                assert_eq!(part.slot(), row.spec.def.slot());
+                if stage(n).boss() {
+                    assert_eq!(part.mate().unwrap().mate(), Some(part));
+                }
                 parts.push((part.code(), n));
             } else {
                 assert_eq!(row.source, Source::Route);
             }
         }
     }
-    assert_eq!(parts, [(1, 50), (2, 60), (9, 70), (10, 80)]);
+    assert_eq!(
+        parts,
+        [
+            (1, 50),
+            (2, 60),
+            (9, 70),
+            (10, 80),
+            (3, 85),
+            (4, 95),
+            (11, 105),
+            (12, 115)
+        ]
+    );
 }
 
 #[test]
@@ -264,8 +289,8 @@ fn история_должна_сохраниться_после_разбора_
 
 #[test]
 fn подсказка_должна_совпасть_с_действующим_бонусом_полной_пары() {
-    for pair in [[50, 60], [70, 80]] {
-        let mut s = cleared(80);
+    for pair in [[50, 60], [70, 80], [50, 95], [85, 95], [105, 115]] {
+        let mut s = cleared(115);
         for n in pair {
             let id = find(&mut s, n);
             s.inventory.equip(FOUNDER, id).unwrap();
@@ -281,7 +306,7 @@ fn подсказка_должна_совпасть_с_действующим_б
             assert_eq!(i.pair_bonus(), Some(bonus));
         }
     }
-    assert_eq!(Part(3).pair_bonus(), None);
+    assert_eq!(Part(5).pair_bonus(), None);
 }
 
 #[test]
@@ -331,4 +356,204 @@ fn заточка_не_должна_изменить_состав_пары() {
     let after = power(&s);
     assert_eq!(before.collection(), after.collection());
     assert_eq!(before.basic(1, false) + 1, after.basic(1, false));
+}
+
+#[test]
+fn допуск_должен_совпасть_с_восемью_кодами_без_старших_частей() {
+    assert_eq!(active_mask(), 0x0f0f);
+    assert_eq!(Part::new(0), None);
+    assert_eq!(Part::new(49), None);
+    for code in 1..=48 {
+        let part = Part::new(code).unwrap();
+        let issued = matches!(code, 1..=4 | 9..=12);
+        assert_eq!(part.spec().is_some(), issued);
+        assert_eq!(part.threshold_bonus(4).is_some(), issued);
+        assert_eq!(part.threshold_bonus(6), None);
+    }
+    assert_eq!(
+        Part(3).active_family().map(Part::code).collect::<Vec<_>>(),
+        [1, 2, 3, 4]
+    );
+    assert_eq!(
+        Part(12).active_family().map(Part::code).collect::<Vec<_>>(),
+        [9, 10, 11, 12]
+    );
+}
+
+#[test]
+fn код_оружия_не_должен_принимать_другой_вид_базу_или_свойство() {
+    let code = Part(3);
+    let valid = stage(85).drops().next().unwrap().spec;
+    for spec in [
+        ItemSpec {
+            def: ItemDef::StarterBlade,
+            ..valid
+        },
+        ItemSpec {
+            def: ItemDef::LegacyBlade,
+            ..valid
+        },
+        ItemSpec { base: 8, ..valid },
+        ItemSpec {
+            quality: Quality::Blue,
+            ..valid
+        },
+        ItemSpec {
+            property: Some(crate::inventory::Property::Group(3)),
+            ..valid
+        },
+    ] {
+        assert_eq!(
+            Item::restore(
+                IssuedItem {
+                    id: ItemId::new(7).unwrap(),
+                    spec,
+                    source: Source::Collection(code.code())
+                },
+                0,
+                false
+            ),
+            Err(InventoryError::InvalidItem)
+        );
+    }
+}
+
+#[test]
+fn разбор_не_должен_разрешать_открытие_до_первого_успешного_повтора() {
+    let mut s = cleared(85);
+    for _ in 2..=17 {
+        s.earn_road(stage(85)).unwrap();
+    }
+    // У кампании 1 ключ новой строки срабатывает на победе 18.
+    assert_eq!(s.inventory.found_parts(), 0);
+    let row = stage(85).drops().next().unwrap();
+    let id = s.inventory.issue_from(row.spec, row.source).unwrap().id;
+    assert!(s.validate().is_err());
+    s.inventory.remove_from_storage(id).unwrap();
+    assert!(s.validate().is_err());
+    // Нельзя покрыть разобранный первый ID и новый экземпляр одним броском.
+    s.earn_road(stage(85)).unwrap();
+    assert!(s.validate().is_err());
+}
+
+#[test]
+fn замена_в_одной_четвёрке_должна_снять_только_её_второй_бонус() {
+    let mut s = cleared(115);
+    for n in [50, 60, 70, 80, 85, 95, 105, 115] {
+        let id = find(&mut s, n);
+        s.inventory.equip(FOUNDER, id).unwrap();
+    }
+    s.finish_road_change().unwrap();
+    let current = power(&s);
+    assert_eq!(current.collection().counts, [4, 4, 0, 0, 0, 0]);
+    assert_eq!(
+        current.collection().bonus,
+        Bonus {
+            single: 9,
+            group: 0,
+            health: 7
+        }
+    );
+    let duplicate = find(&mut s, 85);
+    let same = current
+        .compare_item(s.inventory.item(duplicate).unwrap())
+        .unwrap();
+    assert_eq!(same.after.collection(), current.collection());
+    for (n, delta_hit, delta_hp) in [(85, 0, -4), (105, -4, 0)] {
+        let plain = s
+            .inventory
+            .issue(stage(n).drops().next().unwrap().spec)
+            .unwrap();
+        let trial = current
+            .compare_item(s.inventory.item(plain.id).unwrap())
+            .unwrap();
+        assert_eq!(trial.attack().delta, 0);
+        assert_eq!(trial.basic(1, false).delta, delta_hit);
+        assert_eq!(trial.basic(2, false).delta, 0);
+        assert_eq!(trial.start_hp(30).delta, delta_hp);
+        let mut after = s.clone();
+        after.inventory.equip(FOUNDER, plain.id).unwrap();
+        assert_eq!(trial.after, power(&after));
+    }
+}
+
+#[test]
+fn разбор_четырёх_вещей_должен_дать_металл_один_раз_и_сохранить_историю() {
+    let mut s = unlock_forge(cleared(115));
+    let before = s.treasury.balance().metal;
+    let ids = [85, 95, 105, 115].map(|n| find(&mut s, n));
+    s.finish_road_change().unwrap();
+    assert_eq!(s.treasury.balance().metal, before);
+    let review = Review::new(&s, &ids).unwrap();
+    let spent = s
+        .apply(s.revision, Command::Salvage(Box::new(review)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(spent.treasury.balance().metal, before + 4);
+    assert_eq!(spent.inventory.found_parts(), 0x0c0c);
+    assert_eq!(spent.inventory.first_part(), Some(ids[0]));
+    assert!(Review::new(&spent, &ids).is_err());
+    spent.validate().unwrap();
+}
+
+#[test]
+fn восстановление_первой_части_в_исходном_месте_должно_сохранять_расширенный_формат() {
+    use crate::inventory::Inventory;
+    for n in [85, 95, 105] {
+        let mut bag = Inventory::new(FOUNDER);
+        let row = stage(n).drops().next().unwrap();
+        let id = bag.issue_from(row.spec, row.source).unwrap().id;
+        assert!(bag.extended());
+        let restored = Inventory::restore(
+            id,
+            bag.heroes().map(|(hero, gear)| (hero, gear.clone())),
+            bag.storage().to_vec(),
+        )
+        .unwrap();
+        assert_eq!(restored, bag);
+    }
+}
+
+#[test]
+fn маска_без_живых_экземпляров_не_должна_разрешать_будущие_открытия() {
+    let mut s = cleared(END);
+    let id = s
+        .inventory
+        .issue(stage(85).drops().next().unwrap().spec)
+        .unwrap()
+        .id;
+    s.inventory.remove_from_storage(id).unwrap();
+    // В каждом случае требуем ровно один ID, чтобы исключить отказ по числу вещей.
+    for bit in 0..64 {
+        let mut bag = s.inventory.clone();
+        let allowed = matches!(bit, 0..=3 | 8..=11);
+        assert_eq!(bag.restore_first_part(id, 1_u64 << bit).is_ok(), allowed);
+    }
+}
+
+#[test]
+fn сумма_одной_семьи_должна_включать_только_её_достигнутые_пороги() {
+    let both = Summary::from_parts(active());
+    assert_eq!(
+        both.family_bonus(1),
+        Bonus {
+            single: 5,
+            group: 0,
+            health: 4
+        }
+    );
+    assert_eq!(
+        both.family_bonus(2),
+        Bonus {
+            single: 4,
+            group: 0,
+            health: 3
+        }
+    );
+    for family in [0, 3, 7, 255] {
+        assert_eq!(both.family_bonus(family), Bonus::default());
+    }
+    let partial = Summary::from_parts([Part(1), Part(3), Part(4), Part(10)].into_iter());
+    assert_eq!(partial.family_bonus(1), Part(4).pair_bonus().unwrap());
+    assert_eq!(partial.family_bonus(2), Bonus::default());
 }

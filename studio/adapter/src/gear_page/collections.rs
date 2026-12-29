@@ -13,8 +13,25 @@ use serde_json::{Value, json};
 #[cfg(test)]
 mod tests;
 
-pub(crate) fn bonus(value: Bonus) -> Value {
+fn bonus(value: Bonus) -> Value {
     json!({"single":value.single,"group":value.group,"health":value.health})
+}
+
+fn thresholds(part: Part) -> impl Iterator<Item = (u8, Bonus)> {
+    [2, 4]
+        .into_iter()
+        .filter_map(move |count| part.threshold_bonus(count).map(|extra| (count, extra)))
+}
+
+pub(crate) fn effects(row: &mut Value, part: Part) {
+    if let Some(pair) = part.pair_bonus() {
+        row["pair_bonus"] = bonus(pair);
+    }
+    row["thresholds"] = Value::Array(
+        thresholds(part)
+            .map(|(count, extra)| json!({"count":count, "bonus":bonus(extra)}))
+            .collect(),
+    );
 }
 
 fn summary(stats: &Stats) -> Value {
@@ -33,11 +50,11 @@ fn summary(stats: &Stats) -> Value {
         parts.sort_unstable();
         parts.dedup();
         let worn: Vec<_> = parts.iter().copied().map(part_view).collect();
-        let mut row = json!({"family":i+1, "name":worn[0]["name"], "count":count,
-            "worn":worn, "missing":[]});
-        if let [part] = parts.as_slice()
-            && let Some(next) = part.pair_bonus()
-        {
+        let family = parts[0].family();
+        let mut row = json!({"family":family, "name":worn[0]["name"], "count":count,
+            "bonus":bonus(equipped.family_bonus(family)), "worn":worn, "missing":[]});
+        if let Some((threshold, next)) = thresholds(parts[0]).find(|&(n, _)| n > count) {
+            row["next_threshold"] = threshold.into();
             row["next_bonus"] = bonus(next);
         }
         families.push(row);
@@ -45,19 +62,39 @@ fn summary(stats: &Stats) -> Value {
     json!({"bonus":bonus(equipped.bonus),"families":families})
 }
 
-// В карточке вещи нет состояния глав. Только у владельца страницы
-// можно открыть источник второй части. Исходим из уже надетой части.
+fn source(part: Part, road: &Road) -> Option<Value> {
+    let stage = Stage::new(part.stage()).ok()?;
+    if !road.permits(stage) {
+        return None;
+    }
+    let drop = stage.drops().find(|d| d.source.part() == Some(part))?;
+    let mut entry = part_view(part);
+    entry["first_pct"] = drop.first_pct.into();
+    entry["repeat_pct"] = drop.repeat_pct.into();
+    Some(entry)
+}
+
+// Только у владельца страницы есть состояние глав. У каждой стороны
+// примерки свой список надетых частей и, следовательно, свой список источников.
 fn sources(view: &mut Value, road: &Road) {
     for row in view["families"].as_array_mut().into_iter().flatten() {
-        if row.get("next_bonus").is_some()
-            && let Some(code) = row["worn"][0]["code"]
-                .as_u64()
-                .and_then(|n| u8::try_from(n).ok())
-            && let Some(mate) = Part::new(code).and_then(Part::mate)
-            && Stage::new(mate.stage()).is_ok_and(|stage| road.permits(stage))
-        {
-            row["missing"] = json!([part_view(mate)]);
-        }
+        let Some(worn) = row["worn"].as_array() else {
+            continue;
+        };
+        let Some(part) = worn
+            .first()
+            .and_then(|item| item["code"].as_u64())
+            .and_then(|n| u8::try_from(n).ok())
+            .and_then(Part::new)
+        else {
+            continue;
+        };
+        row["missing"] = Value::Array(
+            part.active_family()
+                .filter(|p| !worn.iter().any(|item| item["code"] == p.code()))
+                .filter_map(|p| source(p, road))
+                .collect(),
+        );
     }
 }
 
@@ -89,8 +126,8 @@ fn reveal_change(row: &mut Value, road: &Road) {
 }
 
 pub(crate) fn reveal(row: &mut Value, item: &Item, road: &Road) {
-    if let Some(pair) = item.part().and_then(Part::pair_bonus) {
-        row["pair_bonus"] = bonus(pair);
+    if let Some(part) = item.part() {
+        effects(row, part);
     }
     reveal_change(row, road);
     if let Some(rings) = row

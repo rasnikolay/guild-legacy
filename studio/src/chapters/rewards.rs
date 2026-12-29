@@ -1,5 +1,6 @@
 //! Таблица рубежа одна для карты и выдачи. Повтор проверяет каждую строку отдельно.
 use super::{INVALID, Stage};
+use crate::collections::part_at;
 use crate::inventory::{Inventory, IssuedItem, ItemDef, ItemSpec, Property, Quality, Source};
 use std::num::NonZeroU128;
 
@@ -20,6 +21,7 @@ enum Line {
     Main = 1,
     Spare = 2,
     Other = 3,
+    Collection = 4,
 }
 
 #[derive(Clone, Copy)]
@@ -33,8 +35,35 @@ pub struct Drop {
 
 impl Stage {
     pub fn drops(self) -> impl Iterator<Item = Drop> {
-        self.boss().then(|| table(self)).into_iter().flatten()
+        let milestone = self.boss().then(|| table(self)).into_iter().flatten();
+        milestone.chain(collection_row(self))
     }
+}
+
+// Шансы для карты, выдачи и проверки старых побед. После выпуска
+// менять только вместе с версией правил для ранее выданных экземпляров.
+const SPARE_PCT: u8 = 30;
+
+fn collection_pct(stage: Stage) -> Option<u8> {
+    match stage.number() {
+        85 | 95 | 105 => Some(20),
+        115 => Some(30),
+        _ => None,
+    }
+}
+
+// Отдельная вылазка III. Не меняет обычные рубежи, первую награду
+// и счётчик повторов, в том числе у старых кампаний.
+fn collection_row(stage: Stage) -> Option<Drop> {
+    let repeat_pct = collection_pct(stage)?;
+    let part = part_at(stage.number())?;
+    Some(Drop {
+        line: Line::Collection,
+        source: Source::Collection(part.code()),
+        spec: part.spec()?,
+        first_pct: 0,
+        repeat_pct,
+    })
 }
 
 // Только третья строка. Условия и база принадлежат описанию вещи с момента
@@ -114,10 +143,11 @@ fn table(stage: Stage) -> [Drop; 3] {
         },
         Drop {
             line: Line::Spare,
-            source: crate::collections::spare_source(stage.number()),
+            source: part_at(stage.number())
+                .map_or(Source::Route, |part| Source::Collection(part.code())),
             spec: side(main),
             first_pct: 0,
-            repeat_pct: 30,
+            repeat_pct: SPARE_PCT,
         },
         Drop {
             line: Line::Other,
@@ -162,13 +192,19 @@ impl Stage {
     // Граница для уже выданных экземпляров. Фиксируем ключ и шанс версии
     // выдачи, независимо от будущей таблицы. Старый профиль мог получить
     // обычные вещи за любой префикс побед, поэтому проверяем только минимум.
-    pub(crate) fn enough_spares(self, campaign: NonZeroU128, wins: u32, need: usize) -> bool {
+    pub(crate) fn part_draws(self, campaign: NonZeroU128, wins: u32, limit: usize) -> usize {
+        let (line, pct) = if self.chapter() == 2 {
+            (Line::Spare, SPARE_PCT)
+        } else if let Some(pct) = collection_pct(self) {
+            (Line::Collection, pct)
+        } else {
+            return 0;
+        };
         (2..=wins)
             .rev()
-            .filter(|&win| repeat_awarded(campaign, self, win, Line::Spare, 30))
-            .take(need)
+            .filter(|&win| repeat_awarded(campaign, self, win, line, pct))
+            .take(limit)
             .count()
-            == need
     }
 }
 

@@ -9,6 +9,8 @@ use guild_systems::{
 };
 use tempfile::TempDir;
 
+mod thresholds;
+
 fn stage(n: u8) -> Stage {
     Stage::new(n).unwrap()
 }
@@ -60,6 +62,17 @@ fn current(s: &State) -> Stats {
     stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress)
 }
 
+fn expected_source(part: Part) -> Value {
+    let reward = stage(part.stage())
+        .drops()
+        .find(|r| r.source.part() == Some(part))
+        .unwrap();
+    let mut value = gear::part_view(part);
+    value["first_pct"] = json!(reward.first_pct);
+    value["repeat_pct"] = json!(reward.repeat_pct);
+    value
+}
+
 #[test]
 fn прогноз_должен_показать_метку_только_на_доступном_этапе_без_выдачи() {
     let s = cleared(49);
@@ -84,6 +97,7 @@ fn прогноз_должен_показать_метку_только_на_д�
                 } else {
                     assert!(item.get("part").is_none());
                     assert!(item.get("pair_bonus").is_none());
+                    assert!(item.get("thresholds").is_none());
                 }
             }
         }
@@ -95,38 +109,50 @@ fn прогноз_должен_показать_метку_только_на_д�
 
 #[test]
 fn серия_должна_вернуть_всю_выдачу_по_порядку_с_номерами_побед_и_экземпляров() {
-    let mut s = cleared(80);
-    for _ in 0..8 {
+    assert!(check_series(cleared(80), 50) > 0);
+}
+
+fn check_series(mut s: State, n: u8) -> usize {
+    for _ in 0..s.trails.chapters.limit() {
         s.train_road(0).unwrap();
     }
     s.finish_road_change().unwrap();
     let (dir, mut game) = open(&s);
     let v = request(&mut game, json!({"op":"chapters"}));
     let order =
-        json!({"op":"chapter","key":v["key"],"order":{"kind":"repeat","stage":50,"count":5}});
+        json!({"op":"chapter","key":v["key"],"order":{"kind":"repeat","stage":n,"count":5}});
     let done = request(&mut game, order.clone());
     let receipt = &done["receipt"];
     assert_eq!(receipt["wins"], 5);
     let actual = receipt["loot"].as_array().unwrap();
     let mut expected = Vec::new();
     for _ in 0..5 {
-        let reward = s.earn_road_with_loot(stage(50)).unwrap();
+        let reward = s.earn_road_with_loot(stage(n)).unwrap();
         for grant in reward.items {
             expected.push((reward.win, grant));
         }
     }
-    assert!(expected.iter().any(|(_, g)| g.source.part().is_some()));
+    let marked = expected
+        .iter()
+        .filter(|(_, g)| g.source.part().is_some())
+        .count();
     assert_eq!(actual.len(), expected.len());
     for (row, (win, grant)) in actual.iter().zip(expected) {
         assert_eq!(row["win"], win);
-        assert_eq!(row["stage"], 50);
+        assert_eq!(row["stage"], n);
         assert_eq!(row["item_id"], grant.id.get().to_string());
         assert_eq!(
             row["item"].get("part").cloned(),
             grant.source.part().map(gear::part_view)
         );
-        if grant.source.part().is_some() {
-            assert_eq!(row["item"], v["entries"][49]["drops"][1]["item"]);
+        if let Some(part) = grant.source.part() {
+            let forecast = v["entries"][usize::from(n - 1)]["drops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["item"]["part"]["code"] == part.code())
+                .unwrap();
+            assert_eq!(row["item"], forecast["item"]);
         }
     }
     assert_eq!(game.request(order)["ok"], false);
@@ -138,6 +164,7 @@ fn серия_должна_вернуть_всю_выдачу_по_порядк�
         .unwrap()
         .unwrap();
     assert_eq!(stored.inventory, s.inventory);
+    marked
 }
 
 #[test]
@@ -165,7 +192,7 @@ fn подсказка_не_должна_открывать_источник_вт
     let shown = read(&s);
     assert_eq!(
         shown["families"][0]["missing"],
-        json!([gear::part_view(part.mate().unwrap())])
+        json!([expected_source(part.mate().unwrap())])
     );
     assert_eq!(shown["bonus"], early["bonus"]);
 }
@@ -214,7 +241,7 @@ fn обычная_вещь_вместо_части_пары_должна_пок�
     assert_eq!(change["after"]["bonus"], bonus(Bonus::default()));
     assert_eq!(
         change["after"]["families"][0]["missing"],
-        json!([gear::part_view(part)])
+        json!([expected_source(part)])
     );
     let mut equipped = s.clone();
     equipped.inventory.equip(FOUNDER, ordinary).unwrap();
@@ -282,7 +309,9 @@ fn примерка_второй_части_должна_учитывать_пр
         change["before"]["families"][0]["next_bonus"],
         change["after"]["bonus"]
     );
-    assert!(change["after"]["families"][0].get("next_bonus").is_none());
+    assert_eq!(change["before"]["families"][0]["next_threshold"], 2);
+    assert_eq!(change["after"]["families"][0]["next_threshold"], 4);
+    assert_eq!(change["after"]["families"][0]["missing"], json!([]));
     s.inventory.equip(FOUNDER, id).unwrap();
     let actual = current(&s);
     assert!(actual.collection().bonus.health > 0);
@@ -292,13 +321,13 @@ fn примерка_второй_части_должна_учитывать_пр
 
 #[test]
 fn сводка_глав_и_снаряжения_должна_следовать_выбранному_герою() {
-    let mut s = cleared(80);
+    let mut s = cleared(120);
     let ally = HeroId::new(2).unwrap();
     s = s
         .apply(s.revision, Command::Company(Change::Join(ally)))
         .unwrap()
         .unwrap();
-    for n in [50, 60] {
+    for n in [50, 60, 85, 95] {
         let id = receive(&mut s, n);
         s.inventory.equip(ally, id).unwrap();
     }
@@ -313,7 +342,13 @@ fn сводка_глав_и_снаряжения_должна_следовать
     let gear = request(&mut game, json!({"op":"gear"}));
     assert_eq!(chapters["collection"], gear["collection"]);
     assert_eq!(chapters["collection"]["hero_id"], "2");
-    assert_eq!(chapters["collection"]["families"][0]["count"], 2);
+    assert_eq!(chapters["collection"]["families"][0]["count"], 4);
+    assert_eq!(chapters["collection"]["families"][0]["missing"], json!([]));
+    let back = request(
+        &mut game,
+        json!({"op":"select_hero","id":"1","page":"gear"}),
+    );
+    assert_eq!(back["collection"], founder["collection"]);
 }
 
 #[test]
@@ -336,4 +371,11 @@ fn надетая_часть_должна_показывать_ценность_
         expected
     );
     assert_eq!(row(&bag["rows"], item.id())["pair_bonus"], expected);
+    let worn = &gear["slots"][Slot::Offhand as usize]["worn"];
+    assert_eq!(
+        worn["thresholds"],
+        row(&bag["rows"], item.id())["thresholds"]
+    );
+    assert_eq!(worn["thresholds"][0]["bonus"], expected);
+    assert_eq!(worn["thresholds"][1]["count"], 4);
 }

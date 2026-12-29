@@ -525,7 +525,8 @@ impl Inventory {
                 return Err(InventoryError::DuplicateItem);
             }
         }
-        let extended = inventory.items().any(|item| item.slot() > Slot::Boots);
+        // Метка требует v8 даже при одном клинке и четырёх исходных местах.
+        let extended = first.is_some() || inventory.items().any(|item| item.slot() > Slot::Boots);
         inventory.extended = extended;
         inventory.first_part = first;
         inventory.found_parts = found;
@@ -727,7 +728,7 @@ impl Inventory {
             self.first_part.get_or_insert(item.id());
             self.found_parts |= part.bit();
         }
-        self.extended |= item.slot() > Slot::Boots;
+        self.extended |= self.first_part.is_some() || item.slot() > Slot::Boots;
         self.storage.push(item);
         self.last_item_id = issued.id;
         Ok(issued)

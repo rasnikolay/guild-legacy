@@ -140,7 +140,7 @@ fn прогноз_и_находка_должны_совпадать_со_сра�
     let mut slots = std::collections::BTreeSet::new();
     for n in (10..=END).step_by(10) {
         let stage = Stage::new(n).unwrap();
-        let view = entry(stage);
+        let view = collections::entry(stage, &s.trails.chapters);
         for (i, drop) in stage.drops().enumerate() {
             let grant = s.inventory.issue(drop.spec).unwrap();
             let item = s.inventory.item(grant.id).unwrap();
@@ -341,7 +341,7 @@ fn прежняя_вещь_должна_остаться_в_сумке_рядо�
         .unwrap();
     old.finish_road_change().unwrap();
     let (dir, mut session) = open(&old);
-    let forecast = entry(stage);
+    let forecast = collections::entry(stage, &old.trails.chapters);
     let receipt = repeat(&mut session, 1);
     let new = &receipt["loot"][2];
     let mut back = Session::open(dir.path()).unwrap();
