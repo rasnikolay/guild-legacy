@@ -158,7 +158,7 @@ fn прерванная_вылазка_не_должна_начислить_на
 
 #[test]
 fn нехватка_места_должна_отложить_попытку_до_разгрузки_без_потери_минуты() {
-    use guild_systems::{inventory::Inventory, salvage::Review};
+    use guild_systems::salvage::Review;
     let mut s = ready();
     s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
     for _ in 0..guild_systems::campaign::ENCOUNTERS {
@@ -182,21 +182,7 @@ fn нехватка_места_должна_отложить_попытку_до
     )
     .unwrap();
     let due = s.trails.chapters.farms[0].next_at_ms;
-    let count = (guild_profiles::MAX_BYTES - crate::wire::encode(&s).unwrap().len() - 1024) / 32;
-    let old = Inventory::migrate(
-        FOUNDER,
-        (1, 3),
-        (0..count as u64).map(|i| (u64::MAX - i, u32::MAX)),
-    )
-    .unwrap();
-    let mut stock = s.inventory.storage().to_vec();
-    stock.extend_from_slice(old.storage());
-    s.inventory = Inventory::restore(
-        old.last_item_id(),
-        s.inventory.heroes().map(|(h, e)| (h, e.clone())),
-        stock,
-    )
-    .unwrap();
+    let old = fill_to_limit(&mut s);
     let (dir, mut game) = open(&s);
     assert!(!game.settle_farms(due).unwrap());
     assert_eq!(game.state, s);
@@ -308,4 +294,73 @@ fn повторный_вход_должен_оплатить_тринадцат�
     assert!(!game.settle_farms(due - 1).unwrap());
     assert!(!game.settle_farms(due).unwrap());
     assert_eq!(game.state.trails.chapters.farms[0].attempts, 13);
+}
+
+fn fill_to_limit(s: &mut State) -> guild_systems::inventory::Inventory {
+    use guild_systems::inventory::Inventory;
+    let count = (guild_profiles::MAX_BYTES - crate::wire::encode(s).unwrap().len() - 1024) / 32;
+    let old = Inventory::migrate(
+        FOUNDER,
+        (1, 3),
+        (0..count as u64).map(|i| (u64::MAX - i, u32::MAX)),
+    )
+    .unwrap();
+    let mut stock = s.inventory.storage().to_vec();
+    stock.extend_from_slice(old.storage());
+    s.inventory = Inventory::restore(
+        old.last_item_id(),
+        s.inventory.heroes().map(|(h, e)| (h, e.clone())),
+        stock,
+    )
+    .unwrap();
+
+    old
+}
+
+#[test]
+fn заполненный_профиль_без_разбора_не_должен_принимать_назначение() {
+    let mut s = ready();
+    fill_to_limit(&mut s);
+    assert!(!s.treasury.progress().forge_unlocked());
+    let (dir, mut game) = open(&s);
+    let response = send(
+        &mut game,
+        json!({"kind":"farm","stage":1,"slots":[1,0,0,0,0],"confirmed":false}),
+    );
+    assert_eq!(response["ok"], false);
+    assert!(game.state.trails.chapters.farms.is_empty());
+    assert_eq!(Session::open(dir.path()).unwrap().state, s);
+}
+
+#[test]
+fn прежняя_заполненная_запись_не_должна_терять_наступивший_срок() {
+    let mut s = ready();
+    super::super::farms::start(
+        &mut s,
+        Stage::new(1).unwrap(),
+        [Some(FOUNDER), None, None, None, None],
+        100,
+    )
+    .unwrap();
+    let due = s.trails.chapters.farms[0].next_at_ms;
+    let old = fill_to_limit(&mut s);
+    let bytes = crate::wire::encode(&s).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("old.glstudio");
+    crate::transfer::export_new(&path, &s).unwrap();
+    let (imported, _) = crate::transfer::preview(&path).unwrap();
+    let (dir, mut game) = open(&imported);
+    assert!(!game.settle_farms(due).unwrap());
+    assert!(game.live.farm_hold);
+    assert!(!game.settle_farms(due).unwrap());
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+    assert!(guild_systems::salvage::Review::new(&game.state, &[old.storage()[0].id()]).is_err());
+    assert_eq!(
+        send(&mut game, json!({"kind":"stop_farm","hero":1}))["ok"],
+        false
+    );
+    assert_eq!(
+        crate::wire::encode(&Session::open(dir.path()).unwrap().state).unwrap(),
+        bytes
+    );
 }
