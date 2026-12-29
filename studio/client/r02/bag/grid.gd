@@ -7,6 +7,40 @@ const HIT := UI.HIT
 const LABEL := 24
 
 
+# Только свечение от указателя меняется со временем. Этот узел не участвует
+# в раскладке и вводе, а между переходами не получает кадры.
+class Hover extends Node:
+	var heat := 0.0
+	var _target := 0.0
+	var _bag: Control
+	var _button: Button
+
+	func _init(bag: Control, button: Button) -> void:
+		name = "Hover"
+		_bag = bag
+		_button = button
+		set_process(false)
+		_button.visibility_changed.connect(_visibility)
+
+	func _visibility() -> void:
+		refresh(_button.is_hovered())
+
+	func refresh(over: bool) -> void:
+		var shown := _button.is_visible_in_tree() and not _button.disabled
+		_target = 1.0 if shown and over else 0.0
+		if not shown or _bag._reduced_motion:
+			heat = _target
+			_button.queue_redraw()
+		set_process(heat != _target)
+
+	func _process(delta: float) -> void:
+		heat = _target if _bag._reduced_motion else move_toward(heat, _target, delta / 0.14)
+		if is_equal_approx(heat, _target):
+			heat = _target
+			set_process(false)
+		_button.queue_redraw()
+
+
 static func prepare(bag, width: int, height: int) -> void:
 	var list: GridContainer = bag._list
 	var tiles: bool = bag._tiles()
@@ -36,6 +70,8 @@ static func row(bag, line: Panel) -> void:
 	var title: Label = inspect.get_node("Title")
 	var owner: Label = inspect.get_node("Caption")
 	inspect.get_node("Stat").hide()
+	if not inspect.has_node("Hover"):
+		inspect.add_child(Hover.new(bag, inspect), false, Node.INTERNAL_MODE_BACK)
 	if not inspect.has_meta("numbered"):
 		var title_name := _name(item)
 		inspect.set_meta("numbered", bag._filtered.any(func(other):
@@ -99,8 +135,12 @@ static func targets(bag, line: Panel) -> void:
 
 static func paint(_bag, line: Panel, active: bool, over: bool) -> void:
 	var inspect: Button = line.get_node("Inspect")
+	# При возврате из партии фокус может покинуть ещё старую строку.
+	var hover := inspect.get_node_or_null("Hover") as Hover
+	if hover == null: return
 	inspect.set_meta("active", active)
-	inspect.set_meta("over", over)
+	# При уходе клавиатурного фокуса курсор может оставаться над вещью.
+	hover.refresh(over or inspect.is_hovered())
 	inspect.get_node("Title").add_theme_color_override("font_color", Finish.GOLD if active else UI.TITLE)
 	inspect.queue_redraw()
 
@@ -112,15 +152,18 @@ static func icon(_bag, button: Button, item: Dictionary) -> void:
 	var tone := art.tint(item)
 	var focus := button.has_focus()
 	var active: bool = button.get_meta("active", false)
-	var hot: bool = button.get_meta("over", false)
+	var hover: Hover = button.get_node("Hover")
+	var hot := smoothstep(0.0, 1.0, hover.heat)
 	var radius := area.size.x * 0.5
-	Finish.socket(button, area.get_center(), radius, tone)
-	if active or hot or focus:
-		var edge := UI.FOCUS if focus else Color(Finish.GOLD, 0.9 if active else 0.5)
+	if active or focus or hot > 0.0:
+		var edge := UI.FOCUS if focus else Color(Finish.GOLD, 0.95 if active else 0.72 * hot)
 		var ring := UI.curved_box(Color.TRANSPARENT, edge, mini(16, roundi(radius*0.3)) + 4, 2 if focus else 1)
+		ring.draw_center = false
 		ring.set_corner_radius(CORNER_TOP_RIGHT, 8)
 		ring.set_corner_radius(CORNER_BOTTOM_LEFT, 8)
-		ring.shadow_color = Color(Finish.GOLD, 0.28 if active else 0.14)
+		ring.shadow_color = Color(Finish.GOLD, (0.18 if active or focus else 0.0) + 0.14 * hot)
 		ring.shadow_size = 6
 		button.draw_style_box(ring, area.grow(4))
+	# Оправа перекрывает внутреннюю часть тени, сохраняя глубину под рисунком.
+	Finish.socket(button, area.get_center(), radius, tone.lerp(UI.FOCUS, 0.36 * hot))
 	art.tile(area.get_center(), int(item.slot), item, radius - 4)

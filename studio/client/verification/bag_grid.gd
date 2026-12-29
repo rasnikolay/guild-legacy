@@ -8,7 +8,14 @@ func _frames() -> void:
 	for i in 5: await process_frame
 
 
-func _click(button: Button) -> void:
+func _point(button: Button) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = root.get_final_transform() * button.get_global_rect().get_center()
+	event.global_position = event.position
+	root.push_input(event, false)
+
+
+func _press_mouse(button: Button) -> void:
 	var point := root.get_final_transform() * button.get_global_rect().get_center()
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
@@ -17,6 +24,10 @@ func _click(button: Button) -> void:
 		event.position = point
 		event.global_position = point
 		root.push_input(event, false)
+
+
+func _click(button: Button) -> void:
+	_press_mouse(button)
 	await _frames()
 
 
@@ -70,6 +81,65 @@ func _geometry(columns: int) -> void:
 			_expect(hit.size.x >= 39.99 and hit.size.y >= 39.99 and line.get_global_rect().encloses(action.get_global_rect())
 					and not action.get_rect().intersects(button.get_rect()) and not action.accessibility_name.is_empty(),
 					"Молоток должен быть отдельной целью от 40 пикселей")
+
+
+func _hover(button: Button) -> void:
+	var hover: Grid.Hover = button.get_node("Hover")
+	var line: Panel = button.get_parent()
+	var before := button.get_global_rect()
+	var selected := _bag._selected
+	_point(button)
+	_expect(hover.is_processing() and hover.heat == 0.0, "Указатель должен запускать плавную подсветку")
+	hover._process(0.07)
+	_expect(is_equal_approx(hover.heat, 0.5) and _bag._selected == selected and button.get_global_rect() == before,
+			"Через 70 мс подсветка должна пройти половину пути без выбора и изменения цели")
+	_point(_bag._back)
+	hover._process(0.035)
+	_expect(is_equal_approx(hover.heat, 0.25), "При развороте затухание начинается с текущей яркости")
+	_point(button)
+	hover._process(0.105)
+	_expect(is_equal_approx(hover.heat, 1.0) and not hover.is_processing()
+			and line.get_theme_stylebox("panel") is StyleBoxEmpty and button.get_global_rect() == before,
+			"В конце перехода нет обработки кадров и лишней подложки")
+	_point(_bag._back)
+	hover._process(0.07)
+	_expect(is_equal_approx(hover.heat, 0.5), "Угасание занимает те же 140 мс")
+	hover._process(0.07)
+	_expect(hover.heat == 0.0 and not hover.is_processing(), "После ухода указателя обработка должна остановиться")
+
+
+func _motion_off(button: Button) -> void:
+	var hover: Grid.Hover = button.get_node("Hover")
+	_point(button)
+	hover._process(0.05)
+	_bag._reduced_motion = true
+	await _frames()
+	_expect(hover.heat == 1.0 and not hover.is_processing(), "Снижение движения завершает текущий переход")
+	_point(_bag._back)
+	_expect(hover.heat == 0.0 and not hover.is_processing(), "При снижении движения нет затухания")
+	_point(button)
+	_expect(hover.heat == 1.0 and not hover.is_processing(), "При снижении движения наведение мгновенно")
+	_bag._reduced_motion = false
+	_point(_bag._back)
+	hover._process(0.05)
+	_bag._list.hide()
+	_expect(hover.heat == 0.0 and not hover.is_processing(), "Скрытие прекращает подсветку")
+	_bag._list.show()
+	await _frames()
+
+
+func _instant_selection(button: Button) -> void:
+	var hover: Grid.Hover = button.get_node("Hover")
+	_point(button)
+	hover._process(0.07)
+	_press_mouse(button)
+	_expect(button.has_focus() and button.get_meta("active") and _bag._selected == button.get_meta("item")
+			and button.get_parent().get_node("Action").visible and is_equal_approx(hover.heat,0.5),
+			"Фокус, выбор и молоток не должны ждать завершения наведения")
+	_point(_bag._back)
+	await create_timer(0.18).timeout
+	_expect(hover.heat == 0.0 and not hover.is_processing() and button.get_meta("active"),
+			"После затухания выбранная вещь остаётся подсвеченной")
 
 
 func _scrolling() -> void:
@@ -146,7 +216,9 @@ func _check_bag() -> void:
 	_bag.present({"rows":rows, "metal":"7", "surplus_enabled":true, "code":"ready", "message":"", "offer":null})
 	await _frames()
 	var second: Button = _bag._list.get_child(1).get_node("Inspect")
-	await _click(second)
+	_hover(second)
+	await _motion_off(second)
+	await _instant_selection(second)
 	for width in [1280,740]:
 		root.size = Vector2i(width,720)
 		for zoom in [1.0,1.25]:
@@ -167,9 +239,14 @@ func _check_bag() -> void:
 			"Один предмет на второй странице не растягивается на всю ширину")
 	await _click(_bag._prev)
 	var line: Panel = _bag._list.get_child(1)
-	await _click(line.get_node("Inspect"))
-	await _click(line.get_node("Action"))
-	_expect(_calls == [{"op":"salvage_preview", "ids":["8"]}], "Молоток должен запросить только расчёт выбранного номера")
+	var button: Button = line.get_node("Inspect")
+	_point(button)
+	button.get_node("Hover")._process(0.04)
+	_press_mouse(button)
+	_point(line.get_node("Action"))
+	_press_mouse(line.get_node("Action"))
+	_expect(_calls == [{"op":"salvage_preview", "ids":["8"]}],
+			"Молоток должен сразу запросить расчёт выбранного номера даже во время затухания")
 	await _long_ids()
 	if not _failed: print("GL_BAG_GRID_OK")
 	quit(1 if _failed else 0)
