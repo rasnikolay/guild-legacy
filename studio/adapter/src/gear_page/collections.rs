@@ -17,21 +17,19 @@ fn bonus(value: Bonus) -> Value {
     json!({"single":value.single,"group":value.group,"health":value.health})
 }
 
-fn thresholds(part: Part) -> impl Iterator<Item = (u8, Bonus)> {
-    [2, 4]
-        .into_iter()
-        .filter_map(move |count| part.threshold_bonus(count).map(|extra| (count, extra)))
+fn thresholds(part: Part) -> Value {
+    Value::Array(
+        part.thresholds()
+            .map(|(count, extra)| json!({"count":count, "bonus":bonus(extra)}))
+            .collect(),
+    )
 }
 
 pub(crate) fn effects(row: &mut Value, part: Part) {
     if let Some(pair) = part.pair_bonus() {
         row["pair_bonus"] = bonus(pair);
     }
-    row["thresholds"] = Value::Array(
-        thresholds(part)
-            .map(|(count, extra)| json!({"count":count, "bonus":bonus(extra)}))
-            .collect(),
-    );
+    row["thresholds"] = thresholds(part);
 }
 
 fn summary(stats: &Stats) -> Value {
@@ -53,7 +51,10 @@ fn summary(stats: &Stats) -> Value {
         let family = parts[0].family();
         let mut row = json!({"family":family, "name":worn[0]["name"], "count":count,
             "bonus":bonus(equipped.family_bonus(family)), "worn":worn, "missing":[]});
-        if let Some((threshold, next)) = thresholds(parts[0]).find(|&(n, _)| n > count) {
+        if let Some((max, _)) = parts[0].thresholds().last() {
+            row["max_threshold"] = max.into();
+        }
+        if let Some((threshold, next)) = parts[0].thresholds().find(|&(n, _)| n > count) {
             row["next_threshold"] = threshold.into();
             row["next_bonus"] = bonus(next);
         }

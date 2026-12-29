@@ -125,6 +125,13 @@ impl Part {
         self.threshold_bonus(2)
     }
 
+    /// Введённые пороги семьи и прибавка каждого из них, по возрастанию.
+    pub fn thresholds(self) -> impl Iterator<Item = (u8, Bonus)> {
+        [2, 4, 6, 8]
+            .into_iter()
+            .filter_map(move |n| self.threshold_bonus(n).map(|extra| (n, extra)))
+    }
+
     /// Только прибавка порога, без эффектов меньших порогов.
     pub fn threshold_bonus(self, threshold: u8) -> Option<Bonus> {
         self.spec()?;

@@ -23,11 +23,13 @@ fn прогноз_вне_рубежа_должен_появляться_толь
             let part = Part::new(code).unwrap();
             assert_eq!(row["item"]["part"], gear::part_view(part));
             assert_eq!(row["item"]["pair_bonus"], bonus(part.pair_bonus().unwrap()));
-            let expected = [2, 4].map(|count| {
-                json!({
-                    "count":count, "bonus":bonus(part.threshold_bonus(count).unwrap())
+            let available = u8::try_from(part.active_family().count()).unwrap();
+            let expected: Vec<_> = (1..=available)
+                .filter_map(|count| {
+                    let extra = part.threshold_bonus(count)?;
+                    Some(json!({"count":count, "bonus":bonus(extra)}))
                 })
-            });
+                .collect();
             assert_eq!(row["item"]["thresholds"], json!(expected));
         }
         let store = Library::open(dir.path()).unwrap().slot("next-1").unwrap();
@@ -105,16 +107,16 @@ fn подсказка_должна_различать_надетые_части_
                 view["collection"]["bonus"],
                 bonus(current(&s).collection().bonus)
             );
-            if i == 3 {
+            let maximum = part.thresholds().last().unwrap().0;
+            assert_eq!(family["max_threshold"], maximum);
+            if let Some((threshold, extra)) =
+                part.thresholds().find(|&(n, _)| usize::from(n) > i + 1)
+            {
+                assert_eq!(family["next_threshold"], threshold);
+                assert_eq!(family["next_bonus"], bonus(extra));
+            } else {
                 assert!(family.get("next_threshold").is_none());
                 assert!(family.get("next_bonus").is_none());
-            } else {
-                let threshold = if i == 0 { 2 } else { 4 };
-                assert_eq!(family["next_threshold"], threshold);
-                assert_eq!(
-                    family["next_bonus"],
-                    bonus(part.threshold_bonus(threshold).unwrap())
-                );
             }
         }
     }
