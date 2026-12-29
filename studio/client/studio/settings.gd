@@ -11,6 +11,7 @@ enum Section { SOUND, CONTROLS, SCREEN }
 const Navigation := preload("res://studio/navigation.gd")
 const Mixer := preload("res://features/sound/mixer.gd")
 const ControlsHelp := preload("controls_help.gd")
+const MOTION_LABEL := "Меньше движения"
 var muted := false
 var _silent_launch := false
 var _config: ConfigFile
@@ -18,6 +19,7 @@ var _ambience: Node
 var _panel := Panel.new()
 var _back := Button.new()
 var _screen := Button.new()
+var _motion: Button
 var _unmute := Button.new()
 var _campaigns := Button.new()
 var _exit := Button.new()
@@ -110,6 +112,12 @@ func _ready() -> void:
 	_button(_screen,"Fullscreen","",9)
 	_screen.toggle_mode = true
 	_screen.toggled.connect(_mode_changed)
+	_motion = Button.new()
+	_button(_motion,"Motion",MOTION_LABEL)
+	_motion.toggle_mode = true
+	_motion.tooltip_text = "Двор и меню"
+	_motion.accessibility_description = _motion.tooltip_text
+	_motion.toggled.connect(_motion_changed)
 	_button(_campaigns,"Campaigns","Сменить кампанию",6)
 	_button(_exit,"Quit","Выйти из игры",7)
 	_campaigns.pressed.connect(campaigns_requested.emit)
@@ -214,6 +222,9 @@ func _row(key: String, caption: String, description: String, index: int) -> void
 
 func setup(config: ConfigFile, ambience: Node, silent: bool) -> void:
 	_config = config
+	var reduced: Variant = config.get_value("window","reduced_motion",false)
+	_motion.set_pressed_no_signal(reduced is bool and reduced)
+	_motion_caption()
 	_ambience = ambience
 	_silent_launch = silent
 	set_muted(silent)
@@ -281,6 +292,18 @@ func _mode_changed(enabled: bool) -> void:
 	fullscreen_requested.emit(enabled)
 
 
+func _motion_caption() -> void:
+	var enabled := _motion.button_pressed
+	_motion.text = MOTION_LABEL + ("  ·  Вкл." if enabled else "  ·  Выкл.")
+	_motion.accessibility_name = MOTION_LABEL + (" · Включено" if enabled else " · Выключено")
+
+
+func _motion_changed(enabled: bool) -> void:
+	_config.set_value("window","reduced_motion",enabled)
+	_motion_caption()
+	changed.emit()
+
+
 func saved(ok: bool) -> void:
 	_saved = ok
 	_message()
@@ -319,6 +342,7 @@ func _select(section: int) -> void:
 	_view.visible = section==Section.SCREEN
 	_resolution.visible = _view.visible
 	_screen.visible = _view.visible
+	_motion.visible = _view.visible
 	_message()
 
 
@@ -390,7 +414,9 @@ func _layout() -> void:
 		var mode := "Во весь экран" if _screen.button_pressed else "В окне"
 		_resolution.text = "%s   ·   %d × %d" % [mode,resolution.x,resolution.y]
 		_place(_resolution,x,y+view_height+30,width,30)
-		_place(_screen,x+width*0.5-128,end-72-banner,256,48)
+		var button_width := minf(256,floorf((width-12)*0.5))
+		_place(_screen,x+width*0.5-6-button_width,end-72-banner,button_width,48)
+		_place(_motion,x+width*0.5+6,end-72-banner,button_width,48)
 	_navigate()
 
 
@@ -409,7 +435,7 @@ func _layout_audio(width: float,height: float) -> void:
 
 
 func _navigate() -> void:
-	Navigation.link([[_back],[_sound,_controls,_display],[_help.search],[_help],[_screen],
+	Navigation.link([[_back],[_sound,_controls,_display],[_help.search],[_help],[_screen,_motion],
 			[_levels.music,_switches.music],[_levels.effects,_switches.effects],[_unmute],[_campaigns,_exit]])
 
 
