@@ -128,6 +128,9 @@ func _inspect(row: Button) -> void:
 
 
 func _restore_preview() -> void:
+	# При удалении сцены mouse_exited приходит уже после отвязки имён %Option.
+	if owner == null:
+		return
 	for row in [%Option0, %Option1]:
 		if row.has_focus() and not row.disabled:
 			_inspect(row)
@@ -170,9 +173,9 @@ func _arrange() -> void:
 	_top = 164 if _compact else 72
 	var col := _split - _left - 18
 	var right := _split + 18
-	_place(%Back, 16, 13, 110, 46, 16)
-	_place(%Title, 146, 8, 164, 56, 25 if _compact else 27)
-	_place(_picker, 322 if _compact else w/2 - 190, 12, 250 if _compact else 380, 48, 17)
+	_place(%Back, 32, 16, 110, 46, 16)
+	_place(%Title, 158, 8, 164, 56, 25 if _compact else 27)
+	_place(_picker, 334 if _compact else w/2 - 190, 16, 238 if _compact else 380, 48, 17)
 	_place(%Treasury, w - 164, 12, 146, 48, 16)
 	_place(%Help, w - 405, 12, 385, 48, 15)
 	%Help.visible = not _picker.visible and %Treasury.text.is_empty()
@@ -205,10 +208,11 @@ func _arrange() -> void:
 		_place(%Hint, right, _top + 222, col, 146, 19)
 	else:
 		_place(%Hint, right, _top + 329, col, 88, 16)
-	_place(%Message, right, 584, col, 57, 14)
-	var half := floorf((col - 14) * 0.45)
-	_place(%Cancel, right, 648, half, 54, 17)
-	_place(%Apply, right + half + 14, 648, col - half - 14, 54, 19)
+	_place(%Message, right, 584, col, 46, 14)
+	var actions := w - 32 - right
+	var half := floorf((actions - 14) * 0.45)
+	_place(%Cancel, right, 634, half, 54, 17)
+	_place(%Apply, right + half + 14, 634, actions - half - 14, 54, 19)
 	queue_redraw()
 
 
@@ -253,7 +257,7 @@ func _identity() -> void:
 		_place(%Role, 10, 427, 306, 32, 18)
 		_place(%HeroLevel, 10, 459, 306, 34, 16)
 		for i in nav.size():
-			_place(nav[i], 12, 508 + i * 70, 302, 62, 18)
+			_place(nav[i], 32, 508 + i * 64, 282, 52, 18)
 	# Используем действующую фигуру и снаряжение из двора. Кадрируем только фон.
 	var factor := _frame.size.y / 280
 	_portrait.scale = Vector2.ONE * factor
