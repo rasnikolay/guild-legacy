@@ -1,0 +1,260 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1248" height="784" viewBox="0 0 1248 784">
+<!-- Марта. Оригинальный рисунок Guild Legacy по эскизу двора.
+     Переносы групп отделяют детали исходной позы для суставной анимации. -->
+<defs>
+ <linearGradient id="gold" x2=".73" y2=".9">
+  <stop stop-color="#fff5c3"/><stop offset=".18" stop-color="#e99d45"/><stop offset=".38" stop-color="#ffe2a2"/><stop offset=".61" stop-color="#8f4a1f"/><stop offset=".86" stop-color="#e7a44d"/><stop offset="1" stop-color="#854229"/>
+ </linearGradient>
+ <linearGradient id="shoe" x2=".78" y2=".06">
+  <stop stop-color="#c3854a"/><stop offset=".23" stop-color="#7e4528"/><stop offset=".64" stop-color="#342023"/><stop offset="1" stop-color="#19131b"/>
+ </linearGradient>
+ <linearGradient id="hide" x2=".34" y2=".94">
+  <stop stop-color="#c67b4a"/><stop offset=".22" stop-color="#86452e"/><stop offset=".51" stop-color="#542923"/><stop offset=".8" stop-color="#382020"/><stop offset="1" stop-color="#241623"/>
+ </linearGradient>
+ <linearGradient id="wine" x2=".88" y2=".32">
+  <stop stop-color="#f8a16b"/><stop offset=".15" stop-color="#bc5050"/><stop offset=".52" stop-color="#7f2a40"/><stop offset=".8" stop-color="#411427"/><stop offset="1" stop-color="#2a1322"/>
+ </linearGradient>
+ <radialGradient id="vest" cx=".28" cy=".2" r=".83">
+  <stop stop-color="#a66041"/><stop offset=".38" stop-color="#63332c"/><stop offset=".84" stop-color="#321c23"/><stop offset="1" stop-color="#211420"/>
+ </radialGradient>
+ <linearGradient id="linen" x2=".98" y2=".07">
+  <stop stop-color="#fff0bc"/><stop offset=".21" stop-color="#d89f66"/><stop offset=".37" stop-color="#a36e48"/>
+  <stop offset=".56" stop-color="#e5b983"/><stop offset=".85" stop-color="#b37549"/><stop offset="1" stop-color="#56322c"/>
+ </linearGradient>
+ <linearGradient id="sleeve" x2=".8" y2=".53">
+  <stop stop-color="#fff7d1"/><stop offset=".24" stop-color="#f9d29b"/><stop offset=".52" stop-color="#c59161"/><stop offset=".77" stop-color="#805033"/><stop offset="1" stop-color="#43232a"/>
+ </linearGradient>
+ <linearGradient id="bandage" x2=".03" y2=".99">
+  <stop stop-color="#fffbe0"/><stop offset=".24" stop-color="#fff0c8"/><stop offset=".65" stop-color="#e3c6a0"/><stop offset="1" stop-color="#9b7253"/>
+ </linearGradient>
+ <linearGradient id="skin" x2=".09" y2=".94">
+  <stop stop-color="#ffce88"/><stop offset=".24" stop-color="#d88748"/><stop offset=".6" stop-color="#a9512b"/><stop offset=".88" stop-color="#74301e"/><stop offset="1" stop-color="#462021"/>
+ </linearGradient>
+ <radialGradient id="face" cx=".5" cy=".27" r=".74">
+  <stop stop-color="#ffe29d"/><stop offset=".41" stop-color="#edaa60"/><stop offset=".77" stop-color="#b35930"/><stop offset="1" stop-color="#6b2c21"/>
+ </radialGradient>
+ <radialGradient id="cheek">
+  <stop stop-color="#d63b23" stop-opacity=".85"/><stop offset="1" stop-color="#df5320" stop-opacity="0"/>
+ </radialGradient>
+ <radialGradient id="curl" cx=".34" cy=".24" r=".76">
+  <stop stop-color="#a36037"/><stop offset=".22" stop-color="#5a2a22"/><stop offset=".58" stop-color="#25161c"/><stop offset="1" stop-color="#100f1a"/>
+ </radialGradient>
+ <radialGradient id="shadow">
+  <stop stop-color="#12101f"/><stop offset=".51" stop-color="#241621" stop-opacity=".83"/><stop offset="1" stop-color="#27151f" stop-opacity="0"/>
+ </radialGradient>
+</defs>
+
+<!-- Подол и нижняя юбка. -->
+<g transform="translate(-640 -430)">
+ <path fill="url(#shoe)" stroke="#2e1820" stroke-width="6" d="M715 558L923 550 950 769Q813 799 688 774Z"/>
+ <path fill="#98562e" d="M724 722L752 715 721 776 704 771Z M795 730L822 735 811 781 789 777Z"/>
+ <path fill="#21131b" d="M747 735L784 738 757 780 739 778ZM835 726L877 740 874 779 842 780ZM893 733L910 745 925 768 897 778Z"/>
+ <path fill="none" stroke="#b07748" stroke-width="4" d="M691 765L765 774 868 776 945 762"/>
+ <path fill="url(#linen)" stroke="#382122" stroke-width="6" d="M746 457Q700 565 678 665L669 706 688 712 676 740 735 729 762 737Q857 772 967 753L956 674 967 659Q959 569 908 474Z"/>
+ <path fill="#76442b" d="M765 550L744 657 713 725 735 719ZM791 524L795 588 768 722 783 739 828 613 822 561Z M869 566L885 679 928 701 922 749 954 748 947 655Z"/>
+ <path fill="#e9b579" d="M709 584L690 687 676 701 691 625ZM762 561L749 679 740 687ZM816 575L862 548Q829 660 850 723L778 730Q821 624 816 575Z M933 569L943 675 960 647Z"/>
+ <path fill="url(#sleeve)" d="M837 564L889 520 933 689 894 695 848 711Z"/>
+ <path fill="#a16642" d="M844 603L871 581 861 691 850 693ZM897 603L914 659 897 626Z"/>
+ <path fill="#ffdaa1" d="M852 698L907 688 930 682 922 694 846 710ZM690 691L700 642 696 686Z M747 719L774 681 768 713Z"/>
+ <path fill="none" stroke="#7e4c34" stroke-width="4" d="M677 703L720 699 725 711M766 724Q842 750 921 741M855 685L922 674M930 700L935 739 958 737"/>
+ <path fill="none" stroke="#ffe0a2" stroke-width="4" d="M679 732L724 721M768 733Q835 761 914 753M929 694L942 748"/>
+</g>
+
+<!-- Пара зашнурованных ботинок. -->
+<g transform="translate(-30 -614)">
+ <path fill="url(#shoe)" stroke="#27151b" stroke-width="6" d="M724 766L765 773 755 811Q778 829 763 863L710 865Q698 836 717 817Z"/>
+ <path fill="url(#hide)" stroke="#321b19" stroke-width="4" d="M712 817Q735 788 758 815L766 830 705 839Z"/>
+ <path fill="#ecaf68" d="M708 835Q718 815 743 826L728 827Z M715 815L720 799 728 797Z"/>
+ <path fill="none" stroke="#e8aa55" stroke-linecap="round" stroke-width="3" d="M721 792L748 800 720 808 746 816 M750 791L719 800 748 809 721 816"/>
+ <path fill="url(#shoe)" stroke="#26141b" stroke-width="4" d="M705 843Q731 823 762 837L766 856 704 859Z"/>
+ <path fill="none" stroke="#f6bf7c" stroke-width="4" d="M710 847Q736 834 763 843M706 856L763 857"/>
+ <path fill="#24171b" d="M702 859L762 852 766 865 705 867Z"/>
+</g>
+<g transform="translate(-29 -614)">
+ <path fill="url(#shoe)" stroke="#21141d" stroke-width="6" d="M844 767L887 766 901 808Q948 814 940 853L850 853 842 823Z"/>
+ <path fill="#72422a" d="M874 792L887 789 901 823 873 816Z M890 841Q907 804 935 833L932 842Z"/>
+ <path fill="none" stroke="#c07e43" stroke-width="4" d="M869 791L897 794 872 804 903 807 883 815M895 787L870 796 900 799 881 811 911 816"/>
+ <path fill="#f1ad6e" d="M896 827Q915 810 930 828L911 823Z"/>
+ <path fill="#22141b" d="M844 840L939 842 944 856 846 854Z"/>
+ <path fill="none" stroke="#cf884e" stroke-width="4" d="M847 839L882 842 939 841"/>
+</g>
+
+<!-- Плотный кожаный фартук, ремни, карманы и подсвеченное стекло. -->
+<g transform="translate(-325 -280)">
+ <path fill="url(#vest)" stroke="#25141c" stroke-width="7" d="M742 337Q779 302 805 307L869 323Q917 346 913 404L921 465 949 576 839 629 828 599 804 663 707 599Q718 518 753 444Z"/>
+ <path fill="#a35732" d="M743 392L790 367 744 476 721 502ZM768 491L815 511 781 588 746 576Z"/>
+ <path fill="#3c1b20" d="M767 429Q834 413 901 417L907 447 808 462Z M864 473L917 458 923 491 890 504Z"/>
+ <path fill="#8e4d35" d="M748 476L852 474 898 491 917 476 913 488 881 499 851 491Z M836 607L868 545 856 610Z"/>
+ <path fill="none" stroke="#cb8250" stroke-width="4" d="M825 500L804 650 746 612 M849 493L839 616 937 574M859 505L883 514 912 508"/>
+ <path fill="url(#hide)" stroke="#26141e" stroke-width="5" d="M736 433Q832 413 915 439L916 461Q819 443 729 460Z"/>
+ <path fill="none" stroke="#c07948" stroke-width="3" d="M745 438Q813 420 901 438M766 447Q813 435 900 449"/>
+ <path fill="url(#skin)" stroke="#441e1d" stroke-width="5" d="M795 280L839 282 841 314 864 340 805 327 778 311Z"/>
+ <path fill="#6c2d1f" d="M788 305L798 282 839 282 840 309 828 296 811 297Z"/>
+ <path fill="url(#sleeve)" stroke="#4d2820" stroke-width="4" d="M749 326L783 303 821 316 856 338 839 311 869 318 891 343 845 347 798 327Z"/>
+ <path fill="none" stroke="#ffdda0" stroke-width="5" d="M755 325L786 307 842 334M850 318L861 327"/>
+ <path fill="url(#hide)" stroke="#34191a" stroke-width="4" d="M747 328L774 313 847 352 833 376 788 344Z"/>
+ <path fill="none" stroke="url(#gold)" stroke-width="6" d="M810 346L825 339 838 353 820 363Z"/>
+ <path fill="url(#hide)" stroke="#27151a" stroke-width="5" d="M885 329L901 345Q891 421 815 510L792 494Z"/>
+ <path fill="none" stroke="#ba7341" stroke-width="3" d="M889 334L871 393 803 493M894 367L877 413 821 498"/>
+ <path fill="none" stroke="url(#gold)" stroke-width="6" d="M852 446L867 456 856 471 841 462Z M827 480L843 490 831 502 814 493Z"/>
+ <path fill="#27171f" stroke="#653527" stroke-width="4" d="M847 536L922 519 928 562 847 577Z"/>
+ <g stroke="#28141b" stroke-width="4">
+  <path fill="#c33822" d="M855 522L869 520 878 557Q875 566 861 562Z"/>
+  <path fill="#296686" d="M880 519L894 517 901 553Q892 565 884 557Z"/>
+  <path fill="#698546" d="M903 516L917 513 924 552Q917 559 910 555Z"/>
+ </g>
+ <path fill="url(#gold)" d="M855 516L869 514 871 525 856 527ZM878 514L893 512 894 522 880 524ZM902 511L916 509 918 519 904 522Z"/>
+ <path fill="none" stroke="#ffdfa1" stroke-width="3" d="M861 536L865 554M884 530L887 547M908 528L911 541"/>
+ <path fill="#53271f" stroke="url(#gold)" stroke-width="2" d="M852 531L921 523 921 531 853 539Z"/>
+</g>
+
+<!-- Согнутые концы платка. -->
+<g transform="translate(397 -260)">
+ <path fill="url(#wine)" stroke="#34151e" stroke-width="5" d="M780 286Q731 280 717 327L745 322Q686 369 718 405Q722 379 746 373L781 296Z"/>
+ <path fill="#f09367" d="M720 322Q731 287 770 290L750 296 739 299Z M709 379Q724 344 753 325L753 337 723 358Z"/>
+ <path fill="#511627" d="M723 323L757 300 746 320Z M712 383L741 355 734 373 715 394Z"/>
+ <path fill="url(#wine)" d="M760 282Q772 275 787 291L778 305 758 298Z"/>
+ <path fill="none" stroke="#e69855" stroke-width="3" d="M716 403L705 388 715 370M724 323L735 320"/>
+</g>
+
+<!-- Пучок, выбившиеся завитки, лицо с румянцем и серьгами. -->
+<g transform="translate(-50 -185)">
+ <path fill="url(#curl)" stroke="#32171d" stroke-width="4" d="M744 275C719 252 731 224 756 219Q751 195 782 208Q803 198 812 221L803 271Q778 301 744 275Z"/>
+ <g fill="url(#curl)" stroke="#2b161b" stroke-width="2">
+  <circle cx="758" cy="228" r="15"/><circle cx="740" cy="247" r="12"/><circle cx="748" cy="263" r="14"/>
+  <circle cx="777" cy="218" r="14"/><circle cx="751" cy="243" r="13"/><circle cx="766" cy="261" r="21"/>
+ </g>
+ <path fill="none" stroke="#df9256" stroke-width="3" stroke-linecap="round" d="M744 223Q753 207 770 215 M757 212Q758 199 780 207 M730 250Q724 232 740 230Q754 227 748 237 M739 237Q728 242 736 251M735 259Q741 272 750 268"/>
+ <path fill="#22141b" d="M765 264Q781 196 831 218Q868 220 856 270L827 294 784 288Z"/>
+ <path fill="url(#face)" stroke="#401d1d" stroke-width="4" d="M780 258Q784 220 819 221Q844 222 851 251L855 267Q858 280 846 288Q825 303 798 285Q780 283 780 258Z"/>
+ <path fill="url(#cheek)" d="M795 241L833 243 836 278 795 279Z"/>
+ <path fill="url(#cheek)" d="M837 244L858 246 854 270 841 269Z"/>
+ <path fill="#ab512b" d="M792 269L804 265Q807 282 828 290L812 287 796 279Z"/>
+ <path fill="#eeab66" d="M815 275Q835 289 852 274Q847 285 833 285Z"/>
+ <path fill="#45201b" d="M821 270Q835 273 848 265Q841 280 824 274Z"/>
+ <path fill="#b13a22" d="M820 269Q827 266 834 269L844 264 850 266 840 270 824 272Z M826 274Q837 275 845 270L843 275 833 277Z"/>
+ <path fill="#ffb980" d="M829 274L842 272 837 275Z"/>
+ <path fill="none" stroke="#904126" stroke-width="2" d="M819 263Q813 268 820 276M848 261L851 266"/>
+ <path fill="#824024" d="M827 247L838 247 844 258 838 263 829 263 825 260Z"/>
+ <path fill="#f9b561" d="M828 247L834 247 841 257 831 260Z"/>
+ <path fill="#ffdf94" d="M836 254L841 256 836 258 830 257Z"/>
+ <path fill="#5b231c" d="M825 260L832 259 834 262 839 260 843 260 838 264 829 263Z"/>
+ <path fill="none" stroke="#49231a" stroke-linecap="round" stroke-width="4" d="M804 244Q809 235 821 238 M834 235Q842 230 846 238"/>
+ <path fill="#763417" d="M808 252L821 250 816 254Z M838 249L846 246 842 250Z"/>
+ <path fill="url(#curl)" d="M776 255Q794 215 831 216Q852 214 858 239Q845 234 836 225Q821 222 807 239L796 264 800 272 789 270Z"/>
+ <path fill="#f1aa67" d="M795 256Q801 231 812 228L801 243Z M825 222Q844 215 851 232L842 224Z"/>
+ <path fill="#51241a" d="M794 260Q809 231 818 231Q799 248 806 254L800 264Z"/>
+ <path fill="url(#skin)" stroke="#4b261f" stroke-width="4" d="M795 265Q780 258 780 272Q787 287 800 278Z"/>
+ <path fill="#f7ad65" d="M785 273Q784 264 795 271L789 268Z"/>
+ <path fill="none" stroke="#502610" stroke-width="6" d="M792 280Q781 296 791 302Q803 300 792 280M851 271Q860 287 851 291"/>
+ <path fill="none" stroke="url(#gold)" stroke-width="3.5" d="M792 280Q781 296 791 302Q803 300 792 280M851 271Q860 287 851 291"/>
+ <circle cx="792" cy="281" r="3" fill="#ffdb7d"/>
+ <path fill="url(#wine)" stroke="#321523" stroke-width="4" d="M839 224Q809 208 788 247L778 279 775 290Q758 285 750 259Q749 222 784 210Q821 200 839 224Z"/>
+ <path fill="#cf635e" d="M755 256Q759 214 795 210L778 220Q766 230 755 256Z M771 270Q784 223 812 215L789 231Z"/>
+ <path fill="#5a1d2b" d="M761 269Q762 227 798 217Q774 231 772 259L771 282Z M779 265L794 229 821 219 800 232Z"/>
+ <path fill="none" stroke="#f59d76" stroke-width="3.5" d="M754 242Q765 209 805 209M776 232Q789 216 819 214 M763 275L773 284"/>
+ <path fill="none" stroke="#43201e" stroke-width="3" d="M851 233Q868 228 858 243M798 254Q790 273 807 270"/>
+</g>
+<g transform="translate(65 -215)">
+ <path fill="#2b1517" d="M804 252Q814 241 821 249L817 253 807 253Z M836 247Q842 239 848 246L843 249Z"/>
+ <path fill="#fff5c3" d="M808 251L815 247 819 251 814 253ZM838 247L843 243 846 246 842 248Z"/>
+ <circle cx="816" cy="250" r="3.5" fill="#24151b"/><circle cx="844" cy="245" r="3" fill="#22121a"/>
+ <circle cx="817" cy="249" r="1.3" fill="#fffcea"/><circle cx="845" cy="244" r="1" fill="#fffcea"/>
+</g>
+<!-- Оправу можно поднять независимо от головы. -->
+<g transform="translate(185 -215)">
+ <path fill="none" stroke="#32191b" stroke-width="4" d="M790 268L805 257M829 251Q832 246 836 250L840 251"/>
+ <ellipse cx="817" cy="255" rx="13.8" ry="13.3" fill="#b8d2c2" fill-opacity=".09" stroke="#281719" stroke-width="3.6"/>
+ <ellipse cx="847" cy="250" rx="10.8" ry="12" fill="#ffd7a3" fill-opacity=".08" stroke="#27161a" stroke-width="3.6"/>
+ <path fill="none" stroke="url(#gold)" stroke-width="2" d="M803 256Q804 241 817 242Q829 241 831 254M836 250Q837 239 847 238Q856 238 858 248M804 256L791 265"/>
+ <path fill="none" stroke="#fff1ba" stroke-width="2" d="M807 253Q807 247 813 246M839 249L843 243"/>
+</g>
+
+<!-- Задняя стенка раскрытого саквояжа, отделение с запасными бинтами. -->
+<g transform="translate(-650 -45)">
+ <path fill="url(#hide)" stroke="#25121a" stroke-width="6" d="M688 538Q708 480 730 462Q764 460 827 488L815 565 752 600Z"/>
+ <path fill="#180f15" stroke="#98522d" stroke-width="5" d="M697 525L728 473 816 493 806 547Z"/>
+ <path fill="url(#bandage)" stroke="#8b5835" stroke-width="4" d="M720 507L737 464 759 469 748 520Z M778 520L796 472 818 478 801 523Z"/>
+ <ellipse cx="748" cy="467" rx="12" ry="5" fill="#ffffdd"/><ellipse cx="807" cy="475" rx="12" ry="5" fill="#fff5c3"/>
+ <path fill="#b4906a" d="M741 467L749 465 756 469 749 470ZM800 475L809 473 816 477 804 478Z M731 502L746 477 741 505ZM783 516L808 484 801 513Z"/>
+ <path fill="#311820" d="M708 504Q770 475 811 510L778 538Z"/>
+ <path fill="none" stroke="url(#gold)" stroke-width="5" d="M707 500L729 464 753 460 M790 483L825 491 817 511"/>
+</g>
+<!-- Передний борт перекрывает свёрток по мере погружения. -->
+<g transform="translate(-438 -34)">
+ <path fill="url(#shoe)" stroke="#251419" stroke-width="6" d="M700 504L821 515 805 607 791 625 686 600 684 538Z"/>
+ <path fill="url(#hide)" stroke="#291820" stroke-width="6" d="M700 503Q744 504 806 521L785 618 687 597 688 540Z"/>
+ <path fill="#27171f" d="M696 551L780 579 785 608 693 592Z M793 583L805 543 811 538 800 590Z"/>
+ <path fill="url(#hide)" stroke="#28141b" stroke-width="5" d="M701 501Q753 501 807 520L793 562Q781 580 757 578L711 566Q688 561 693 539Z"/>
+ <path fill="none" stroke="#d08a50" stroke-width="3" d="M699 516Q702 504 725 506L801 521M700 518L694 546Q697 560 716 563L766 572Q785 573 791 559M688 573L691 594 749 608"/>
+ <path fill="#a95e38" d="M704 524L729 515 717 540 716 529Z M760 548L792 529 776 545Z"/>
+ <path fill="url(#hide)" stroke="#2b1519" stroke-width="4" d="M740 530L764 536 750 589 729 585Z"/>
+ <path fill="none" stroke="#26151c" stroke-width="9" d="M739 552L757 556 750 576 731 572Z"/>
+ <path fill="none" stroke="url(#gold)" stroke-width="5" d="M739 552L757 556 750 576 731 572Z M745 564L742 576"/>
+ <path fill="url(#gold)" d="M703 516a4 4 0 1 1 8 0 4 4 0 0 1-8 0M780 531a4 4 0 1 1 8 0 4 4 0 0 1-8 0"/>
+ <path fill="#3c2020" stroke="#28131a" stroke-width="4" d="M817 507L837 510 821 589 797 579Z"/>
+ <path fill="none" stroke="#261219" stroke-width="6" d="M819 548Q808 544 807 555Q807 571 817 564Q829 553 819 548Z M829 570Q841 558 832 554Q819 555 823 568Z"/>
+ <path fill="none" stroke="url(#gold)" stroke-width="3.5" d="M819 548Q808 544 807 555Q807 571 817 564Q829 553 819 548Z M829 570Q841 558 832 554Q819 555 823 568Z M813 563L814 588 805 618 808 583 826 567"/>
+ <circle cx="814" cy="578" r="4" fill="#ffdc8d"/>
+</g>
+
+<!-- Льняные рукава. -->
+<g transform="translate(-255 105)">
+ <path fill="url(#sleeve)" stroke="#49231e" stroke-width="6" d="M727 399Q737 365 742 342Q770 307 794 338Q818 365 798 419L788 451Q741 475 725 433Z"/>
+ <path fill="#916041" d="M740 379L756 347 749 378 776 393 745 385 753 403 739 399Z M792 353L802 368 797 392 781 373Z"/>
+ <path fill="#f3c790" d="M731 401L763 379 785 386 765 386ZM755 349Q766 325 781 337L775 340Z M769 357L782 369 765 363Z"/>
+ <path fill="url(#sleeve)" stroke="#73412b" stroke-width="4" d="M723 406Q738 380 775 388L800 402 787 443 767 458Q741 461 725 435Z"/>
+ <path fill="#985a36" d="M732 415Q749 396 776 397L751 404 742 439Z"/>
+ <path fill="none" stroke="#ffdda3" stroke-width="5" d="M732 421Q730 391 768 390M742 431L746 414 765 404"/>
+</g>
+<g transform="translate(-240 100)">
+ <path fill="url(#sleeve)" stroke="#321921" stroke-width="6" d="M863 343Q881 310 905 339L942 376 966 398Q975 428 951 451L917 449 901 416 890 374Z"/>
+ <path fill="#804c31" d="M891 339L915 364 907 363 931 385 899 372Z M951 398L929 409 956 410 967 430Z"/>
+ <path fill="#f3c58a" d="M887 336L923 354 940 381 913 354Z M916 392Q939 370 956 391L936 386Z"/>
+</g>
+<!-- Ближнее предплечье от локтя к запястью. -->
+<g transform="translate(796 450)">
+ <path fill="url(#skin)" stroke="#421f1b" stroke-width="5" d="M-19 9Q-19-24 15-26L102-12 103 12 19 24Q-12 28-19 9Z"/>
+ <path fill="#f3ac67" d="M11-19Q49-20 85-10L48-10 23-14Z"/>
+ <path fill="#803719" d="M16 12L74 2 95 8 42 13Z"/>
+ <path fill="url(#sleeve)" stroke="#713e2c" stroke-width="4" d="M-19-31Q7-47 31-31Q13-6 28 31L8 38Q-26 35-27 4Z"/>
+ <path fill="#965a3b" d="M-17 8L-11-25 16-33 1-15 2 20 9 28Z"/>
+ <path fill="none" stroke="#fdd79c" stroke-width="5" d="M25-31Q11 2 22 29M-23 0L-14-26 6-33"/>
+</g>
+<!-- Дальнее предплечье от ладони к локтю. -->
+<g transform="translate(978 450)">
+ <path fill="url(#skin)" stroke="#4e2118" stroke-width="6" d="M-4-10L73-24Q121-29 123 1Q120 28 81 27L-4 12Z"/>
+ <path fill="#efaa65" d="M9-9L62-18 83-16 51-12Z"/>
+ <path fill="url(#sleeve)" stroke="#683821" stroke-width="5" d="M71-34Q94-45 113-37Q137-9 124 25L78 37Q87-9 71-34Z"/>
+ <path fill="none" stroke="#ffdfaa" stroke-width="6" d="M80-34Q98-10 85 34M91-36Q105-38 119-13"/>
+ <path fill="#9e613d" d="M98-18L111 3 98 23 106 26 122 9Z"/>
+</g>
+
+<!-- Ближние пальцы обхватывают свёрток. -->
+<g transform="translate(965 217)">
+ <path fill="url(#skin)" stroke="#43211c" stroke-width="4" d="M-9-11L7-23Q17-33 24-41Q32-42 28-33L21-23 49-36Q58-37 55-29L53-27Q62-24 54-18L51-15Q56-11 45-6Q44-2 35 1L12 12-6 11Z"/>
+ <path fill="none" stroke="#7d321d" stroke-width="3" stroke-linecap="round" d="M20-15L53-29M25-9L53-18M26-3L46-9"/>
+ <path fill="#ffcd88" d="M-3-10L24-39 17-28ZM16-21L41-32 31-24Z"/>
+</g>
+<!-- Внешняя кромка ладони у правой дужки. -->
+<g transform="translate(1080 250)">
+ <path fill="url(#skin)" stroke="#47221d" stroke-width="4" d="M-12 8L-20-10-25-35Q-28-48-20-45L-16-34Q-19-57-11-52L-6-44Q-6-56 1-50L7-32Q15-41 15-28L13 2 8 10Z"/>
+ <path fill="#d28750" d="M-12-5Q-20-17-21-35L-17-27-4-30 6-10Z"/>
+ <path fill="none" stroke="#883818" stroke-width="2.8" d="M-16-38L-10-20M-6-45L-2-29M8-33L7-17"/>
+ <path fill="url(#skin)" stroke="#5b2a1c" stroke-width="3" d="M8-4Q10-20-3-34L-10-31-5-21-15-12-5 0Z"/>
+ <path fill="#ffd691" d="M-16-35L-22-42-20-27Z M-11-43L-11-48-6-39Z"/>
+</g>
+
+<!-- Овальный торец, витки чистого льна и узел перевязи. -->
+<g transform="translate(70 701)">
+ <path fill="url(#bandage)" stroke="#573a2d" stroke-width="4.5" d="M-30-23L29-23Q47-18 43 2Q41 22 27 23L-34 23Q-50 13-44-11Q-41-22-30-23Z"/>
+ <path fill="none" stroke="#be996f" stroke-width="3" d="M-23-21Q-38 1-24 21M-16-20Q-31 0-17 20M6-20Q-3 0 8 20M17-21Q6-2 17 20"/>
+ <path fill="none" stroke="#fffde2" stroke-width="4" d="M-42-11Q-36-20-22-20L24-20M-2-17L-8-4"/>
+ <path fill="#cfaa78" d="M-14-22L-5-24Q-12 7-2 23L-14 23Q-23-1-14-22Z"/>
+ <path fill="none" stroke="#eed5a6" stroke-width="4" d="M-10-20Q-18-1-8 21 M-13-3L-25 4-10 1-3 8"/>
+ <ellipse cx="29" rx="15" ry="22" fill="#f7dfb4" stroke="#80543c" stroke-width="3"/>
+ <path fill="none" stroke="#a67750" stroke-width="3" d="M31 2Q34-9 29-8Q22-6 24 6Q30 17 37 6Q41-15 29-16Q14-8 21 12L26 16"/>
+ <path fill="#fffae5" d="M18 0Q18-18 31-19L24-14Z"/>
+</g>
+<ellipse cx="676" cy="706" rx="203" ry="50" fill="url(#shadow)"/>
+</svg>
