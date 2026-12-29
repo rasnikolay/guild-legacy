@@ -45,6 +45,17 @@ impl Loaded {
         self.source_format != crate::FORMAT_VERSION
     }
 
+    /// A catalog can remember its selection without retaining every inventory.
+    pub fn source_digest(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(&self.original).into()
+    }
+
+    /// The same comparison as the storage precondition, including whitespace.
+    pub fn same_source(&self, other: &Self) -> bool {
+        self.slot == other.slot && self.original == other.original
+    }
+
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshot
     }

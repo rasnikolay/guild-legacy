@@ -57,9 +57,16 @@ pub(super) struct Row {
     pub revision: i64,
     pub level: u32,
     pub requires_copy: bool,
+    source: Option<[u8; 32]>,
 }
 
 impl Row {
+    fn from_slot(id: SlotId, loaded: &Loaded) -> Result<Self, &'static str> {
+        let mut row = Self::new(Some(id), loaded.snapshot(), loaded.requires_copy())?;
+        row.source = Some(loaded.source_digest());
+        Ok(row)
+    }
+
     fn new(id: Option<SlotId>, data: &Snapshot, requires_copy: bool) -> Result<Self, &'static str> {
         Ok(Self {
             id: id.map(|id| id.to_string()).unwrap_or_default(),
@@ -71,6 +78,7 @@ impl Row {
                 .map_err(|_| "Слишком большой номер записи.")?,
             level: data.campaign().founder().level(),
             requires_copy,
+            source: None,
         })
     }
 }
@@ -187,7 +195,7 @@ impl Session {
                     export_save(loaded, path).await.map_err(message)?;
                 } else {
                     let (id, loaded) = self.read(&key).await?;
-                    let row = Row::new(Some(id), loaded.snapshot(), loaded.requires_copy())?;
+                    let row = Row::from_slot(id, &loaded)?;
                     if !self.slots.contains(&row) {
                         return Err(message(StoreError::Conflict));
                     }
@@ -264,7 +272,7 @@ impl Session {
         self.slots.clear();
         for id in ids {
             if let Ok(Some(loaded)) = load(&mut LocalSlot::new(&self.root, id)).await
-                && let Ok(row) = Row::new(Some(id), loaded.snapshot(), loaded.requires_copy())
+                && let Ok(row) = Row::from_slot(id, &loaded)
             {
                 self.slots.push(row);
                 // A missing or unreadable active slot must not switch the player
@@ -283,6 +291,7 @@ impl Session {
                     level: 0,
                     revision: 0,
                     requires_copy: false,
+                    source: None,
                 });
             }
         }
@@ -305,7 +314,7 @@ impl Session {
     }
 
     fn update_row(&mut self, id: SlotId, loaded: &Loaded) -> Result<(), &'static str> {
-        let row = Row::new(Some(id), loaded.snapshot(), loaded.requires_copy())?;
+        let row = Row::from_slot(id, loaded)?;
         if let Some(old) = self.slots.iter_mut().find(|old| old.id == row.id) {
             *old = row;
         } else {
@@ -348,7 +357,7 @@ impl Session {
         check_revisions(base.snapshot(), None)?;
         // A resume has no write to detect a missing or changed checkpoint.
         let (_, saved) = self.read(&id.to_string()).await?;
-        if saved.requires_copy() || saved.snapshot() != base.snapshot() {
+        if !saved.same_source(base) {
             return Err(message(StoreError::Conflict));
         }
         // The previous battle object may still exist at the same revision and point.
@@ -522,6 +531,7 @@ mod tests {
     }
 
     mod limits;
+    mod source;
 
     async fn confirm_without_selection(session: &mut Session, source: String) {
         session
