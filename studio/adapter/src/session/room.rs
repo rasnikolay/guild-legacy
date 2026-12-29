@@ -157,6 +157,25 @@ mod tests {
     }
 
     #[test]
+    fn прежняя_запись_должна_восстановить_кадр_и_следующее_событие() {
+        // Эталон снят до переноса исходных параметров, на 26ac8813.
+        let bytes = include_bytes!("../../tests/fixtures/room.json");
+        let saved = decode(bytes).unwrap();
+        let expected: (serde_json::Value, serde_json::Value) =
+            serde_json::from_slice(include_bytes!("../../tests/fixtures/step.json")).unwrap();
+        let mut restored = open(&saved).unwrap();
+        assert_eq!(restored.view(), expected.0);
+        let mut continuous = open(&start()).unwrap();
+        while continuous.tick() < restored.tick() {
+            continuous.pulse(1).unwrap();
+        }
+        assert_eq!(continuous.view(), expected.0);
+        assert_eq!(continuous.pulse(1).unwrap(), expected.1);
+        assert_eq!(restored.pulse(1).unwrap(), expected.1);
+        assert_eq!(encode(&saved).unwrap(), bytes);
+    }
+
+    #[test]
     fn продолжение_должно_восстановить_замах_и_паузу() {
         let state = start();
         let mut arena = open(&state).unwrap();

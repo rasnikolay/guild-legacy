@@ -102,10 +102,7 @@ impl<'a> Comparison<'a> {
         let formation = &self.formation;
         let members = super::guild_members(draft, formation)?;
         let plan = Plan::with_scenario(self.scenario.clone(), self.room, 1, formation, members)?
-            .with_specializations(super::specialties::choices(draft, formation)?)?
-            .with_pairs(super::pairs::choices(draft, formation)?)?
-            .with_reserves(super::options::reserves(draft, formation)?)?
-            .with_reactions(super::options::reactions(draft, formation)?)?;
+            .with_current_choices(draft, formation)?;
         Ok(plan)
     }
 

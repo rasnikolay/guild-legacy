@@ -1,15 +1,14 @@
 //! Одна встреча. Владелец сеанса сам решает, к какой точке применить итог.
 //! tick снимка — число выполненных шагов, tick события — номер шага с нуля.
 
-use guild_core::{
-    battle::{Enemy, WINDUP_TICKS},
-    route::{Setup, encounter},
-};
+use guild_core::{battle::Enemy, route::Setup};
+mod rules;
 use guild_sdk::{Mechanic, Simulation, Step};
 use guild_systems::{
     campaign::{ENCOUNTERS, FOUNDER, State},
     stats::{Stats, Target, stats},
 };
+use rules::{WINDUP_TICKS, encounter};
 use serde_json::{Value, json};
 
 pub(crate) mod chapters;
@@ -162,6 +161,7 @@ impl Arena {
     }
 
     fn from_plan(plan: Plan) -> Result<Self, String> {
+        rules::check(plan.rules_version)?;
         if plan.needs_support() && plan.rules_version != SUPPORT_RULES {
             return Err("Для поддержки нужен тактический сценарий.".into());
         }

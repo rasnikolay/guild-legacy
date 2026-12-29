@@ -224,10 +224,7 @@ pub(in crate::session) fn current(
 ) -> Result<[u8; 32], String> {
     let members = company::guild_members(s, f)?;
     Plan::with_scenario(scenario, 1, 17, f, members)?
-        .with_specializations(company::specialties::choices(s, f)?)?
-        .with_pairs(company::pairs::choices(s, f)?)?
-        .with_reserves(company::options::reserves(s, f)?)?
-        .with_reactions(company::options::reactions(s, f)?)?
+        .with_current_choices(s, f)?
         .comparison_key()
 }
 

@@ -229,11 +229,7 @@ pub(crate) fn fight_in(
     } else {
         TACTICS_RULES
     };
-    let plan = plan
-        .with_specializations(company::specialties::choices(s, &formation)?)?
-        .with_pairs(company::pairs::choices(s, &formation)?)?
-        .with_reserves(company::options::reserves(s, &formation)?)?
-        .with_reactions(company::options::reactions(s, &formation)?)?;
+    let plan = plan.with_current_choices(s, &formation)?;
     let setup = Setup {
         hero_hp: 30,
         enemies: (1..=e.count)

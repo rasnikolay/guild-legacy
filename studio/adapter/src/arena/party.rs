@@ -141,3 +141,13 @@ impl Member {
         view
     }
 }
+
+impl Plan {
+    pub(crate) fn with_current_choices(self, s: &State, f: &Formation) -> Result<Self, String> {
+        use crate::company;
+        self.with_specializations(company::specialties::choices(s, f)?)?
+            .with_pairs(company::pairs::choices(s, f)?)?
+            .with_reserves(company::options::reserves(s, f)?)?
+            .with_reactions(company::options::reactions(s, f)?)
+    }
+}
