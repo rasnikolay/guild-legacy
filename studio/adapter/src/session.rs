@@ -22,6 +22,7 @@ mod chapters;
 mod company;
 mod fit;
 mod focus;
+mod lands;
 pub(crate) mod orders;
 mod outfits;
 mod path_gear;
@@ -62,6 +63,8 @@ fn supplied<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[serde(deny_unknown_fields, tag = "op", rename_all = "snake_case")]
 enum Request {
     Home,
+    Lands {},
+    Land(lands::Request),
     Chapters,
     Chapter {
         key: String,
@@ -497,6 +500,8 @@ impl Session {
             }
         }
         match request {
+            Lands {} if self.page == Page::Home => self.lands(None),
+            Land(request) if self.page == Page::Home => self.lands(Some(request)),
             Chapters
                 if matches!(
                     self.page,
@@ -1102,7 +1107,7 @@ impl Session {
         let home = if self.profiles.unavailable {
             json!({})
         } else {
-            views::home(&self.state)
+            views::home_with_land_key(&self.state, self.land_key())
         };
         let mut reply = json!({"ok":true,"page":page,"home":home});
         reply["view"] = view;

@@ -8,7 +8,12 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
+#[cfg(test)]
 pub(super) fn home(s: &State) -> Value {
+    home_with_land_key(s, None)
+}
+
+pub(super) fn home_with_land_key(s: &State, land_key: Option<&str>) -> Value {
     let Some(worn) = s.inventory.equipped(FOUNDER) else {
         return Value::Null;
     };
@@ -28,7 +33,8 @@ pub(super) fn home(s: &State) -> Value {
     };
     let busy = locks.busy();
     let heroes=s.inventory.heroes().map(|(hero,gear)|{
-        let mut row = json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),"equipment":equipment(gear)});
+        let mut row = json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),
+            "on_guard":s.on_guard(hero),"equipment":equipment(gear)});
         if gear.get(Slot::Blade).is_some()
             && let Some(sets) = s.loadouts.iter().find(|pair| pair.owner() == hero)
             && let Some(hits) = crate::company::identity::brace_capacity(sets.selection())
@@ -49,6 +55,7 @@ pub(super) fn home(s: &State) -> Value {
     let workshop = s.trails.company.workshop;
     // У вылазок есть итог за серию, но нет постоянной ставки за минуту.
     let mut view = json!({
+        "lands":super::lands::view(s, busy.heroes, land_key),
         "briefing":crate::company::chapter::view(s,None),
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8},
         "has_preset":s.trails.company.preset.is_some(),"runs":super::runs::list(s),"reports":super::runs::reports(s),

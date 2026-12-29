@@ -1,0 +1,292 @@
+use super::*;
+use crate::library::Library;
+use tempfile::TempDir;
+
+fn initial() -> State {
+    State::new(1.try_into().unwrap(), "r02", "Гильдия", "Основатель").unwrap()
+}
+
+fn open(state: &State) -> (TempDir, Session) {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    library.insert_next("next-1", state).unwrap();
+    library.select("next-1").unwrap();
+    let game = Session::open(dir.path()).unwrap();
+    (dir, game)
+}
+
+fn panel(game: &mut Session) -> Value {
+    let mut reply = game.request(json!({"op":"lands"}));
+    assert_eq!(reply["page"], "home");
+    assert_eq!(reply["ok"], true, "{}", reply["error"]);
+    reply["home"]["lands"].take()
+}
+
+fn command(view: &Value, order: Value) -> Value {
+    json!({"op":"land","key":view["key"],"revision":view["revision"],"order":order})
+}
+
+fn send(game: &mut Session, view: &Value, order: Value) -> Value {
+    let mut reply = game.request(command(view, order));
+    assert_eq!(reply["ok"], true, "{}", reply["error"]);
+    assert_eq!(reply["page"], "home");
+    assert_eq!(
+        reply["home"]["revision"],
+        reply["home"]["lands"]["revision"]
+    );
+    reply["home"]["lands"].take()
+}
+
+fn joined(game: &mut Session) -> Value {
+    let v = panel(game);
+    send(
+        game,
+        &v,
+        json!({"action":"join","id":v["recruits"][0]["id"]}),
+    )
+}
+
+fn guarded(game: &mut Session) -> Value {
+    let v = joined(game);
+    send(
+        game,
+        &v,
+        json!({"action":"assign","index":0,"id":v["candidates"][0]["id"]}),
+    )
+}
+
+#[test]
+fn просмотр_должен_показать_доход_без_записи_даже_после_перезапуска() {
+    let s = with_income(0);
+    let (dir, mut game) = open(&s);
+    for _ in 0..2 {
+        let v = panel(&mut game);
+        let now = v["now"].as_str().unwrap().parse().unwrap();
+        let p = s.land_views(now)[0];
+        assert!(p.stock > 0);
+        assert_eq!(v["plots"][0]["stock"], p.stock.to_string());
+        assert_eq!(game.state, s);
+        game = Session::open(dir.path()).unwrap();
+        assert_eq!(game.state, s);
+    }
+}
+
+#[test]
+fn смена_должна_освободить_предыдущего_спутника_и_обновить_двор() {
+    let (dir, mut game) = open(&initial());
+    let first = guarded(&mut game);
+    let joined = send(&mut game, &first, json!({"action":"join","id":"3"}));
+    let changed = send(
+        &mut game,
+        &joined,
+        json!({"action":"assign","index":0,"id":"3"}),
+    );
+    assert_eq!(changed["plots"][0]["guard"], "3");
+    assert_eq!(
+        changed["plots"][0]["guard_name"],
+        joined["candidates"][1]["name"]
+    );
+    assert_eq!(changed["candidates"][0]["free"], true);
+    assert_eq!(changed["candidates"][1]["on_guard"], true);
+    let mut again = Session::open(dir.path()).unwrap();
+    let reply = again.request(json!({"op":"home"}));
+    assert_eq!(reply["home"]["lands"]["plots"][0]["guard"], "3");
+    let heroes = reply["home"]["yard"]["heroes"].as_array().unwrap();
+    assert_eq!(
+        heroes.iter().find(|h| h["hero_id"] == "3").unwrap()["free"],
+        false
+    );
+}
+
+#[test]
+fn повторный_просмотр_должен_аннулировать_ключ_при_той_же_ревизии() {
+    let (_dir, mut game) = open(&initial());
+    let old = panel(&mut game);
+    let new = panel(&mut game);
+    assert_eq!(old["revision"], new["revision"]);
+    let reply = game.request(command(&old, json!({"action":"join","id":"2"})));
+    assert_eq!(reply["ok"], false);
+    assert_eq!(game.state, initial());
+}
+
+#[test]
+fn устаревшая_ревизия_не_должна_разрешать_отзыв_даже_со_свежим_ключом() {
+    let (_dir, mut game) = open(&initial());
+    let view = guarded(&mut game);
+    let mut call = command(&view, json!({"action":"recall","index":0}));
+    call["revision"] = initial().revision.to_string().into();
+    let reply = game.request(call);
+    assert_eq!(reply["ok"], false);
+    assert_eq!(reply["home"]["lands"]["plots"][0]["guard"], "2");
+}
+
+#[test]
+fn клиент_не_должен_назначать_своё_время_расчёта() {
+    let (_dir, mut game) = open(&initial());
+    let view = guarded(&mut game);
+    let before = game.state.clone();
+    let reply = game.request(command(&view, json!({"action":"settle","now":u64::MAX})));
+    assert_eq!(reply["ok"], false);
+    assert_eq!(game.state, before);
+}
+
+fn depart(game: &mut Session) -> Value {
+    let map = game.request(json!({"op":"map"}));
+    assert_eq!(map["page"], "map", "{}", map["error"]);
+    let key = &map["view"]["routes"][0]["key"];
+    assert!(!key.as_str().unwrap().is_empty());
+    game.request(json!({"op":"depart","key":key,"slots":["2","","","",""],"background":true}))
+}
+
+#[test]
+fn караул_должен_блокировать_поход_до_отзыва() {
+    let (_dir, mut game) = open(&initial());
+    guarded(&mut game);
+    let denied = depart(&mut game);
+    assert_eq!(denied["ok"], false);
+    assert!(game.state.active.is_none());
+    assert_eq!(game.request(json!({"op":"home"}))["ok"], true);
+    let view = panel(&mut game);
+    let released = send(&mut game, &view, json!({"action":"recall","index":0}));
+    assert_eq!(released["plots"][0]["owned"], true);
+    assert_eq!(released["plots"][0]["rate"], "0");
+    let started = depart(&mut game);
+    assert_eq!(started["ok"], true, "{}", started["error"]);
+    assert!(game.state.active.is_some());
+}
+
+#[test]
+fn спутник_в_походе_не_должен_принимать_караул() {
+    let (_dir, mut game) = open(&initial());
+    joined(&mut game);
+    let started = depart(&mut game);
+    assert_eq!(started["ok"], true, "{}", started["error"]);
+    let v = panel(&mut game);
+    assert_eq!(v["candidates"][0]["free"], false);
+    assert_eq!(v["candidates"][0]["on_guard"], false);
+    assert!(!v["candidates"][0]["reason"].as_str().unwrap().is_empty());
+    let before = game.state.clone();
+    let denied = game.request(command(&v, json!({"action":"assign","index":0,"id":"2"})));
+    assert_eq!(denied["ok"], false);
+    assert_eq!(game.state, before);
+}
+
+fn with_income(index: usize) -> State {
+    let hero = companion("2").unwrap();
+    let mut s = initial();
+    s = s
+        .apply(s.revision, Command::Company(Change::Join(hero)))
+        .unwrap()
+        .unwrap();
+    s.apply_land(
+        s.revision,
+        away::now().unwrap() - 120,
+        Action::Assign(index, hero),
+    )
+    .unwrap()
+    .unwrap()
+}
+
+#[test]
+fn нехватка_одного_ресурса_не_должна_списывать_другой() {
+    let s = with_income(0);
+    let (_dir, mut game) = open(&s);
+    let v = panel(&mut game);
+    let plot = &v["plots"][0];
+    assert_eq!(plot["can_upgrade"], false);
+    assert_eq!(plot["deficit"][0], "0");
+    assert_ne!(plot["cost"][1], "0");
+    assert_eq!(plot["deficit"][1], plot["cost"][1]);
+    let denied = game.request(command(&v, json!({"action":"upgrade","index":0})));
+    assert_eq!(denied["ok"], false);
+    assert_eq!(game.store.read().unwrap(), Some(s));
+}
+
+#[test]
+fn повтор_заказа_не_должен_списать_оплату_снова_даже_после_загрузки() {
+    let s = with_income(2);
+    let (dir, mut game) = open(&s);
+    let v = panel(&mut game);
+    let order = json!({"action":"upgrade","index":2});
+    assert_eq!(v["plots"][2]["can_upgrade"], true);
+    let paid = send(&mut game, &v, order.clone());
+    let saved = game.state.clone();
+    let at = saved.trails.lands.through;
+    let before = s.land_views(at)[2];
+    let after = saved.land_views(at)[2];
+    assert_eq!(before.stock - after.stock, before.cost[2]);
+    assert!(after.remaining_secs > 0);
+    assert_eq!(paid["plots"][2]["duration_secs"], before.duration_secs);
+    assert_eq!(
+        paid["plots"][2]["upgraded_rate"],
+        before.upgraded_rate.to_string()
+    );
+    assert_eq!(paid["plots"][2]["can_upgrade"], false);
+    assert_eq!(game.request(command(&v, order.clone()))["ok"], false);
+    let mut again = Session::open(dir.path()).unwrap();
+    let refreshed = panel(&mut again);
+    assert_eq!(again.request(command(&refreshed, order))["ok"], false);
+    assert_eq!(again.store.read().unwrap(), Some(saved));
+}
+
+#[test]
+fn подтверждение_дохода_должно_сохранить_только_один_интервал() {
+    let s = with_income(2);
+    let (dir, mut game) = open(&s);
+    let v = panel(&mut game);
+    let settle = json!({"action":"settle"});
+    let paid = send(&mut game, &v, settle.clone());
+    assert_ne!(v["revision"], paid["revision"]);
+    assert_eq!(game.request(command(&v, settle))["ok"], false);
+    let again = Session::open(dir.path()).unwrap();
+    let at = again.state.trails.lands.through;
+    assert_eq!(
+        again.state,
+        s.apply_land(s.revision, at, Action::Settle)
+            .unwrap()
+            .unwrap()
+    );
+}
+
+#[test]
+fn первый_караул_в_старом_слоте_должен_запросить_копию_до_записи() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    let id = library.insert(&initial()).unwrap();
+    library.select(&id).unwrap();
+    let mut game = Session::open(dir.path()).unwrap();
+    let view = joined(&mut game);
+    let before = game.state.clone();
+    let assign = json!({"action":"assign","index":0,"id":"2"});
+    let request = command(&view, assign.clone());
+    let reply = game.request(request.clone());
+    assert_eq!(reply["page"], "saves");
+    let key = &reply["view"]["preview"]["key"];
+    assert!(key.is_string());
+    let confirmed = game.request(json!({"op":"confirm_copy","key":key}));
+    assert_eq!(confirmed["page"], "home");
+    assert_eq!(game.request(request)["ok"], false);
+    assert_eq!(game.state, before);
+    let v = panel(&mut game);
+    let saved = send(&mut game, &v, assign);
+    assert_eq!(saved["plots"][0]["guard"], "2");
+    assert_eq!(library.slot(&id).unwrap().read().unwrap(), Some(before));
+}
+
+#[test]
+fn конфликт_двух_сеансов_должен_оставить_первую_оплату_и_обновить_второй_снимок() {
+    let (dir, mut first) = open(&with_income(2));
+    let mut second = Session::open(dir.path()).unwrap();
+    let a = panel(&mut first);
+    let b = panel(&mut second);
+    let upgrade = json!({"action":"upgrade","index":2});
+    let paid = send(&mut first, &a, upgrade.clone());
+    let conflict = second.request(command(&b, upgrade));
+    assert_eq!(conflict["ok"], false);
+    assert_eq!(conflict["home"]["lands"]["revision"], paid["revision"]);
+    assert!(conflict["home"]["lands"]["key"].is_string());
+    assert_ne!(conflict["home"]["lands"]["key"], b["key"]);
+    assert_eq!(conflict["home"]["lands"]["plots"][2]["can_upgrade"], false);
+    assert_eq!(second.state, first.state);
+    assert_eq!(second.store.read().unwrap(), Some(first.state));
+}
