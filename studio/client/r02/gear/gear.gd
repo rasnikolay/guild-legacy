@@ -123,7 +123,9 @@ var _from_grid := false
 # он не означает, что при сужении окна человек уже листал сумку.
 var _browsing := false
 var _filter: Button
+var _quality: Button
 var _sort: Button
+var _reset: Button
 var _goal: Button
 var _fit: Button
 var _others: Button
@@ -189,9 +191,13 @@ func _ready() -> void:
 	_inventory_tab = _action("Сумка",Rect2(),_show_inventory.bind(true))
 	_compare_tab = _action("Сравнение",Rect2(),_show_inventory.bind(false))
 	_filter = _action("",Rect2(),_menu.bind("filter"))
+	_quality = _action("",Rect2(),_menu.bind("quality"))
 	_sort = _action("",Rect2(),_menu.bind("sort"))
-	_filter.add_theme_font_size_override("font_size",15)
-	_sort.add_theme_font_size_override("font_size",15)
+	_reset = _action("Сбросить",Rect2(),_reset_filters)
+	_reset.accessibility_name = "Сбросить фильтры"
+	_reset.tooltip_text = "Сбросить фильтры, сохранив сортировку"
+	ItemUI.style(_reset,"plain")
+	_reset.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
 	_fit_menu = _action("Подбор ▾",Rect2(),_open_fitting)
 	_fit_menu.accessibility_name = "Подбор снаряжения"
 	_goal = _action("",Rect2(),_menu.bind("goal"))
@@ -465,8 +471,8 @@ func refresh_live(home: Dictionary, view: Dictionary) -> void:
 		_toggle_details()
 	elif source == heroes:
 		_hero_menu()
-	elif source in [_filter, _sort] or (source == _goal and _fitting.visible):
-		_menu({_filter:"filter", _sort:"sort", _goal:"goal"}[source])
+	elif source in [_filter, _quality, _sort] or (source == _goal and _fitting.visible):
+		_menu({_filter:"filter", _quality:"quality", _sort:"sort", _goal:"goal"}[source])
 	if _choice.visible:
 		if option >= 0 and option < _choice.buttons.size():
 			_choice.buttons[option].grab_focus()
@@ -497,8 +503,8 @@ func present(view: Dictionary, origin := {}) -> void:
 	if not focus_id.is_empty() and (fresh or focus_id != _selected_id or not origin.is_empty()):
 		_catalog.explicit_ring = false
 		_catalog.ring = 13 if view.get("focus_slot") == 13 else 12
-		if _catalog.filter != 0 and not _catalog.reveal(focus_id):
-			_catalog.filter = 0
+		if _catalog.filtered() and not _catalog.reveal(focus_id):
+			_catalog.clear_filters()
 			_catalog.refresh()
 		if _catalog.by_id.has(focus_id): _catalog.held = focus_id
 	view = FindTrip.for_slot(view,_catalog.ring)
@@ -810,8 +816,8 @@ func _controls() -> void:
 		var active: bool = (tab == _inventory_tab) == _board.inventory_tab
 		_surface(tab,active)
 		tab.accessibility_name = tab.text + (" · выбрано" if active else "")
-	_filter.visible = grid
-	_sort.visible = grid
+	for control in [_filter,_quality,_sort,_reset]:
+		control.visible = grid
 	if not _review.visible:
 		_equip.visible = comparison
 		_more.visible = comparison
@@ -888,13 +894,18 @@ func _controls() -> void:
 	_hold.text = "Отпустить" if not _catalog.held.is_empty() else "Удержать"
 	_hold.tooltip_text = "Выбрано №" + _catalog.held if not _catalog.held.is_empty() else "Оставить сравнение при наведении на другие вещи"
 	_filter.text = Stock.FILTERS[_catalog.filter] + " ▾"
-	_sort.text = Stock.SORTS[_catalog.sort] + " ▾"
-	_filter.accessibility_name = "Фильтр · " + Stock.FILTERS[_catalog.filter]
+	_quality.text = Stock.QUALITIES[_catalog.quality] + " ▾"
+	_sort.text = ("Новые" if not _board.narrow and _catalog.sort == 0 else Stock.SORTS[_catalog.sort]) + " ▾"
+	_filter.accessibility_name = "Фильтр вещей · " + Stock.FILTERS[_catalog.filter]
+	_quality.accessibility_name = "Редкость · " + Stock.QUALITIES[_catalog.quality]
 	_sort.accessibility_name = "Сортировка · " + Stock.SORTS[_catalog.sort]
+	ItemUI.style(_filter,"selected" if _catalog.filter else "normal")
+	ItemUI.style(_quality,"selected" if _catalog.quality else "normal")
 	_goal.text = Stock.GOALS[_catalog.goal] + " ▾"
-	for button in [_filter,_sort]:
+	for button in [_filter,_quality,_sort]:
 		button.disabled = busy or not _catalog.full
-		button.tooltip_text = button.text
+		button.tooltip_text = button.accessibility_name
+	_reset.disabled = busy or not _catalog.full or not _catalog.filtered()
 	_goal.disabled = busy
 	_fit.disabled = busy or unavailable or _fit_key.is_empty() or not _origin.is_empty()
 	_others.disabled = busy or _fit_key.is_empty() or not _origin.is_empty()
@@ -908,12 +919,12 @@ func _controls() -> void:
 	for button: Button in _slots + _rows:
 		button.disabled = busy
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if busy else Control.CURSOR_POINTING_HAND
-	for button: Button in [_back, _more, _equip, _trial, _pin, _forge, _prev, _next]:
+	for button: Button in [_back, _more, _equip, _trial, _pin, _forge, _prev, _next, _filter, _quality, _sort, _reset]:
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
 	_layout.size_actions()
 	Nav.link([[_back]+_party+[heroes,_collections,_open_sets,_undo], [_inventory_tab,_compare_tab],
-		[_filter,_sort,_retry], [_active_row()] if _active_row() != _compare_tab else [],
+		[_filter,_quality,_retry], [_sort,_reset], [_active_row()] if _active_row() not in [_filter,_compare_tab] else [],
 		[_prev,_next,_hold,_pin,_more],_rings,[_trial,_forge,_equip],[_fit_menu]])
 
 
@@ -1020,7 +1031,7 @@ func _on_visibility() -> void:
 func _cycle(step: int) -> void:
 	var order: Array[Button] = [_active_row()]
 	for button: Button in _rings + [_equip,_retry,_trial,_pin,_forge,_more,_hold,_inventory_tab,_compare_tab,
-			_filter,_sort,_prev,_next,_fit_menu,_undo,heroes,_collections,_open_sets] + _party + [_back]:
+			_filter,_quality,_sort,_reset,_prev,_next,_fit_menu,_undo,heroes,_collections,_open_sets] + _party + [_back]:
 		if button.visible and not button.disabled and button not in order:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())
@@ -1162,7 +1173,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		_reset_effect()
 		if _board.narrow and not _board.inventory_tab: return
-		var bag := Rect2(331,236,489,358) if _board.narrow else Rect2(470,170,294,354)
+		var bag := Rect2(331,292,489,334) if _board.narrow else Rect2(470,218,294,348)
 		if _catalog.full and bag.has_point(_board.get_local_mouse_position()) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			get_viewport().set_input_as_handled()
 			var next: bool = event.button_index == MOUSE_BUTTON_WHEEL_DOWN
@@ -1320,9 +1331,13 @@ func _grid() -> void:
 	var per_page := _catalog.count if full else PAGE
 	_board.inventory_size = source.size() if full else _total()
 	_board.page_label = ""
+	var names := {}
 	if not source.is_empty():
 		var base := 0 if full else _start()
 		_board.page_label = "%d–%d из %d" % [base+start+1,base+mini(start+per_page,source.size()),_board.inventory_size]
+		for i in range(start,mini(start+per_page,source.size())):
+			var title := Row.item_name(source[i])
+			names[title] = int(names.get(title,0))+1
 	for i in _rows.size():
 		var row := _rows[i]
 		var occupied := i < per_page and i+start < source.size()
@@ -1330,7 +1345,7 @@ func _grid() -> void:
 		if occupied:
 			var entry: Dictionary = source[i+start]
 			var marked: bool = _stock and entry.get("id","") == _selected_id
-			row.configure(int(entry.get("slot",_slot)),"",entry,marked)
+			row.configure(int(entry.get("slot",_slot)),"",entry,marked,names[Row.item_name(entry)] > 1)
 
 
 func _clear_hold() -> void:
@@ -1441,26 +1456,37 @@ func _menu(kind: String) -> void:
 	if _pending != null: return
 	match kind:
 		"filter": _choice.choose(_filter,"Вещи в сумке",Stock.FILTERS,_catalog.filter,_choose.bind(kind))
+		"quality": _choice.choose(_quality,"Редкость вещей",Stock.QUALITIES,_catalog.quality,_choose.bind(kind))
 		"sort": _choice.choose(_sort,"Порядок вещей",Stock.SORTS,_catalog.sort,_choose.bind(kind))
 		"goal": _choice.choose(_goal,"Цель подбора",Stock.GOALS,_catalog.goal,_choose.bind(kind))
 
 
 func _choose(index: int, kind: String) -> void:
 	_catalog.set(kind,index)
-	if kind != "goal":
-		_browsing = true
-		var held := _catalog.held
-		_catalog.refresh()
-		_clear_fit_result()
-		if _catalog.reveal(_selected_id):
-			_pick(_catalog.by_id[_selected_id])
-		elif _stock or (kind == "filter" and not _catalog.rows.is_empty()):
-			_stock = false
-			if not _catalog.rows.is_empty(): _pick(_catalog.rows[0])
-			else: _blank = true
-		_display("Прежняя вещь скрыта фильтром." if held != _catalog.held else "")
-	else:
-		_controls()
+	if kind == "goal": _controls()
+	else: _refresh_grid(kind != "sort")
+
+
+func _reset_filters() -> void:
+	if _pending != null or not _catalog.full or not _catalog.filtered(): return
+	_catalog.clear_filters()
+	_refresh_grid(true)
+	# После сброса кнопка становится недоступной.
+	_restore(_filter)
+
+
+func _refresh_grid(select_first: bool) -> void:
+	_browsing = true
+	var held := _catalog.held
+	_catalog.refresh()
+	_clear_fit_result()
+	if _catalog.reveal(_selected_id):
+		_pick(_catalog.by_id[_selected_id])
+	elif _stock or (select_first and not _catalog.rows.is_empty()):
+		_stock = false
+		if not _catalog.rows.is_empty(): _pick(_catalog.rows[0])
+		else: _blank = true
+	_display("Прежняя вещь скрыта фильтром." if held != _catalog.held else "")
 
 
 func _choose_ring(slot: int) -> void:

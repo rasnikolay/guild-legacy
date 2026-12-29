@@ -249,13 +249,13 @@ func _draw() -> void:
 	if not narrow or inventory_tab:
 		var center := 574 if narrow else 617
 		if inventory_size == 0:
-			_caption(center,426 if narrow else 350,"Нет подходящих вещей",17,Art.SOFT,MID)
+			_caption(center,462 if narrow else 397,"Нет подходящих вещей",17,Art.SOFT,MID)
 		elif paged:
-			_caption(center,641 if narrow else 579,page_label,16,Art.SOFT,MID)
-		if inventory_tab:
-			_caption(center,706,"Выберите вещь для сравнения",17,Art.SOFT,MID)
+			_caption(center,667 if narrow else 599,page_label,16,Art.SOFT,MID)
+		if inventory_tab and inventory_size > 0:
+			_caption(center,725,"Выберите вещь для сравнения",17,Art.SOFT,MID)
 		elif not paged and not hint.is_empty():
-			_caption(center,579,hint,15,Art.SOFT,MID)
+			_caption(center,599,hint,15,Art.SOFT,MID)
 	if not result.is_empty() and not details.visible and not inventory_tab:
 		var x := 339 if narrow else 778
 		_caption(x,241,"Подбор применён",20,SHINE)

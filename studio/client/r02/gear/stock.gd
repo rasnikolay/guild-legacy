@@ -4,7 +4,8 @@ extends RefCounted
 # только сравнение, а не идентификатор или выданный адаптером ключ.
 const Board := preload("res://r02/gear/board.gd")
 const FILTERS := ["Все вещи", "Закреплённые"] + Board.SLOTS
-const SORTS := ["Новые", "По месту", "По заточке", "По имени", "По редкости"]
+const QUALITIES := ["Все редкости", "Серые", "Зелёные", "Синие"]
+const SORTS := ["Сначала новые", "По месту", "По заточке", "По имени", "По редкости"]
 const Art := preload("art.gd")
 const GOALS := ["По группе", "По боссу", "Защита"]
 const KEYS := ["group", "single", "guard"]
@@ -12,6 +13,7 @@ var full := false
 var by_id := {}
 var rows: Array = []
 var filter := 0
+var quality := 0
 var sort := 0
 var goal := 0
 var start := 0
@@ -27,8 +29,8 @@ func read(view: Dictionary, reset: bool) -> void:
 	full = view.get("rows") is Array
 	active = {}
 	by_id.clear()
+	if reset or not full: clear_filters()
 	if reset:
-		filter = 0
 		held = ""
 		start = 0
 		explicit_ring = false
@@ -53,8 +55,8 @@ func _before(a: Dictionary, b: Dictionary) -> bool:
 		3:
 			if a.name != b.name: return a.name.naturalnocasecmp_to(b.name) < 0
 		4:
-			var left := int(Art.TIERS.get(a.get("color",""),0))
-			var right := int(Art.TIERS.get(b.get("color",""),0))
+			var left := _tier(a)
+			var right := _tier(b)
 			if left != right: return left > right
 	# Сравниваем десятичные номера без округления при переводе в double.
 	if a.id.length() != b.id.length(): return a.id.length() > b.id.length()
@@ -67,7 +69,21 @@ static func _is_ring(slot: Variant) -> bool:
 	return slot == 12 or slot == 13
 
 
+static func _tier(card: Dictionary) -> int:
+	return int(Art.TIERS.get(card.get("color",""),0))
+
+
+func filtered() -> bool:
+	return filter != 0 or quality != 0
+
+
+func clear_filters() -> void:
+	filter = 0
+	quality = 0
+
+
 func accepts(card: Dictionary) -> bool:
+	if quality != 0 and _tier(card) != quality: return false
 	if filter == 0: return true
 	if filter == 1: return card.get("pinned",false)
 	if _is_ring(filter-2): return _is_ring(card.slot)
