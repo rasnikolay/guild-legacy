@@ -12,6 +12,7 @@ var _rain := AudioStreamPlayer.new()
 var _rainfall := 0.0
 var _detail := AudioStreamPlayer.new()
 var _place := "silent"
+var _theme := "silent"
 var _muted := false
 var _silent_scene := false
 var _paused := false
@@ -39,10 +40,29 @@ func _ready() -> void:
 
 
 func set_place(place: String) -> void:
-	if place == _place or place not in ["home", "dungeon", "silent"]:
+	if place == "dungeon":
+		place = "dungeon_01"
+	var background := "home"
+	var theme := place
+	if place == "silent":
+		background = "silent"
+	elif place.begins_with("dungeon_") or place.begins_with("chapter_"):
+		var prefix := "dungeon_" if place.begins_with("dungeon_") else "chapter_"
+		var number := place.trim_prefix(prefix).to_int()
+		if number < 1 or number > 10 or place != prefix + "%02d" % number:
+			return
+		background = "dungeon" if prefix == "dungeon_" else "home"
+		theme = "chapter_%02d" % number
+	elif place not in ["home", "tavern", "world", "lands"]:
 		return
-	_place = place
-	_switch_background()
+	if background == _place and theme == _theme:
+		return
+	_theme = theme
+	if background != _place:
+		_place = background
+		_switch_background()
+	elif _music.is_inside_tree():
+		_music.play_place(_theme, _muted)
 
 
 func set_muted(value: bool) -> void:
@@ -90,7 +110,7 @@ func equipped(sharpened := false) -> void:
 func _switch_background() -> void:
 	if not _detail.is_inside_tree():
 		return
-	_music.play_place(_place, _muted)
+	_music.play_place(_theme, _muted)
 	_detail.stop()
 	if _muted or _place == "silent":
 		for bed in [_home, _dungeon, _rain]:
