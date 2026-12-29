@@ -104,6 +104,7 @@ func _ready() -> void:
 		sign.mouse_force_pass_scroll_events = false
 		sign.gui_input.connect(_camera_input.bind(sign))
 	visibility_changed.connect(_panorama.release)
+	visibility_changed.connect(_entrances.cancel_press)
 	_mount_tools()
 	add_child(_sheet)
 	_sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -595,6 +596,7 @@ func _show_entrances() -> void:
 	_entrances.visible = _side == 0 and _can_look()
 	if not _entrances.visible:
 		_panorama.release()
+		_entrances.cancel_press()
 
 
 func _show_briefing() -> void:
@@ -612,7 +614,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_transition_click.reset()
 		_panorama.release()
-		_cancel_signs()
+		_entrances.cancel_press()
 
 
 func _input(event: InputEvent) -> void:
@@ -641,12 +643,12 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_panorama.release()
 		if event is InputEventMouseMotion and _panorama.drag(event):
-			_cancel_signs()
+			_entrances.cancel_press()
 			get_viewport().gui_release_focus()
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventKey and _panorama.key(event, get_viewport().gui_get_focus_owner() == null):
-			_cancel_signs()
+			_entrances.cancel_press()
 			get_viewport().set_input_as_handled()
 			return
 	if not event is InputEventKey or not event.pressed:
@@ -669,7 +671,7 @@ func _input(event: InputEvent) -> void:
 			KEY_MINUS, KEY_KP_SUBTRACT: _zoom_to(_target_zoom - 0.1)
 			_: key = KEY_NONE
 		if key != KEY_NONE:
-			_cancel_signs()
+			_entrances.cancel_press()
 			get_viewport().set_input_as_handled()
 			return
 	if event.keycode == KEY_F2 and not event.echo and not _about.disabled:
@@ -751,6 +753,7 @@ func set_busy(busy: bool) -> void:
 		busy = true
 	if busy:
 		_panorama.release()
+		_entrances.cancel_press()
 	reports.set_busy(busy or _storage_hold)
 	runs.set_busy(busy or _storage_hold)
 	_busy = busy
@@ -767,14 +770,9 @@ func set_busy(busy: bool) -> void:
 	_place.disabled = busy or _storage_hold
 
 
-func _cancel_signs() -> void:
-	for sign in _entrances.buildings:
-		if sign.button_pressed:
-			sign.dragged = true
-
-
 func _camera_input(event: InputEvent, source: Control) -> void:
-	if _busy or not is_visible_in_tree() or not _can_look() or heroes.get_popup().visible:
+	if _busy or not is_visible_in_tree() or not _can_look() or heroes.get_popup().visible \
+			or focus_behavior_recursive == FOCUS_BEHAVIOR_DISABLED:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _panorama.travel == Panorama.Travel.OUT:
@@ -794,7 +792,7 @@ func _camera_input(event: InputEvent, source: Control) -> void:
 				event.global_position)
 	else:
 		return
-	_cancel_signs()
+	_entrances.cancel_press()
 	source.accept_event()
 
 

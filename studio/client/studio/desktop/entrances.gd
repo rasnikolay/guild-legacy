@@ -16,17 +16,23 @@ class Sign extends Button:
 	var anchor: Vector2
 	var door: Vector2
 	var front: Rect2
+	var sections: Array[Rect2]
 	var facade := Rect2()
 	var exposed: Array[Rect2] = []
 	var direction := Vector2.ZERO
 	var start := Vector2.ZERO
 	var dragged := false
 
-	func _init(point := Vector2.ZERO, area := Rect2()) -> void:
+	func _init(point: Vector2, area: Rect2, parts: Array[Rect2] = []) -> void:
 		door = point
 		front = area
+		sections.assign(parts if not parts.is_empty() else [area])
+
+	func available() -> bool:
+		return not disabled and is_visible_in_tree() and get_focus_mode_with_override() != FOCUS_NONE
 
 	func _has_point(point: Vector2) -> bool:
+		if not available(): return false
 		if Rect2(Vector2.ZERO, size).has_point(point): return true
 		if board is Art and board.expanded().has_point(point):
 			for other in get_parent().buildings:
@@ -45,13 +51,20 @@ class Sign extends Button:
 				dragged = true
 		elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			dragged = dragged or start.distance_to(event.global_position) > 6
-		elif event is InputEventKey and event.pressed:
+		elif event is InputEventKey and event.is_action_pressed("ui_accept"):
 			dragged = false
 
-var gate := Sign.new(Geometry.GATE_DOOR, Geometry.GATE_FRONT)
-var store := Sign.new(Warehouse.DOOR, Warehouse.FRONT)
-var smith := Sign.new(Geometry.SMITH_DOOR, Geometry.SMITH_FRONT)
-var tavern := Sign.new(Geometry.TAVERN_DOOR, Geometry.TAVERN_FRONT)
+# Стойки арки, скат и боковая стена склада, наковальня, лестница таверны.
+# Отдельные участки на холсте 1280 × 720 оставляют мостовую между ними свободной.
+var gate := Sign.new(Geometry.GATE_DOOR, Geometry.GATE_FRONT, [
+	Geometry.GATE_FRONT, Rect2(818, 576, 15, 58), Rect2(937, 576, 15, 58)])
+var store := Sign.new(Warehouse.DOOR, Warehouse.FRONT, [
+	Warehouse.FRONT, Rect2(658, 240, 68, Warehouse.FRONT.position.y - 240),
+	Rect2(619, 283, Warehouse.FRONT.position.x - 619, 64)])
+var smith := Sign.new(Geometry.SMITH_DOOR, Geometry.SMITH_FRONT, [
+	Geometry.SMITH_FRONT.grow_side(SIDE_TOP, -24), Rect2(1044, 261, 120, 24), Rect2(1040, 351, 106, 11)])
+var tavern := Sign.new(Geometry.TAVERN_DOOR, Geometry.TAVERN_FRONT, [
+	Geometry.TAVERN_FRONT, Rect2(839, 256, 84, 70)])
 # Мост, верхний дом со ступенями и две крыши у подхода к площади.
 var road := Sign.new(Vector2(366, 389), Rect2(316, 371, 106, 52))
 var school := Sign.new(Vector2(474, 267), Rect2(443, 232, 60, 58))
@@ -90,7 +103,7 @@ func _ready() -> void:
 		if b == construction:
 			b.hide()
 		b.pressed.connect(func():
-			if not b.dragged and not b.disabled and b.is_visible_in_tree():
+			if not b.dragged and b.available():
 				entered.emit(op))
 
 
@@ -178,8 +191,16 @@ func advance() -> bool:
 
 
 func frame_yard(view: Transform2D) -> void:
+	if view != _camera:
+		cancel_press()
 	_camera = view
 	_arrange()
+
+
+func cancel_press() -> void:
+	for sign in buildings:
+		if sign.button_pressed:
+			sign.dragged = true
 
 
 # На краю кадра часть одной двери может лежать под панелью или чужим
@@ -252,15 +273,20 @@ func _arrange() -> void:
 	for b: Sign in visible_doors + outside:
 		_place(b, occupied, openings)
 		occupied.append(b.get_rect().grow(10))
+	# Поля между вывесками нужны только при расстановке. Непосредственно
+	# под кромкой вывески уже может начинаться дверь.
+	var covers := _reserved.duplicate()
+	for b in buildings:
+		if b.visible: covers.append(b.get_rect())
 	for b in buildings:
 		if not b.visible: continue
 		var door := _camera * b.door
-		var front := (_camera * b.front).intersection(Rect2(Vector2.ZERO, frame))
 		b.exposed.clear()
 		b.facade = Rect2()
-		if front.has_area():
-			b.exposed.append(front)
-			for area in occupied: _cut(b.exposed, area)
+		for section in b.sections:
+			var front := (_camera * section).intersection(Rect2(Vector2.ZERO, frame))
+			if front.has_area(): b.exposed.append(front)
+		for area in covers: _cut(b.exposed, area)
 		b.anchor = door - b.position
 		for i in b.exposed.size():
 			var piece := Rect2(b.exposed[i].position - b.position, b.exposed[i].size)
