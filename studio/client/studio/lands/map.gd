@@ -16,12 +16,22 @@ var marks: Array[Button] = []
 var points: Array[Vector2] = []
 var _world := Rect2()
 var _plots: Array = []
-var detail := -1
+var _change := ""
+var _notice := Timer.new()
+var detail := -1:
+	set(value):
+		if value != detail:
+			_notice.stop()
+			_change = ""
+		detail = value
 
 func _init() -> void:
 	size_flags_vertical = SIZE_EXPAND_FILL
 	clip_contents = true
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(_notice)
+	_notice.one_shot = true
+	_notice.timeout.connect(_clear_change)
 	for i in POINTS.size():
 		var mark := UI.button("")
 		mark.name = "Plot%d" % i
@@ -56,6 +66,16 @@ func _pointer(mark: Button) -> void:
 	mark.draw_colored_polygon(vertices, style.bg_color)
 	mark.draw_polyline(vertices, style.border_color, 1.5, true)
 
+func _clear_change() -> void:
+	_change = ""
+	_layout()
+
+func _detail_state(plot: Dictionary) -> String:
+	if plot.guard != "":
+		return "%s · +%s/мин" % [_change if not _change.is_empty() else plot.guard_name, plot.rate]
+	if not _change.is_empty(): return _change
+	return "Наша · без охраны" if plot.owned else "Свободна"
+
 func _layout() -> void:
 	# Продолжение пейзажа за верхней и нижней планками, как в lands.html.
 	_world = Rect2(0, -size.y * 0.13, size.x, size.y * 1.27)
@@ -79,12 +99,18 @@ func _layout() -> void:
 		title.custom_minimum_size.y = UI.TYPE.control.y if compact else UI.TYPE.item.y
 		var plot: Dictionary = _plots[i]
 		var state := row.get_child(2).get_child(1)
-		if plot.guard != "":
+		if detail >= 0:
+			state.text = _detail_state(plot)
+		elif plot.guard != "":
 			state.text = ("+%s/мин" if compact else "Охрана · +%s/мин") % plot.rate
 		elif plot.owned:
 			state.text = "Без охраны" if compact else "Наша · без охраны"
 		else:
 			state.text = "Свободна"
+		if detail >= 0:
+			mark.accessibility_name = "%s · %s · %s" % [plot.name, plot.resource_name, state.text]
+			if plot.guard == "": mark.accessibility_name += " · При охране +%s/мин" % plot.base_rate
+			mark.tooltip_text = mark.accessibility_name + "\n← →  Сменить участок   ·   Enter  К действиям"
 		var at := _world.position + points[i] * _world.size
 		mark.size = row.get_combined_minimum_size() + Vector2(20, 10)
 		mark.position = Vector2(clampf(at.x - mark.size.x / 2, 8, size.x - mark.size.x - 8),
@@ -100,7 +126,18 @@ func _layout() -> void:
 	var min_y := marks[Stock.KEYS.find("silver_ore")].get_rect().end.y + UI.TIGHT
 	forest.position.y = maxf(forest.position.y, min_y)
 
-func present(plots: Array, current: int) -> void:
+func present(plots: Array, current: int, confirmed := false) -> void:
+	# Сообщаем только о принятом приказе. Фоновое чтение может обновить
+	# запасы или доход в этот же момент, не повторяя подтверждение.
+	if detail >= 0 and not _plots.is_empty() and _plots[detail].guard != plots[detail].guard:
+		var before: Dictionary = _plots[detail]
+		var after: Dictionary = plots[detail]
+		_change = ""
+		if confirmed:
+			if after.guard == "": _change = "Караул снят · " + before.guard_name
+			elif before.guard == "": _change = "В карауле · " + after.guard_name
+			else: _change = "%s → %s" % [before.guard_name, after.guard_name]
+			_notice.start(3.5)
 	_plots = plots
 	for plot in plots:
 		var i := int(plot.index)
@@ -114,10 +151,11 @@ func present(plots: Array, current: int) -> void:
 		var caption := row.get_child(2).get_child(0)
 		var state := row.get_child(2).get_child(1)
 		caption.text = plot.name
-		state.text = "Охрана · +%s/мин" % plot.rate if guarded else ("Наша · без охраны" if plot.owned else "Свободна")
 		state.add_theme_color_override("font_color", UI.GOOD if guarded else UI.GOLD if active else UI.MUTED)
-		mark.accessibility_name = "%s · %s · %s" % [caption.text, plot.resource_name, state.text]
-		mark.tooltip_text = "%s · %s" % [plot.resource_name, plot.guard_name if guarded else "При охране +%s/мин" % plot.base_rate]
+		if detail < 0:
+			var status := "Охрана · +%s/мин" % plot.rate if guarded else ("Наша · без охраны" if plot.owned else "Свободна")
+			mark.accessibility_name = "%s · %s · %s" % [plot.name, plot.resource_name, status]
+			mark.tooltip_text = "%s · %s" % [plot.resource_name, plot.guard_name if guarded else "При охране +%s/мин" % plot.base_rate]
 		var fill := Color("422f1e") if active else Color("10252ff7")
 		var edge := UI.FOCUS if active else UI.GOOD if guarded else UI.GOLD
 		for mode in ["normal", "hover", "pressed"]:

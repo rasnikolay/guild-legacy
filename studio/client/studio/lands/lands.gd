@@ -8,6 +8,7 @@ const Orders := preload("orders.gd")
 const GuildOrders := preload("guild_orders.gd")
 
 signal requested(request: Dictionary)
+signal world_plot_selected(index: int)
 signal closed
 
 enum Destination { NONE, ROSTER, RECALL, DEVELOPMENT, YARD, JOBS }
@@ -37,6 +38,7 @@ var _retry := UI.button("Обновить")
 var _dialog: Orders
 var _data := {}
 var _index := -1
+var _from_world := false
 var _pending := ""
 var _campaign := ""
 var _after_refresh := Destination.NONE
@@ -146,6 +148,7 @@ func _fit() -> void:
 	_buttons.size_flags_horizontal = SIZE_FILL if _dock.vertical else SIZE_SHRINK_END
 
 func reset() -> void:
+	_from_world = false
 	_map.detail = -1
 	_clear_jobs()
 	if is_instance_valid(_dialog): _dialog.close()
@@ -159,11 +162,13 @@ func reset() -> void:
 	_active = Destination.NONE
 
 func _return_label(from_construction: bool) -> void:
+	_from_world = false
 	_back.text = "←  К стройке" if from_construction else "←  Во двор"
 	_back.tooltip_text = "Вернуться к стройке" if from_construction else "Вернуться во двор"
 	_back.accessibility_name = _back.tooltip_text
 
 func return_to_world() -> void:
+	_from_world = true
 	_back.text = "←  К карте"
 	_back.tooltip_text = "Вернуться к карте мира"
 	_back.accessibility_name = _back.tooltip_text
@@ -193,6 +198,8 @@ func _write(order: Dictionary, phase := "") -> void:
 	requested.emit({"op":"land", "key":_data.key, "revision":_data.revision, "order":order})
 
 func _finish() -> void:
+	if _from_world and _index >= 0:
+		world_plot_selected.emit(_index)
 	reset()
 	closed.emit()
 
@@ -286,7 +293,7 @@ func receive(answer: Dictionary) -> bool:
 		_jobs.visible = GuildOrders.available(data) and _wallet.gold is String and _wallet.metal is String
 		if not _jobs.visible: _clear_jobs()
 		_fit()
-		_render()
+		_render(ok and phase in ["assign", "recall"])
 	_jobs.disabled = not usable
 	if not usable:
 		if is_instance_valid(_board): _board.close()
@@ -306,8 +313,7 @@ func receive(answer: Dictionary) -> bool:
 			if _active == Destination.JOBS and _jobs.visible:
 				_navigate(Destination.JOBS)
 				return true
-			if _index >= 0: _map.marks[_index].grab_focus()
-			else: _back.grab_focus()
+			_focus_selection()
 		"enter":
 			_write({"action":"settle"}, "arrive")
 			return true
@@ -321,11 +327,16 @@ func receive(answer: Dictionary) -> bool:
 			if destination != Destination.NONE:
 				_navigate(destination)
 				if not _pending.is_empty() or is_instance_valid(_dialog): return true
+			# После снятия караула действие «Отозвать» может исчезнуть.
+			if get_viewport().gui_get_focus_owner() == null: _focus_selection()
 		_:
-			if _index >= 0: _map.marks[_index].grab_focus()
-			else: _back.grab_focus()
+			_focus_selection()
 	_schedule()
 	return true
+
+func _focus_selection() -> void:
+	if _index >= 0: _map.marks[_index].grab_focus()
+	else: _back.grab_focus()
 
 func _schedule() -> void:
 	for plot in _data.plots:
@@ -335,12 +346,12 @@ func _schedule() -> void:
 	if _data.plots.any(func(plot): return plot.guard != ""):
 		_timer.start(5)
 
-func _render() -> void:
+func _render(guard_changed := false) -> void:
 	_stock.show()
 	_map.show()
 	_dock.get_parent().show()
-	_stock.present(_data.plots)
-	_map.present(_data.plots, _index)
+	_stock.present(_data.plots, _map.detail < 0)
+	_map.present(_data.plots, _index, guard_changed)
 	_buttons.visible = _index >= 0
 	for i in Stock.KEYS.size() + 2:
 		_summary.get_child(i).visible = i == (_index if _index >= 0 else Stock.SHIELD)
@@ -352,22 +363,38 @@ func _render() -> void:
 		_status.text = "Выберите землю. Первый караул закрепит её за гильдией и начнёт добычу."
 		return
 	var plot: Dictionary = _data.plots[_index]
-	_title.text = "%s · %s" % [plot.name, plot.resource_name]
-	_status.text = "В запасе %s" % Stock.amount(plot.stock)
-	if plot.guard == "":
-		_status.text += "   ·   При охране +%s/мин" % plot.base_rate
+	if _map.detail >= 0:
+		_title.text = plot.resource_name
+		if plot.guard == "":
+			_status.text = "При охране +%s/мин" % plot.base_rate
+		elif plot.upgraded_rate != plot.base_rate:
+			_status.text = "После улучшения +%s/мин" % plot.upgraded_rate
+		else:
+			_status.text = "При отзыве добыча остановится"
 	else:
-		_status.text += "   ·   +%s/мин   ·   Защитник · %s" % [plot.rate, plot.guard_name]
+		_title.text = "%s · %s" % [plot.name, plot.resource_name]
+		_status.text = "В запасе %s" % Stock.amount(plot.stock)
+		if plot.guard == "":
+			_status.text += "   ·   При охране +%s/мин" % plot.base_rate
+		else:
+			_status.text += "   ·   +%s/мин   ·   Защитник · %s" % [plot.rate, plot.guard_name]
 	_guard.text = "Назначить" if plot.guard == "" else "Заменить"
+	_guard.tooltip_text = "%s защитника · %s" % [_guard.text, plot.name]
 	_recall.visible = plot.guard != ""
+	_recall.tooltip_text = "Снять караул · %s · %s" % [plot.name, plot.guard_name] if _recall.visible else ""
 	_improve.text = "Развитие · %d с" % plot.remaining_secs if plot.remaining_secs > 0 else "Развитие · ур. %d" % plot.level
+	_improve.tooltip_text = "%s · %s" % [_improve.text, plot.name]
+	for button in [_guard, _recall, _improve]:
+		button.accessibility_name = button.tooltip_text
 
-func _select(index: int) -> void:
+func _select(index: int, focus_mark := false) -> void:
 	if _pending not in ["", "refresh"]: return
 	_after_refresh = Destination.NONE
 	_index = index
+	if _map.detail >= 0: _map.detail = index
 	_render()
-	if not _guard.disabled: _guard.grab_focus()
+	if focus_mark: _focus_selection()
+	elif not _guard.disabled: _guard.grab_focus()
 
 func _orders() -> Orders:
 	_timer.stop()
@@ -441,7 +468,8 @@ func _navigate(destination: Destination) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or is_instance_valid(_dialog) or is_instance_valid(_board): return
-	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	if not event is InputEventKey or not event.pressed: return
+	if event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if event.echo or _pending not in ["", "refresh"]: return
 		if _index >= 0 and not _data.is_empty() and _map.detail < 0:
@@ -452,3 +480,16 @@ func _input(event: InputEvent) -> void:
 			_map.marks[previous].grab_focus()
 		else:
 			_navigate(Destination.YARD)
+		return
+	if _map.detail < 0 or event.is_command_or_control_pressed() or event.alt_pressed: return
+	if not _map.marks[_index].has_focus() or event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END]: return
+	get_viewport().set_input_as_handled()
+	if event.echo or _warning.is_visible_in_tree(): return
+	var last := _map.marks.size() - 1
+	var index := _index
+	match event.keycode:
+		KEY_LEFT: index = maxi(0, _index - 1)
+		KEY_RIGHT: index = mini(last, _index + 1)
+		KEY_HOME: index = 0
+		KEY_END: index = last
+	if index != _index: _select(index, true)

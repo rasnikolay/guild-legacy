@@ -70,15 +70,15 @@ func fit(wide: bool) -> void:
 		figures.vertical = not wide
 		figures.add_theme_constant_override("separation", UI.STEP if wide else 0)
 
-func present(plots: Array) -> void:
+func present(plots: Array, show_rates := true) -> void:
 	for plot in plots:
 		var i := int(plot.index)
 		_titles[i].text = plot.resource_name
 		_totals[i].text = compact(plot.stock)
 		_rates[i].text = "+%s/мин" % plot.rate
-		_rates[i].visible = plot.rate != "0"
+		_rates[i].visible = show_rates and plot.rate != "0"
 		var hint := "%s · %s" % [plot.resource_name, amount(plot.stock)]
-		if _rates[i].visible: hint += " · " + _rates[i].text
+		if plot.rate != "0": hint += " · " + _rates[i].text
 		var pair := get_child(i)
 		pair.tooltip_text = hint
 		pair.accessibility_name = hint
