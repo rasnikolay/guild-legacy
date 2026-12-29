@@ -16,6 +16,7 @@ var _review_after_read := false
 var _grid := GridContainer.new()
 var _details := UI.column(UI.TIGHT)
 var _notice := UI.paragraph("", "text", UI.GOOD)
+var _recheck := UI.paragraph("", "text", UI.GOLD)
 var _data := {}
 var _wallet := {}
 
@@ -55,6 +56,8 @@ func present(area: Control, source: Button, data: Dictionary, wallet: Dictionary
 	body.add_child(_details)
 	body.add_child(_notice)
 	_notice.hide()
+	body.add_child(_recheck)
+	_recheck.hide()
 	actions("Проверить заказ", _review)
 	cancel.text = "К карте"
 	selected = index
@@ -71,14 +74,19 @@ func _current() -> Dictionary:
 		if int(order.index) == selected: return order
 	return {}
 
+func review_again(reason := "Зал завершён.") -> void:
+	_notice.hide()
+	_recheck.text = reason + " Заказ не сдан. Проверьте его заново."
+	_recheck.show()
+	choices[selected].grab_focus()
+
 func update(data: Dictionary, wallet: Dictionary) -> void:
 	var review := _review_after_read
 	_review_after_read = false
 	refreshing = false
-	if is_instance_valid(confirmation):
-		confirmation.close()
-		_notice.text = "Условия изменились. Проверьте заказ заново."
-		_notice.show()
+	var interrupted := is_instance_valid(confirmation)
+	if interrupted: confirmation.close()
+	if wallet != _wallet: _notice.hide()
 	_data = data
 	_wallet = wallet
 	if _current().is_empty(): selected = int(data.orders[0].index)
@@ -106,11 +114,13 @@ func update(data: Dictionary, wallet: Dictionary) -> void:
 			_grid.add_child(button)
 			choices[int(order.index)] = button
 	_draw_orders()
+	if interrupted: review_again("Условия изменились.")
 	if review and not action.disabled: _review()
 
 func _select(index: int) -> void:
 	if not visible or is_instance_valid(confirmation): return
 	_review_after_read = false
+	if selected != index: _recheck.hide()
 	selected = index
 	_notice.hide()
 	_draw_orders()
@@ -165,6 +175,7 @@ func _review() -> void:
 	if refreshing:
 		_review_after_read = true
 		return
+	_recheck.hide()
 	var order := _current()
 	confirmation = Sheet.new()
 	confirmation.open(self, action, "Сдать заказ?", UI.CHOICE)

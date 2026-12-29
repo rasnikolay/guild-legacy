@@ -205,14 +205,19 @@ func sync_after_run(home: Dictionary) -> bool:
 		focused = _dialog._choices.find(get_viewport().gui_get_focus_owner())
 		cancel = _dialog.cancel.has_focus()
 		close = _dialog.close_button.has_focus()
-	if is_instance_valid(_board):
-		# Новый итог похода снимает подтверждение. Выбор заказа остаётся.
+	# После нажатия «Сдать заказ» окно уже закрыто, а приказ ещё в очереди.
+	# Обычный обзор обновляем на месте, чтобы следующий зал не сбил фокус.
+	var interrupted := _pending == "fulfill"
+	if is_instance_valid(_board) and is_instance_valid(_board.confirmation):
+		interrupted = true
 		_board.close()
 		_after_refresh = Destination.JOBS
 	elif is_instance_valid(_dialog) or not _pending.is_empty():
 		_after_refresh = _active
 	_pending = "refresh"
 	receive({"ok":true, "home":home})
+	if interrupted and is_instance_valid(_board):
+		_board.review_again()
 	if is_instance_valid(_dialog):
 		if cancel: _dialog.cancel.grab_focus()
 		elif close: _dialog.close_button.grab_focus()
