@@ -442,7 +442,7 @@ static func _remaining(amount: String, cost: int) -> String:
 
 func _comparison() -> String:
 	if not _training:
-		return "Откроются два приёма и два пассивных умения. Роль героя сохранится.\nПосле оплаты можно бесплатно примерить и выбрать приём."
+		return "Откроются два приёма и два пассивных умения.\nОплата один раз для всей гильдии. Каждый герой бесплатно\nвыбирает один приём и одно пассивное умение."
 	var before: Dictionary = _actions.get(_saved_move,{})
 	var change := "Вторая активная ячейка"
 	if before.get("selected") == true and before.get("category") == "secondary":
@@ -539,7 +539,7 @@ func _render(message: String) -> void:
 	_mission.visible = not _studying
 	_branch_link.visible = not _studying and not reviewing and _has_drill()
 	_branch_link.disabled = locked
-	_mission.text = "Тренировка · Для всей гильдии"
+	_mission.text = "Открыть первые умения"
 	if _training:
 		_mission.text = "На время восстановления мощного удара"
 	if not _stale:
@@ -573,14 +573,16 @@ func _render(message: String) -> void:
 		_cards[i].queue_redraw()
 	_apply.text = "Примерить приём" if _training else "Проверить стоимость"
 	if reviewing:
-		_apply.text = "Выбрать " + action.title if _training else "Оплатить тренировку"
+		_apply.text = "Выбрать " + action.title if _training else "Открыть первые умения"
 	_cost.text = _price(action)
 	_note.tooltip_text = ""
 	_note.text = message
 	if _note.text.is_empty():
-		_note.text = _comparison() if _training else action.condition + " " + action.effect
+		_note.text = _comparison() if _training else "После первой полной победы · оплата один раз для гильдии."
 	if not _allowed(action):
 		_note.text = _busy if not _busy.is_empty() else action.reason
+	if not _training and not reviewing and message.is_empty() and _busy.is_empty():
+		_note.text += "\nОпыт дают походы, владение — полезное применение приёма.\nПробный бой проходит без наград."
 	if reviewing:
 		_note.text = _comparison()
 	if _stale:

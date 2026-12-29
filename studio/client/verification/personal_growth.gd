@@ -382,6 +382,11 @@ func _training(reply: Dictionary) -> void:
 	_click(lesson._other)
 	_tap(KEY_ESCAPE)
 	await process_frame
+	_check(lesson._mission.text.contains("Открыть первые умения")
+		and lesson._apply.text == "Проверить стоимость" and lesson._cost.text.contains("5 золота")
+		and lesson._cost.text.contains("2 металла") and lesson._note.text.contains("один раз для гильдии")
+		and lesson._note.text.contains("Опыт") and lesson._note.text.contains("владение")
+		and lesson._note.text.contains("без наград"), "Назначение и цена до проверки стоимости")
 	_click(lesson._apply)
 	_click(lesson._apply)
 	if not _check(_selection.size() == 1 and _selection[0].op == "skill_preview", "Сначала проверка цены"):
@@ -394,7 +399,8 @@ func _training(reply: Dictionary) -> void:
 	_training_geometry()
 	await _picture("lesson-offer")
 	var offer: Dictionary = preview.view.skill_offer
-	_check(lesson._cancel.has_focus() and lesson._cost.text.contains("%d золота" % offer.gold)
+	_check(lesson._cancel.has_focus() and lesson._apply.text == "Открыть первые умения"
+		and lesson._cost.text.contains("%d золота" % offer.gold)
 		and lesson._cost.text.contains("%d металла" % offer.metal)
 		and preview.home.gold == reply.home.gold and preview.home.metal == reply.home.metal,
 		"Цена до списания и безопасный фокус")
@@ -555,7 +561,10 @@ func _exercise() -> void:
 			reply = await _round(reply, width, zoom, 0 if zoom == 1.0 else 1)
 			if reply.is_empty():
 				return
-	await _training(reply)
+	var refreshed := _request("progress")
+	if refreshed.is_empty():
+		return
+	await _training(refreshed)
 	if not _failed:
 		await _roster()
 
