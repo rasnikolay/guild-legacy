@@ -1,18 +1,19 @@
 extends RefCounted
 
-# На узком окне keep оставляет 740 × 416. Не меняем холст окна, список
-# и фокусируемые элементы. Размеры узкой сетки заданы в пикселях окна.
-const WIDE := Vector2(1280,720)
+# Настройка холста принадлежит только списку. У авторазбора, просмотра
+# наборов и соседних экранов остаётся собственная разметка.
+var _window: Window
+var _canvas: Vector2i
+var _changing := false
 var bag: Control
 var compact := false
 var points := 17
 var _physical := Vector2i.ZERO
 var _zoom := 0.0
-var _wide := {}
 var _notice := false
-var _width := 0
-var _height := 0
-var _split := 0
+var _width := 1280
+var _height := 720
+var _split := 736
 var _saved_id := ""
 var _list_y := 0
 var _detail_y := 0.0
@@ -21,19 +22,19 @@ var _restore_scroll := false
 
 func attach(host: Control) -> void:
 	bag = host
-	for node: Control in bag._stage.get_children() + bag._panel.get_children():
-		_wide[node] = node.get_rect()
 	bag.resized.connect(fit)
 	bag.get_viewport().size_changed.connect(fit)
-	bag.visibility_changed.connect(fit)
+	bag._stage.visibility_changed.connect(fit)
+	bag.tree_exiting.connect(_release)
 	fit()
 
 
 func update() -> void:
 	var window := bag.get_window()
+	if not bag._stage.is_visible_in_tree(): return
 	if _physical != window.size or _zoom != window.content_scale_factor:
 		fit()
-	elif compact and _notice != (not bag._message.text.is_empty()):
+	elif _notice != (not bag._message.text.is_empty()):
 		footer()
 
 
@@ -51,11 +52,32 @@ static func _font(node: Control, px: int) -> void:
 	node.add_theme_font_size_override("normal_font_size" if node is RichTextLabel else "font_size", px)
 
 
+func _release() -> void:
+	if not is_instance_valid(_window): return
+	var old := _window
+	_window = null
+	old.content_scale_size = _canvas
+
+
 func fit() -> void:
-	if not bag.is_visible_in_tree() or bag.size.x <= 0 or bag.size.y <= 0: return
+	if _changing or not bag.is_inside_tree(): return
+	if not bag._stage.is_visible_in_tree():
+		_release()
+		return
 	var window := bag.get_window()
 	_physical = window.size
 	_zoom = window.content_scale_factor
+	if _physical.y <= 0: return
+	if bag.get_viewport() == window:
+		if _window == null:
+			_window = window
+			_canvas = window.content_scale_size
+		var canvas := Vector2i(clampi(roundi(720.0 * _physical.x / _physical.y),740,1280),720)
+		if window.content_scale_size != canvas:
+			_changing = true
+			window.content_scale_size = canvas
+			_changing = false
+	if bag.size.x <= 0 or bag.size.y <= 0: return
 	var pixel := bag.get_viewport().get_final_transform().get_scale()
 	var area: Vector2 = bag.size * pixel
 	var width := floori(minf(area.x, area.y * 16.0 / 9.0) + 0.5)
@@ -72,21 +94,16 @@ func fit() -> void:
 		_saved_id = bag._selected
 		_list_y = bag._scroll.scroll_vertical
 		_detail_y = bag._details.get_v_scroll_bar().value
-	_width = maxi(740, width)
-	_height = floori(_width * 9.0 / 16.0)
-	_split = floori(_width * 0.52)
+	_width = clampi(width, 740, 1280)
+	_height = clampi(roundi(area.y), 416, 720)
+	_split = floori(_width * 0.52) if compact else 736
 	var stage: Control = bag._stage
-	stage.size = Vector2(_width, _height) if compact else WIDE
+	stage.size = Vector2(_width, _height)
 	stage.pivot_offset = stage.size * 0.5
 	stage.position = (bag.size - stage.size) * 0.5
 	stage.scale = Vector2.ONE * minf(bag.size.x / stage.size.x, bag.size.y / stage.size.y)
-	bag._back.scale = Vector2.ONE
-	if compact:
-		_header()
-		footer()
-	elif was_compact:
-		_restore()
-	if not compact and not was_compact: return
+	_header()
+	footer()
 	for line in bag._list.get_children():
 		row(line)
 	if was_compact != compact and not bag._rows.is_empty():
@@ -99,36 +116,20 @@ func fit() -> void:
 		bag._scroll.set_deferred("scroll_vertical", _list_y)
 		_restore_scroll = true
 	var frame := bag.get_tree().process_frame
-	if compact and not frame.is_connected(_reveal):
+	if not frame.is_connected(_reveal):
 		frame.connect(_reveal, CONNECT_ONE_SHOT)
 	bag._navigation.call_deferred()
 
 
 func _reveal() -> void:
-	if not is_instance_valid(bag) or not bag.is_visible_in_tree() or not compact: return
+	if not is_instance_valid(bag) or not bag.is_visible_in_tree(): return
 	if _restore_scroll and _saved_id == bag._selected:
 		bag._details.get_v_scroll_bar().value = _detail_y
-	clear_scroll()
+	if compact: clear_scroll()
 	for line in bag._list.get_children():
 		if line.get_node("Inspect").get_meta("item") == bag._selected:
 			bag._scroll.ensure_control_visible(line)
 			return
-
-
-func _restore() -> void:
-	_filters(false)
-	for node in _wide:
-		_place(node, _wide[node])
-		if node is Button or node is Label or node is RichTextLabel:
-			_font(node, 17)
-	_font(bag._title, 26)
-	_font(bag._total, 19)
-	_font(bag._scope, 16)
-	bag._goal_art.scale = Vector2.ONE
-	bag._message.show()
-	bag._balance.text = bag._balance.tooltip_text
-	bag._total.autowrap_mode = TextServer.AUTOWRAP_OFF
-	bag._breakdown.autowrap_mode = TextServer.AUTOWRAP_OFF
 
 
 func _filters(small: bool) -> void:
@@ -144,113 +145,208 @@ func _filters(small: bool) -> void:
 
 
 func _header() -> void:
-	_filters(true)
-	_place(bag._back, Rect2(8,6,46,42))
-	_place(bag.heroes, Rect2(148,6,210,42))
-	_place(bag._rules_button, Rect2(364,6,198,42))
-	_place(bag._balance, Rect2(568,3,_width-576,48))
-	_place(bag._filters, Rect2(8,54,_width-16,42))
-	_place(bag._hidden, Rect2(8,54,_split-16,42))
-	_font(bag._title, 22)
-	for button in [bag.heroes, bag._rules_button, bag._search, bag._details, bag._hidden, bag._links]:
-		_font(button, points)
-	for label in [bag._message, bag._balance, bag._total, bag._scope, bag._breakdown, bag._keep_label, bag._page_label]:
-		_font(label, 16)
+	_filters(compact)
+	_place(bag._back, Rect2(8,10,46,42) if compact else Rect2(32,18,48,46))
+	_place(bag.heroes, Rect2(148,10,210,42) if compact else Rect2(736,18,230,46))
+	_place(bag._rules_button, Rect2(364,10,206,42) if compact else Rect2(232,18,248,46))
+	_place(bag._balance, Rect2(576,7,_width-584,48) if compact else Rect2(976,18,272,46))
+	_place(bag._filters, Rect2(8,62,_width-16,42) if compact else Rect2(32,80,1216,46))
+	_font(bag._title, 22 if compact else 32)
+	for node in [bag.heroes, bag._search, bag._details, bag._hidden, bag._links]:
+		_font(node, points if compact else 18)
+	for node in [bag._message, bag._balance, bag._total, bag._scope, bag._breakdown, bag._keep_label,
+			bag._page_label, bag._rules_button, bag._mode, bag._extras, bag._surplus, bag._filtered_surplus,
+			bag._all, bag._clear, bag._review]:
+		_font(node, 16 if compact else 17)
 	bag._total.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bag._breakdown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	balance()
 
 
 func balance() -> void:
-	if compact:
-		bag._balance.text = bag._balance.tooltip_text.replace("     ·     ", "\n")
+	var full: String = bag._balance.tooltip_text
+	bag._balance.text = full.replace("     ·     ", "\n") if compact else full
 
 
+# Обычная сумка занимает одну нижнюю строку. Вторая появляется только для
+# отметок, запаса копий и сводки проверяемой партии.
 func footer() -> void:
-	if not compact:
-		bag._title.size.x = 120 if bag.heroes.visible else 356
-		return
 	var reviewing: bool = not bag._offer.is_empty()
+	var extra: bool = bag._reserve.visible or bag._all.visible or bag._breakdown.visible
 	_notice = not bag._message.text.is_empty()
 	bag._message.visible = _notice
-	bag._filtered_surplus.text = "Излишки по фильтру · %d" % bag._filtered.size()
-	var y := _height - 94 - (40 if _notice else 0)
-	_place(bag._title, Rect2(62,6,80 if bag.heroes.visible else 296,42))
-	_place(bag._scroll, Rect2(8,102,_split-14,y-108))
-	_place(bag._panel, Rect2(_split,102,_width-_split-8,y-108))
-	_place(bag._prev, Rect2(8,y,42,42))
-	_place(bag._page_label, Rect2(56,y,_split-114,42))
-	_place(bag._next, Rect2(_split-54,y,42,42))
-	_place(bag._total, Rect2(_split,y,_width-_split-8,42))
-	_place(bag._message, Rect2(8,_height-44,_width-16,40))
-	y += 46
-	_place(bag._mode, Rect2(8,y,136 if bag._batch else 88,42))
-	_place(bag._keep_label, Rect2(102,y,110,42))
-	_place(bag._reserve, Rect2(214,y,62,42))
-	_place(bag._surplus, Rect2(282,y,184,42))
-	_place(bag._filtered_surplus, Rect2(472,y,_width-480,42))
-	_place(bag._scope, Rect2(472,y,_width-480,42))
-	_place(bag._breakdown, Rect2(8,y,_width-16,42))
-	_place(bag._all, Rect2(150,y,240,42))
-	_place(bag._clear, Rect2(396,y,146,42))
-	_place(bag._review, Rect2(_split,54,_width-_split-8,42) if reviewing else Rect2(548,y,_width-556,42))
-	for button in [bag._mode, bag._surplus, bag._filtered_surplus, bag._all, bag._clear, bag._review]:
-		_font(button, 16)
+	var y := _height - (56 if compact else 72)
+	if _notice: y -= 44
+	if extra: y -= 48 if compact else 56
+	var pad := 8 if compact else 32
+	var h := 42 if compact else 46
+	var gap := 6 if compact else 12
+	var full := _width - 2*pad
+	var top := 120 if compact else 146
+	var bottom := y - gap
+	_place(bag._title, Rect2(62,10,80 if bag.heroes.visible else 296,42) if compact else
+			Rect2(98,12,126 if bag._rules_button.visible else 570,56))
+	_place(bag._scroll, Rect2(pad,top,_split-pad-gap,bottom-top))
+	_place(bag._panel, Rect2(_split,top,_width-_split-pad,bottom-top))
+	_place(bag._message, Rect2(pad,_height-46,full,42))
+	var pages: bool = bag._prev.visible
+	var pager := 254 if compact else 308
+	_place(bag._prev, Rect2(pad,y,h,h))
+	_place(bag._page_label, Rect2(pad+h+gap,y,pager-2*(h+gap),h) if pages else Rect2(pad,y,112,h))
+	_place(bag._next, Rect2(pad+pager-h,y,h,h))
+	var second := y + h + gap
+	var summary_start := pad + (pager if pages else 112) + gap
+	var summary_end := _width-pad
+	if bag._all.visible:
+		_place(bag._mode, Rect2(pad,second,136 if compact else 196,h))
+		_place(bag._all, Rect2(150,second,240,h) if compact else Rect2(240,second,294,h))
+		_place(bag._clear, Rect2(396,second,146,h) if compact else Rect2(546,second,178,h))
+		_place(bag._review, Rect2(548,second,_width-556,h) if compact else Rect2(736,second,512,h))
+	elif bag._mode.visible:
+		var w := 100 if compact else 150
+		var span := 2*w+gap if bag._extras.visible else w
+		var start := _split-gap-span
+		if start < summary_start:
+			start = _width-pad-span
+			summary_end = start-gap
+		else:
+			summary_start = _split
+		_place(bag._mode, Rect2(start,y,w,h))
+		_place(bag._extras, Rect2(start+w+gap,y,w,h))
+	if bag._total.visible:
+		_place(bag._total, Rect2(summary_start,y,summary_end-summary_start,h))
+	if reviewing:
+		# При пересчёте или изменении партии повторный щелчок по прежней
+		# кнопке не должен подтверждать другую сумму.
+		var swap: bool = bag._changed or (bag._can_narrow() and not bag._excluded.is_empty())
+		var left := Rect2(pad,62 if compact else 80,_split-pad-gap,h)
+		var right := Rect2(_split,left.position.y,_width-_split-pad,h)
+		_place(bag._review, left if swap else right)
+		_place(bag._hidden, right if swap else left)
+		_place(bag._breakdown, Rect2(pad,second,full,h))
+	if bag._reserve.visible:
+		bag._filtered_surplus.text = ("По фильтру · %d" if compact else "Только по фильтру · %d") % bag._filtered.size()
+		bag._surplus.text = "Вся сумка" if bag._filtered_surplus.visible else "Проверить излишки"
+		_place(bag._keep_label, Rect2(pad,second,118 if compact else 144,h))
+		_place(bag._reserve, Rect2(132,second,72,h) if compact else Rect2(188,second,92,h))
+		_place(bag._surplus, Rect2(210,second,200,h) if compact else Rect2(292,second,432,h))
+		_place(bag._filtered_surplus, Rect2(416,second,_width-424,h) if compact else Rect2(736,second,512,h))
+		_place(bag._scope, bag._filtered_surplus.get_rect())
 	card()
 
 
 func card() -> void:
-	if not compact: return
 	var panel: Control = bag._panel
-	var w := panel.size.x - 12
-	var bottom := panel.size.y - 6
+	var pad := 14 if compact else 22
+	var gap := 6 if compact else 10
+	var h := 42 if compact else 50
+	var w := panel.size.x - 2*pad
+	var bottom := panel.size.y - pad
 	var controls := []
 	for button in [bag._gear,bag._forge,bag._pin,bag._narrow]:
 		if button.visible: controls.append(button)
 	if not controls.is_empty():
-		var width := floorf((w + 4) / controls.size()) - 4
-		bottom -= 42
+		var width := floorf((w + gap) / controls.size()) - gap
+		bottom -= h
 		for i in controls.size():
 			var button: Button = controls[i]
-			_font(button, points if i == 0 else 16)
-			_place(button, Rect2(6 + i * (width + 4),bottom,width,42))
-		bottom -= 4
+			_font(button, (points if i == 0 else 16) if compact else 18)
+			_place(button, Rect2(pad + i * (width + gap),bottom,width,h))
+		bottom -= gap
 	if bag._links.visible:
-		bottom -= 42
-		_place(bag._links, Rect2(6,bottom,w,42))
-		bottom -= 4
-	var top := 6.0
+		bottom -= h
+		_place(bag._links, Rect2(pad,bottom,w,h))
+		bottom -= gap
+	if not compact and bag._estimate.visible:
+		bottom -= 74
+		_place(bag._estimate, Rect2(pad,bottom,w,74))
+		bottom -= gap
+	var top := float(pad)
 	if bag._goal_art.visible:
-		bag._goal_art.position = Vector2(6,4)
-		bag._goal_art.scale = Vector2.ONE * minf(w/378, (bottom-50)/146)
-		top += bag._goal_art.scale.y * 146
-	_place(bag._details, Rect2(6,top,w,bottom-top))
+		var factor := clampf(minf(w/378, (bottom-50)/146), 0.1, 1)
+		bag._goal_art.position = Vector2(floorf((panel.size.x-378*factor)*0.5),pad)
+		bag._goal_art.scale = Vector2.ONE * factor
+		top += factor * 146
+	_place(bag._details, Rect2(pad,top,w,bottom-top))
+
+
+func hover(line: Panel, over: bool) -> void:
+	var inspect: Button = line.get_node("Inspect")
+	_paint(line, inspect.get_meta("item") == bag._selected, over)
+
+
+func highlight(line: Panel, active: bool) -> void:
+	var inspect: Button = line.get_node("Inspect")
+	var action := line.get_node_or_null("Action") as BaseButton
+	if action != null and not action is CheckBox:
+		action.visible = active and not action.disabled
+	targets(line)
+	_paint(line, active, inspect.is_hovered())
+
+
+func _paint(line: Panel, active: bool, over: bool) -> void:
+	var fill := Color("23404a") if active else Color("193541") if over else Color("10232e")
+	var style: StyleBoxFlat = bag._box(fill, Color.TRANSPARENT)
+	if active:
+		style.border_color = bag.GOLD
+		if line.get_node("Inspect").has_focus():
+			style.set_border_width_all(2)
+		style.border_width_left = 4
+	line.add_theme_stylebox_override("panel", style)
+
+
+# Рамка охватывает всю карточку. Пока действие скрыто, щелчок и подсказка
+# работают до правого края, в том числе после появления полосы прокрутки.
+func targets(line: Control) -> void:
+	var inspect: Button = line.get_node("Inspect")
+	var width := line.size.x
+	var action := line.get_node_or_null("Action") as Control
+	if action != null:
+		if action.visible: width -= action.size.x + 8
+		action.position = Vector2(width+2, floorf((line.size.y-action.size.y)*0.5))
+	_place(inspect, Rect2(0,0,width,line.size.y))
+
+
+static func _text_height(label: Label) -> int:
+	var count := label.get_line_count()
+	return count * label.get_line_height() + (count - 1) * label.get_theme_constant("line_spacing")
 
 
 func row(line: Control) -> void:
 	var inspect: Button = line.get_node("Inspect")
-	var action: Control = line.get_child(1)
+	var action := line.get_node_or_null("Action") as Button
 	var title: Label = inspect.get_node("Title")
 	var power: Label = inspect.get_node("Stat")
 	var caption: Label = inspect.get_node("Caption")
-	var w := _split - 34 if compact else 740
-	var split := w - 118 if compact else 546
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if compact else TextServer.AUTOWRAP_OFF
-	title.max_lines_visible = 3 if compact else -1
-	_font(title, points if compact else 17)
-	title.size.x = split-50 if compact else 358
-	var lines := clampi(title.get_line_count(), 2, 3)
-	var h := (lines+2) * (points+5) + 6 if compact else 44
+	var w := _split - (34 if compact else 64)
+	var split := w
+	if action != null:
+		_font(action, 16 if compact else 17)
+		if action is CheckBox:
+			action.text = "Исключить" if bag._can_narrow() else ("Отмечено" if action.button_pressed else "Отметить")
+			if compact: action.text = ""
+		elif bag._picking:
+			action.text = "→" if compact else "В кузницу"
+		var action_w := 140 if not compact and (action is CheckBox or bag._picking) else 44
+		if not action.disabled or action is CheckBox: split -= action_w + 8
+		action.size = Vector2(action_w,44)
+	var left := 80 if compact else 100
+	var px := points if compact else 17
+	_font(title, points + 2 if compact else 22)
+	_font(power, points if compact else 18)
+	_font(caption, px)
+	var width := split-left-8
+	for label in [title,power,caption]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.size.x = width
+	var title_h := maxi(_text_height(title), px+8 if compact else 29)
+	var note_h := maxi(_text_height(caption), px+6)
+	var stat_h := maxi(_text_height(power), px+6)
+	var h := title_h + note_h + stat_h + (28 if compact else 32)
+	var y := 12 if compact else 14
 	line.custom_minimum_size = Vector2(w,h)
-	_place(inspect, Rect2(0,0,split,h))
-	_place(action, Rect2(w-112,0,112,h) if compact else Rect2(558,0,182,h))
-	_font(action, 16 if compact else 17)
-	if action is Button and action.text.begins_with("Разобрать"):
-		action.text = action.text.replace("  +", "\n+") if compact else action.text.replace("\n+", "  +")
-	_font(power, points if compact else 16)
-	_font(caption, points if compact else 16)
-	_place(title, Rect2(44,2,split-50,lines*(points+5)) if compact else Rect2(50,0,358,22))
-	_place(power, Rect2(8,h-2*(points+5)-2,split-16,points+5) if compact else Rect2(412,0,124,22))
-	power.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if compact else HORIZONTAL_ALIGNMENT_RIGHT
-	_place(caption, Rect2(8,h-points-7,split-16,points+5) if compact else Rect2(50,22,486,22))
-	caption.text = caption.get_meta("short" if compact else "full")
+	targets(line)
+	_place(title, Rect2(left,y,width,title_h))
+	_place(power, Rect2(left,y+title_h+2,width,stat_h))
+	_place(caption, Rect2(left,y+title_h+stat_h+4,width,note_h))
+	inspect.queue_redraw()

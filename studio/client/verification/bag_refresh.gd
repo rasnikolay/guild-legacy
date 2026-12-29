@@ -20,7 +20,9 @@ func _refresh() -> void:
 
 
 func _row_focus() -> void:
-	var line := _bag._list.get_child(4)
+	var line := _bag._list.get_child(6)
+	line.get_node("Inspect").grab_focus()
+	_expect(line.get_child(1).is_visible_in_tree(), "Выбор должен открыть действие строки")
 	line.get_child(1).grab_focus()
 	await _frames()
 	var id := _bag._selected
@@ -37,7 +39,7 @@ func _row_focus() -> void:
 	_expect(_bag._selected == id and _bag._rows[id].key != before and not _bag._forge.disabled
 		and _bag.heroes.current.id == home.hero_id and not _bag.heroes.text.contains("занят"),
 		"Ключ, занятость и кузница должны обновиться у той же вещи и героя")
-	_expect(y > 0 and _bag._scroll.scroll_vertical == y and _bag._list.get_child(4).get_child(1).has_focus(),
+	_expect(y > 0 and _bag._scroll.scroll_vertical == y and _bag._list.get_child(6).get_child(1).has_focus(),
 		"После замены строк должна сохраниться прокрутка и колонка действия")
 
 
@@ -93,7 +95,6 @@ func _check_bag() -> void:
 	_bag.begin(false, false)
 	_bag.heroes.present(home)
 	_bag.present(view, home)
-	_bag._scroll.size.y = 174
 	await _frames()
 	await _row_focus()
 	await _moved()

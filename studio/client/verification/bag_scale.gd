@@ -95,8 +95,9 @@ func _journey(width: int) -> bool:
 
 	for method in ["мышь", "Enter", "Esc"]:
 		if not _press_mouse(doors.store) or not await _page("bag") or not _fits(bag): return false
-		if not _check(root.content_scale_size == canvas and root.content_scale_factor == 1.25,
-				"склад сохраняет настройки окна"): return false
+		if not _check(root.content_scale_size == Vector2i(width,720) and root.content_scale_factor == 1.25
+				and bag._layout._canvas == canvas and _physical(bag._stage).size.is_equal_approx(Vector2(width,720)),
+				"сумка использует всё окно без изменения масштаба и помнит прежний холст"): return false
 		if not _check(bag.forge_context() == context and game.snapshot.hero_id == hero,
 				"фильтр, предмет и герой после возврата"): return false
 		match method:
@@ -113,6 +114,8 @@ func _journey(width: int) -> bool:
 			"Esc":
 				_key(KEY_ESCAPE)
 		if not await _back_home(camera): return false
+		if not _check(game.get_node("Home")._previous_canvas == canvas and root.content_scale_factor == 1.25,
+				"при выходе сумка возвращает прежние настройки окна"): return false
 	return true
 
 
