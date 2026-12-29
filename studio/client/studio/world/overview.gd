@@ -14,6 +14,7 @@ var showing_lands := false
 var _road := {}
 var _plots: Array = []
 var _site := 0
+var _return_plot := -1
 var _title := UI.label("Карта мира","title",UI.TITLE)
 var _region := UI.label("","item",UI.TITLE)
 var _subtitle := UI.label("","control",UI.GOLD)
@@ -82,15 +83,20 @@ func reset() -> void:
 	_road={}
 	_plots=[]
 	_site=0
+	_return_plot=-1
 	showing_lands=false
 	terrain.overview()
+
+func remember_plot(index: int) -> void:
+	_return_plot=index
 
 func open(road: Dictionary,selected: int,account: Dictionary={},lands:=false) -> void:
 	showing_lands=lands
 	_hint.text=""
 	show()
 	refresh(road,selected,account)
-	if not showing_lands: terrain.reveal()
+	if not showing_lands or _return_plot>=0: terrain.reveal()
+	_return_plot=-1
 	terrain.grab_focus()
 
 func refresh(road: Dictionary,selected: int,account: Dictionary={}) -> void:
@@ -100,6 +106,11 @@ func refresh(road: Dictionary,selected: int,account: Dictionary={}) -> void:
 	_header[2].visible=not _plots.is_empty()
 	showing_lands=showing_lands and not _plots.is_empty()
 	_site=clampi(_site,0,maxi(0,_plots.size()-1))
+	if showing_lands and _return_plot>=0:
+		for i in _plots.size():
+			if int(_plots[i].index)==_return_plot:
+				_site=i
+				break
 	stage=selected if _available(selected) or can_advance(road,selected) else _target()
 	_layout()
 	var active := get_viewport().gui_get_focus_owner()
@@ -211,6 +222,8 @@ func _layout() -> void:
 	_place(_header[2],pad+416,7,100,44)
 	_place(terrain,0,58,size.x,base-58)
 	for i in 3: _place(_tools[i],pad+i*44,74,44,42)
+	var tools := _tools[0].get_rect().merge(_tools[2].get_rect())
+	terrain.tools_rect=Rect2(tools.position-terrain.position,tools.size)
 	_place(_subtitle,pad,base+8,middle-pad-6,24)
 	_place(_region,pad,base+32,middle-pad-6,34)
 	_region.add_theme_font_size_override("font_size",19 if narrow else 24)

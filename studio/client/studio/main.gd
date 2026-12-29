@@ -131,6 +131,7 @@ func _ready() -> void:
 	add_child(_lands)
 	_lands.requested.connect(_send)
 	_lands.closed.connect(_lands_closed)
+	_lands.world_plot_selected.connect($Chapters.world.remember_plot)
 	$Chapters.world.plot_requested.connect(_world_land)
 	_construction = Construction.new()
 	add_child(_construction)
