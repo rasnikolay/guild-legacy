@@ -3,8 +3,8 @@
 use super::{Amount, Offer, State, Value, amount, atlas_data, json};
 use crate::company::income::{CHANGED, Group, Tracking};
 use guild_systems::{
+    campaign::runs::MAX_CONCURRENT,
     formation::Slots,
-    roster::company::LIMIT,
     skills::focus::{Research, Status},
 };
 
@@ -71,7 +71,7 @@ fn estimate(s: &State, node: Research) -> Result<Tracking, &'static str> {
     let company = &s.trails.company;
     if available.len() < 2
         || !s.can_dispatch()
-        || company.runs.len() + company.bonuses.len() + 2 > LIMIT
+        || company.runs.len() + company.bonuses.len() + 2 > MAX_CONCURRENT
     {
         return Err("Для двух отрядов нужны два свободных героя и два места для отправки.");
     }

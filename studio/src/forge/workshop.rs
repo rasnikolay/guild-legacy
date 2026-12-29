@@ -4,7 +4,7 @@ use super::{Amount, Item, ItemId, Location, PRICES, Treasury};
 use crate::campaign::State;
 use crate::ids::HeroId;
 use crate::loadouts::{Preset, references};
-use crate::roster::company::LIMIT;
+use crate::roster::MAX_MEMBERS;
 use std::num::NonZeroU128;
 
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
@@ -39,7 +39,7 @@ pub struct Review {
     revision: u64,
     action: Action,
     location: Location,
-    links: [Option<(HeroId, Preset)>; LIMIT * 2],
+    links: [Option<(HeroId, Preset)>; MAX_MEMBERS * 2],
     workshop: Workshop,
     treasury: Treasury,
     before: Item,

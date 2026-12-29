@@ -4,7 +4,7 @@ use super::{Command, Page, STALE, Session, State, explain, runs::away};
 use guild_systems::{
     ids::HeroId,
     lands::{Action, GuildOrder, Plot, YardWork},
-    roster::company::{Change, LIMIT, RECRUITS, guest},
+    roster::company::{Change, RECRUITS, guest},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -216,7 +216,7 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
         .filter(|(id, _)| !companions.iter().any(|h| h.id.get() == *id))
         .filter_map(|(id, _)| {
             let person = guest(*id)?;
-            let reason = if companions.len() + 1 >= LIMIT {
+            let reason = if companions.len() + 1 >= guild_systems::roster::MAX_MEMBERS {
                 "Все герои уже приняты."
             } else if s.inventory.last_item_id().get() == u128::MAX {
                 "Не удалось выделить номер снаряжения."

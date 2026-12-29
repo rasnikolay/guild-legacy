@@ -23,7 +23,7 @@ pub(crate) fn manual_scenario(departure: Departure) -> Result<Scenario, String> 
 /// Порядок участников определяет время контактов. Места определяют приоритет цели.
 pub fn orders(free: &[HeroId]) -> Vec<Slots> {
     fn extend(free: &[HeroId], slots: Slots, next: usize, rows: &mut Vec<Slots>) {
-        if next == guild_systems::roster::company::LIMIT {
+        if next == guild_systems::formation::MAX_PARTICIPANTS {
             return;
         }
         for (index, &id) in free.iter().enumerate() {

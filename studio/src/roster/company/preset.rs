@@ -1,6 +1,6 @@
 //! Сохранённая связка хранит ссылки. Номер попытки, режим времени и первая
 //! подходящая выдача принадлежат только новой отправке.
-use super::{Formation, HeroId, LIMIT, Preset, Slots, formation, loadouts};
+use super::{Formation, HeroId, Preset, Slots, formation, loadouts};
 use crate::{
     campaign::{Command, State, mission::Mission},
     drops::atlas_data::{self, Departure, Offer},
@@ -46,7 +46,7 @@ impl Plan {
             self.slots,
             formation::Roster {
                 available: &heroes,
-                limit: LIMIT,
+                limit: formation::MAX_PARTICIPANTS,
             },
         )
         .map_err(|_| BAD)?;

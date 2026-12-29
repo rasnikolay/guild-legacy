@@ -4,6 +4,8 @@
 //! прямого перебора без отдельного индекса и выделений памяти.
 
 use crate::ids::HeroId;
+pub const MAX_PARTICIPANTS: usize = 3;
+const _: () = assert!(MAX_PARTICIPANTS <= Position::ALL.len());
 
 /// Слева направо со стороны игрока, сначала передний ряд.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -153,3 +155,37 @@ impl Formation {
 #[cfg(test)]
 #[path = "formation/tests.rs"]
 mod tests;
+
+#[test]
+fn размер_списка_не_должен_менять_предел_строя() {
+    let available: Vec<_> = (1..=80).map(|id| HeroId::new(id).unwrap()).collect();
+    let slots = [Some(available[79]), None, Some(available[0]), None, None];
+    let roster = |limit| Roster {
+        available: &available,
+        limit,
+    };
+    assert_eq!(
+        Formation::restore(slots, roster(available.len())),
+        Err(FormationError::InvalidLimit)
+    );
+    let formation = Formation::restore(slots, roster(MAX_PARTICIPANTS)).unwrap();
+    assert_eq!(formation.slots(), slots);
+}
+#[test]
+fn строй_должен_отклонить_четвёртого_при_свободных_позициях() {
+    let ids = [1, 2, 3, 4].map(|id| HeroId::new(id).unwrap());
+    let mut slots = Slots::default();
+    for (slot, id) in slots.iter_mut().zip(ids) {
+        *slot = Some(id);
+    }
+    assert_eq!(
+        Formation::restore(
+            slots,
+            Roster {
+                available: &ids,
+                limit: MAX_PARTICIPANTS
+            }
+        ),
+        Err(FormationError::InvalidSize)
+    );
+}

@@ -23,7 +23,7 @@ use guild_systems::{
     loadouts::{Loadout, Loadouts, Preset},
     roster::{
         Roster,
-        company::{self, Change, Exchange, LIMIT, Locks, RECRUITS},
+        company::{self, Change, Exchange, Locks, RECRUITS},
     },
     stats::{Stats, stats},
 };
@@ -297,7 +297,7 @@ pub fn view(
         if roster.hero(id).is_ok() {
             continue;
         }
-        let reason = if heroes.len() >= LIMIT {
+        let reason = if heroes.len() >= guild_systems::roster::MAX_MEMBERS {
             "Все герои уже приняты."
         } else if inventory.last_item_id().get() == u128::MAX {
             "Не удалось выделить номер снаряжения."
@@ -312,7 +312,9 @@ pub fn view(
         let guest = company::guest(number).ok_or(STALE)?;
         recruits.push(json!({"id":number.to_string(),"name":guest.name,"bio":guest.bio,"key":key,"reason":reason}));
     }
-    Ok(json!({"set_preview_enabled":true,"limit":LIMIT,"heroes":heroes,"recruits":recruits}))
+    Ok(
+        json!({"set_preview_enabled":true,"limit":guild_systems::roster::MAX_MEMBERS,"heroes":heroes,"recruits":recruits}),
+    )
 }
 
 pub fn members(

@@ -12,7 +12,9 @@ use crate::{
 
 pub mod company;
 
-/// Совместимость с прототипом R03. Для новых походов действует company::LIMIT.
+pub const MAX_MEMBERS: usize = 3;
+
+/// Совместимость с прототипом R03. Для новых походов действует formation::MAX_PARTICIPANTS.
 pub const PARTY_LIMIT: usize = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

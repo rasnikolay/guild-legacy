@@ -2,7 +2,7 @@
 //! не выдаём имущество и не используем последний итог всей кампании.
 use super::{Cycle, Formation, HeroId, ItemId, State, next_cycle};
 use crate::skills::Healing;
-use crate::{campaign::ENCOUNTERS, formation::Slots, roster::company::LIMIT};
+use crate::{campaign::ENCOUNTERS, formation::MAX_PARTICIPANTS, formation::Slots};
 use std::num::NonZeroU128;
 
 pub const RECENT: usize = 12;
@@ -105,7 +105,7 @@ impl Income {
         }
         let cycles = add(s.wins, s.losses)?;
         let heroes: Vec<_> = s.slots.iter().flatten().copied().collect();
-        if !(1..=LIMIT).contains(&heroes.len())
+        if !(1..=MAX_PARTICIPANTS).contains(&heroes.len())
             || heroes
                 .iter()
                 .enumerate()
@@ -187,7 +187,7 @@ impl Income {
             || s.recent_ids
                 .last()
                 .is_some_and(|id| *id > state.inventory.last_item_id())
-            || formation.participants().count() > LIMIT
+            || formation.participants().count() > MAX_PARTICIPANTS
         {
             return Err(BAD);
         }

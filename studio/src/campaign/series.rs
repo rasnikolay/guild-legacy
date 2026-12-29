@@ -4,10 +4,7 @@ use super::{Checkpoint, Error, State, company::BAD, mission::Mission};
 use crate::{
     elapsed::{Elapsed, Event},
     room::Rules,
-    roster::company::{
-        LIMIT,
-        payout::{Cycle, income::Income},
-    },
+    roster::company::payout::{Cycle, income::Income},
     tempo::Playback,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -263,7 +260,7 @@ impl State {
             || series.repeats >= c.serial
             || series.continuing
                 && (self.last.is_none_or(|e| e.reward.is_none()) || series.orders.is_empty())
-            || series.orders.len() > 2 * LIMIT
+            || series.orders.len() > super::runs::MAX_CONCURRENT + super::runs::HISTORY_DEPTH
         {
             return Err(BAD);
         }

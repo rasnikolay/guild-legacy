@@ -94,7 +94,7 @@ pub(super) fn restore_campaign(
     let attempt = s.latest_attempt();
     let (rules, _) = restore(saved, &s.inventory, None, Some(attempt))?;
     if rows.len() as u64 > s.treasury.wins()
-        || s.trails.company.series.manual == 0 && rows.len() > guild_systems::roster::company::LIMIT
+        || s.trails.company.series.manual == 0 && rows.len() > super::limits::HISTORY
     {
         return Err(BAD);
     }

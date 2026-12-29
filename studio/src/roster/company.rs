@@ -9,7 +9,7 @@ use crate::{
     loadouts::{self, Context, Loadouts, Preset},
 };
 
-pub const LIMIT: usize = 3;
+use super::MAX_MEMBERS;
 // Прежние имена входят в запись кампании и её проверку. Приглашение
 // и последующие подписи выбираются по постоянному номеру героя.
 pub const RECRUITS: [(u64, &str); 2] = [(2, "Спутник 1"), (3, "Спутник 2")];
@@ -42,7 +42,7 @@ pub fn validate(
     inventory: &Inventory,
     sets: &[Loadouts],
 ) -> Result<(), &'static str> {
-    if roster.heroes().len() > LIMIT {
+    if roster.heroes().len() > MAX_MEMBERS {
         return Err("В этой кампании доступно до трёх героев.");
     }
     roster.check_owners(inventory).map_err(|_| INVALID)?;
@@ -160,7 +160,7 @@ impl Locks {
         inventory: &Inventory,
         slots: Slots,
     ) -> Result<(Formation, Vec<ItemId>), &'static str> {
-        if roster.heroes().len() > LIMIT {
+        if roster.heroes().len() > MAX_MEMBERS {
             return Err(INVALID);
         }
         let available = roster
@@ -170,7 +170,7 @@ impl Locks {
             slots,
             formation::Roster {
                 available: &available,
-                limit: LIMIT,
+                limit: formation::MAX_PARTICIPANTS,
             },
         )
         .map_err(|error| match error {
@@ -353,7 +353,7 @@ impl Change {
                     .iter()
                     .find(|(n, _)| *n == id.get())
                     .ok_or("Нет такого приглашения.")?;
-                if roster.heroes().len() >= LIMIT {
+                if roster.heroes().len() >= MAX_MEMBERS {
                     return Err("Все герои уже приняты.");
                 }
                 let mut next = inventory.clone();

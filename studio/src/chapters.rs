@@ -285,11 +285,7 @@ impl State {
         Road::check_line(road.entered, &road.line)?;
         let line = road.line_at(stage);
         Road::check_line(stage.chapter(), &line)?;
-        let mut slots = [None; 5];
-        for (pos, id) in [0, 2, 3].into_iter().zip(line) {
-            slots[pos] = Some(id)
-        }
-        Ok(slots)
+        default_slots(&line)
     }
 
     pub fn road_formation(&self, stage: Stage) -> Result<Formation, &'static str> {
@@ -386,4 +382,19 @@ impl State {
             items,
         })
     }
+}
+
+fn default_slots(line: &[HeroId]) -> Result<Slots, &'static str> {
+    let mut slots = Slots::default();
+    for (index, &id) in line.iter().enumerate() {
+        let pos = *[0, 2, 3].get(index).ok_or(INVALID)?;
+        slots[pos] = Some(id);
+    }
+    Ok(slots)
+}
+
+#[test]
+fn расстановка_не_должна_молча_отрезать_лишнего_участника() {
+    let line = [1, 2, 3, 4].map(|i| HeroId::new(i).unwrap());
+    assert!(default_slots(&line).is_err());
 }

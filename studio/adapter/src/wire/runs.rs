@@ -5,7 +5,6 @@ use guild_systems::{
     campaign::{Checkpoint, State, mission::Mission, runs::Context},
     grants::Key,
     room::Rules,
-    roster::company::LIMIT,
     tempo::Playback,
 };
 use serde::{Deserialize, Serialize};
@@ -60,7 +59,7 @@ impl Runs {
         ))
     }
     pub(super) fn restore(self, s: &mut State) -> Result<(), &'static str> {
-        if self.0 == 0 || self.1.len() >= LIMIT {
+        if self.0 == 0 || self.1.len() >= super::limits::RUNS {
             return Err(INVALID);
         }
         let c = &mut s.trails.company;
@@ -164,7 +163,10 @@ impl Report {
             threats,
             schools,
         ) = self;
-        if rows.len() > LIMIT || threats.len() > LIMIT || schools.len() > LIMIT {
+        if rows.len() > super::limits::TEAM
+            || threats.len() > super::limits::TEAM
+            || schools.len() > super::limits::TEAM
+        {
             return Err(INVALID);
         }
         let key = Key {

@@ -6,9 +6,12 @@ use crate::{
     drops::atlas_data::INTRO_WINS,
     grants::Key,
     room::{MAX_TICK, Rules},
-    roster::company::LIMIT,
     tempo::Playback,
 };
+
+pub const MAX_CONCURRENT: usize = 3;
+/// Последний результат хранится отдельно от предыдущих.
+pub const HISTORY_DEPTH: usize = 3;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Context {
@@ -47,7 +50,7 @@ impl State {
     pub fn can_dispatch(&self) -> bool {
         let c = &self.trails.company;
         (self.active.is_none() || self.run().is_some())
-            && c.runs.len() + c.bonuses.len() < LIMIT
+            && c.runs.len() + c.bonuses.len() < MAX_CONCURRENT
             && c.runs
                 .values()
                 .map(|r| &r.formation)
@@ -95,7 +98,7 @@ impl State {
         if c.serial
             .checked_sub(c.series.repeats)
             .is_none_or(|n| n >= self.revision)
-            || c.runs.len() > LIMIT
+            || c.runs.len() > MAX_CONCURRENT
             || c.runs.len() != c.others.len() + usize::from(self.active.is_some())
             || self
                 .active
@@ -223,7 +226,7 @@ impl State {
         };
         let rows = &mut self.trails.company.previous;
         rows.insert(0, row);
-        if rows.len() >= LIMIT {
+        if rows.len() >= HISTORY_DEPTH {
             let index = rows
                 .iter()
                 .rposition(|r| !self.trails.company.bonuses.contains_key(&r.end.attempt))
@@ -267,7 +270,7 @@ impl State {
                 return Err(BAD);
             }
         }
-        if c.previous.len() >= LIMIT
+        if c.previous.len() >= HISTORY_DEPTH
             || !c.previous.is_empty() && (c.serial == 0 || self.last.is_none())
         {
             return Err(BAD);

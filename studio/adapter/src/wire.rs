@@ -49,6 +49,13 @@ pub mod crew;
 #[cfg(feature = "prototypes")]
 pub mod squad;
 
+// Пределы поддерживаемых записей не растут вместе с правилами игры.
+pub(crate) mod limits {
+    pub const MEMBERS: usize = 3;
+    pub const TEAM: usize = 3;
+    pub const RUNS: usize = 3;
+    pub const HISTORY: usize = 3;
+}
 pub(crate) mod policy;
 pub(crate) const KIND: &str = "guild-r02-lab";
 pub(crate) const FORMAT: u32 = 7;
@@ -933,7 +940,7 @@ impl Body {
                 return Err(INVALID.into());
             }
             atlas.restore(&mut state.trails)?;
-            if self.threats.len() > guild_systems::roster::company::LIMIT {
+            if self.threats.len() > limits::TEAM {
                 return Err(INVALID.into());
             }
             state.trails.company.school_uses = self.school_uses;
@@ -954,7 +961,7 @@ impl Body {
         if let Some(runs) = self.runs {
             runs.restore(&mut state)?;
         }
-        if self.previous.len() >= guild_systems::roster::company::LIMIT {
+        if self.previous.len() >= limits::HISTORY {
             return Err(INVALID.into());
         }
         state.trails.company.previous = self

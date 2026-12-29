@@ -121,7 +121,7 @@ pub(crate) fn capture(s: &State) -> Result<Vec<Saved>, &'static str> {
         .collect()
 }
 pub(crate) fn restore(s: &mut State, rows: Vec<Saved>) -> Result<(), &'static str> {
-    if rows.len() > 3 {
+    if rows.len() > crate::wire::limits::RUNS {
         return Err(BAD);
     }
     for Saved(n, speed, paused, tick, ids, stamp) in rows {

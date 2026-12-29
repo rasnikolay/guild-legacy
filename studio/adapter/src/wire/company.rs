@@ -1,8 +1,5 @@
 use super::{Choice, Equipment, FOUNDER, INVALID, PersonalProgress, SavedItem, State};
-use guild_systems::{
-    ids::HeroId,
-    roster::{Hero, company::LIMIT},
-};
+use guild_systems::{ids::HeroId, roster::Hero};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -31,7 +28,7 @@ pub(super) fn restore(
     rows: Vec<Companion>,
     founder: Equipment,
 ) -> Result<(Vec<Hero>, Vec<(HeroId, Equipment)>), &'static str> {
-    if rows.len() >= LIMIT {
+    if rows.len() >= super::limits::MEMBERS {
         return Err(INVALID);
     }
     let mut heroes = Vec::new();
@@ -192,11 +189,11 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
     };
     let company = &mut state.trails.company;
     company.away_xp = away.parse().map_err(|_| INVALID)?;
-    if company.away_xp.to_string() != away || runs.len() > LIMIT {
+    if company.away_xp.to_string() != away || runs.len() > super::limits::RUNS {
         return Err(INVALID);
     }
     for Assignment(attempt, route, room, tick, paid_cycle, slots, items, focused_power) in runs {
-        if items.len() > LIMIT * super::Slot::COUNT {
+        if items.len() > super::limits::TEAM * super::Slot::COUNT {
             return Err(INVALID);
         }
         let item_ids = items
@@ -221,7 +218,7 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
         );
     }
     if let Some((slots, rows)) = last {
-        if rows.len() > LIMIT {
+        if rows.len() > super::limits::TEAM {
             return Err(INVALID);
         }
         company.last_team = Some((

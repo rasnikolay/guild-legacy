@@ -184,7 +184,7 @@ pub(crate) fn capture(s: &State) -> Result<Vec<(u64, Contract)>, &'static str> {
         .collect()
 }
 pub(crate) fn restore(s: &mut State, rows: Vec<(u64, Contract)>) -> Result<(), &'static str> {
-    if rows.len() > 2 * guild_systems::roster::company::LIMIT {
+    if rows.len() > crate::wire::limits::RUNS + crate::wire::limits::HISTORY {
         return Err(BAD);
     }
     for (n, c) in rows {
