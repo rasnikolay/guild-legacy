@@ -2,7 +2,7 @@ extends "../design/dialog.gd"
 
 const Stock := preload("stock.gd")
 const Choice := preload("../design/option.gd")
-const GUARDS := preload("guards.svg")
+const Portraits := preload("res://actors/portraits/portraits.gd")
 
 signal ordered(order: Dictionary)
 var _order := {}
@@ -41,9 +41,7 @@ func roster(area: Control, source: Button, data: Dictionary, plot: Dictionary) -
 	_hint.text = "Свободных спутников нет. Освободите защитника или дождитесь конца похода."
 
 func _person(grid: GridContainer, hero: Dictionary, plot: Dictionary, recruit: bool) -> void:
-	var face := AtlasTexture.new()
-	face.atlas = GUARDS
-	face.region = Rect2((hero.id.hash() % 2) * 104, 0, 104, 104)
+	var face := Portraits.get_portrait(int(hero.id))
 	var status: String = hero.reason
 	if status.is_empty():
 		status = "Доступен найм" if recruit else "В строю глав" if hero.in_line else "Свободен"

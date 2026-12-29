@@ -2,7 +2,8 @@ extends Control
 
 const Interface := preload("res://r02/insignia/interface.gd")
 const Badge := preload("res://r02/insignia/role.gd")
-var _picture := preload("res://r02/progress/portrait.gd").new(true)
+const Portraits := preload("res://actors/portraits/portraits.gd")
+var _picture := TextureRect.new()
 var _crest := preload("res://r02/insignia/company.gd").new()
 var _badge := Badge.new()
 var _name := Label.new()
@@ -16,7 +17,11 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_picture)
 	_picture.position = Vector2(8, 10)
-	_picture.scale = Vector2.ONE * minf(160.0 / 340.0, 140.0 / 292.0)
+	_picture.size = Vector2(160, 140)
+	_picture.mouse_filter = MOUSE_FILTER_IGNORE
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_picture.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_crest)
 	_crest.position = Vector2(40, 32)
 	_crest.scale = Vector2.ONE * 3
@@ -44,7 +49,8 @@ func _line(label: Label, x: int, y: int, style: String) -> void:
 
 func present(person: Dictionary, place: String, ids: Array, home: Dictionary) -> String:
 	benefit = ""
-	_picture.present({}, "")
+	_picture.texture = Portraits.get_portrait(int(person.id))
+	_picture.visible = _picture.texture != null
 	_badge.present(null)
 	_role.text = ""
 	_level.text = ""
@@ -52,7 +58,6 @@ func present(person: Dictionary, place: String, ids: Array, home: Dictionary) ->
 	_place.text = place
 	if person.has("items"):
 		_level.text = "Уровень %s" % person.level
-		_picture.present(home, person.id)
 		for hero in home.get("heroes", []):
 			if hero.get("id") != person.id or not hero.get("role") is Dictionary:
 				continue
