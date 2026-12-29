@@ -33,7 +33,7 @@ func advance(button: Button) -> bool:
 	var elapsed := floori((Time.get_ticks_msec() - _received) / 1000.0)
 	if elapsed == _elapsed or (seconds == 0 and _elapsed >= 0): return false
 	_elapsed = elapsed
-	var lines := PackedStringArray(["Стройка"])
+	var lines := PackedStringArray()
 	for work in _works:
 		var status := "Готово" if work.built else "Можно осмотреть"
 		if work.remaining_secs > 0:
@@ -44,7 +44,7 @@ func advance(button: Button) -> bool:
 	button.always_label = seconds > 0
 	if seconds > 0:
 		button.caption += " · " + ("%d с" % (seconds - elapsed) if elapsed < seconds else "…")
-	button.tooltip_text = "\n".join(lines)
-	button.accessibility_name = button.tooltip_text
+	button.accessibility_name = "Стройка"
+	button.accessibility_description = "\n".join(lines)
 	button.queue_redraw()
 	return seconds > 0 and elapsed >= seconds

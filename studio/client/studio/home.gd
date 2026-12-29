@@ -76,6 +76,8 @@ var _storage_hold := false
 
 
 const Art := preload("res://studio/desktop/ornaments.gd")
+const YardLight := preload("res://studio/desktop/yard_light.gd")
+var _tool_lights: Array[YardLight] = []
 const UI := preload("res://studio/design/ui.gd")
 var _sheet := ColorRect.new()
 var _card := Control.new()
@@ -103,7 +105,7 @@ func _ready() -> void:
 	for sign in _entrances.buildings:
 		sign.mouse_force_pass_scroll_events = false
 		sign.gui_input.connect(_camera_input.bind(sign))
-	visibility_changed.connect(_panorama.release)
+	visibility_changed.connect(_release_camera)
 	visibility_changed.connect(_entrances.cancel_press)
 	_mount_tools()
 	add_child(_sheet)
@@ -143,12 +145,14 @@ func _mount_tools() -> void:
 	saves.accessibility_name = saves.tooltip_text
 	saves.pressed.connect(_request.bind("saves"))
 	for button: Button in [saves, _about]:
+		_tool_lights.append(YardLight.new(button))
 		add_child(button)
 		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		for state: String in UI.STATES:
 			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("focus", UI.ring())
 	saves.draw.connect(Art.crest.bind(saves))
+	_about.draw.connect(Art.underline.bind(_about))
 	_about.tooltip_text = "Герой и цель · F2"
 	_about.accessibility_name = _about.tooltip_text
 	_about.pressed.connect(_show_briefing)
@@ -165,11 +169,12 @@ func _mount_tools() -> void:
 	_place = Button.new()
 	_weather = Button.new()
 	for button in [_lands, _stocks, _menu, _settings, _place, _weather]:
+		_tool_lights.append(YardLight.new(button))
 		add_child(button)
 	Art.tool(_lands, "Карта мира · Земли", "lands")
 	_lands.pressed.connect(_request.bind("world_lands"))
 	Art.tool(_stocks, "Запасы и люди", "stocks")
-	Art.tool(_menu, "Дела гильдии · Герои и отряды", "menu")
+	Art.tool(_menu, "Дела гильдии", "menu")
 	Art.tool(_settings, "Настройки", "settings")
 	Art.tool(_place, VISTA[0], "place")
 	Art.tool(_weather, WEATHER[0], "weather")
@@ -273,8 +278,13 @@ func _mount_sheet() -> void:
 	practice.pressed.connect(_practice_pressed)
 
 
-func _open_sheet() -> void:
+func _release_camera() -> void:
+	_entrances.dragging = false
 	_panorama.release()
+
+
+func _open_sheet() -> void:
+	_release_camera()
 	_sheet.show()
 	(heroes if heroes.visible and not heroes.disabled else _close).grab_focus()
 
@@ -481,15 +491,14 @@ func _layout_activity() -> void:
 		if run.visible: count += 1
 	_count.text = str(count)
 	_count.visible = count > 0
-	_menu.tooltip_text = "Дела гильдии · Герои и отряды"
+	_menu.accessibility_description = "Герои и отряды"
 	if count > 0:
-		_menu.tooltip_text += "\n" + _pace_caption(_account)
+		_menu.accessibility_description += "\n" + _pace_caption(_account)
 	if _buttons.receipt.visible:
-		_menu.tooltip_text += "\n" + _buttons.receipt.text
+		_menu.accessibility_description += "\n" + _buttons.receipt.text
 		if count == 0:
 			_count.text = "!"
 			_count.show()
-	_menu.accessibility_name = _menu.tooltip_text
 	_layout_sheet()
 
 
@@ -595,7 +604,7 @@ func _can_look() -> bool:
 func _show_entrances() -> void:
 	_entrances.visible = _side == 0 and _can_look()
 	if not _entrances.visible:
-		_panorama.release()
+		_release_camera()
 		_entrances.cancel_press()
 
 
@@ -613,7 +622,7 @@ func _show_briefing() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_transition_click.reset()
-		_panorama.release()
+		_release_camera()
 		_entrances.cancel_press()
 
 
@@ -626,7 +635,7 @@ func _input(event: InputEvent) -> void:
 	if modal or not is_visible_in_tree():
 		return
 	if _ledger.visible:
-		_panorama.release()
+		_release_camera()
 		_ledger.handle(event)
 		return
 	if _panorama.travel == Panorama.Travel.IN:
@@ -637,12 +646,13 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _busy or reports.visible or heroes.get_popup().visible:
-		_panorama.release()
+		_release_camera()
 		return
 	if _can_look():
 		if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_panorama.release()
+			_release_camera()
 		if event is InputEventMouseMotion and _panorama.drag(event):
+			_entrances.dragging = true
 			_entrances.cancel_press()
 			get_viewport().gui_release_focus()
 			get_viewport().set_input_as_handled()
@@ -752,7 +762,7 @@ func set_busy(busy: bool) -> void:
 	if _panorama.travel in [Panorama.Travel.IN, Panorama.Travel.INSIDE]:
 		busy = true
 	if busy:
-		_panorama.release()
+		_release_camera()
 		_entrances.cancel_press()
 	reports.set_busy(busy or _storage_hold)
 	runs.set_busy(busy or _storage_hold)
@@ -817,6 +827,9 @@ func _zoom_to(value: float, pivot := Vector2.INF) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	var suspended := _busy or not _can_look() or _entrances.dragging
+	for light in _tool_lights:
+		light.advance(delta, _entrances.reduced_motion, suspended)
 	if not _busy and _entrances.advance():
 		construction_due.emit()
 	if _yard_window != null and (_window_zoom != _yard_window.content_scale_factor \
@@ -958,8 +971,9 @@ static func lead(chapter: Dictionary) -> String:
 
 func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := "") -> void:
 	_mute.set_pressed_no_signal(muted)
+	_entrances.reduced_motion = data.get("reduced_motion", false) == true
 	_guild.text = "Двор гильдии" if data.guild.is_empty() else "«%s»" % data.guild
-	_about.tooltip_text = "Герой и цель · F2\n" + _guild.text
+	_about.accessibility_description = _guild.text
 	_hero.text = "%s     ·     Уровень %s" % [data.founder,data.level]
 	var person: Dictionary = data
 	_hero.visible = true
@@ -1038,7 +1052,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	var active := int(data.room) > 0 and not data.has("runs")
 	var road := "К бою · %d / 3" % data.room if active else "Выбрать путь"
 	_buttons.preset_open.visible = not active and data.get("has_preset", false)
-	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
+	_buttons.begin.accessibility_description = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
 	_buttons.map.visible = active
 	_buttons.map.tooltip_text = "Отряд, маршруты, добыча и шансы"
 	var rows: Array = data.get("reports", [])
@@ -1062,7 +1076,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		reports.hide()
 		_buttons.preset_open.hide()
 		_buttons.map.hide()
-		_buttons.begin.tooltip_text = "Проверить место в сохранении и продолжить с остановленного шага."
+		_buttons.begin.accessibility_description = "Проверить место в сохранении и продолжить с остановленного шага."
 		message("Походы остановлены. Откройте склад, освободите место через разбор в сумке и нажмите «Продолжить».", true)
 		if focus_entry and is_visible_in_tree():
 			_buttons.bag.grab_focus()

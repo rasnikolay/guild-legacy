@@ -73,7 +73,6 @@ func _stationary_click() -> bool:
 	if not _check(game._lands.visible and game._lands._index == bar.data.plots.wood.index
 			and _tips().is_empty(), "щелчок без нового движения должен открыть участок древесины"): return false
 	_key(KEY_ESCAPE)
-	_key(KEY_ESCAPE)
 	if not await _page("home"): return false
 	return _check(home.visible and bar.lands.has_focus(), "выход с участка должен вернуть фокус к землям")
 
@@ -88,8 +87,7 @@ func _to_building(early: bool) -> bool:
 	_move(_pixel(home._buttons.tavern))
 	await create_timer(0.13 if early else 0.9).timeout
 	if not _check(root.gui_get_hovered_control() == home._buttons.tavern
-			and _tips() == ([] if early else [str(home._buttons.tavern.name)]),
-			"у вывески таверны подсказка полосы должна исчезнуть"): return false
+			and _tips().is_empty(), "над таверной не должно быть окна подсказки"): return false
 	_key(KEY_ENTER)
 	bar.cells.gold.grab_focus()
 	_key(KEY_TAB)
@@ -98,7 +96,7 @@ func _to_building(early: bool) -> bool:
 			"после Tab подсказка вывески не должна перекрывать подсказку металла")
 
 
-func _visit(button: Button, destination: Control) -> bool:
+func _visit(button: Button, destination: Control, page := "home") -> bool:
 	_move(Vector2(4,4))
 	var source: Button = button if button.is_visible_in_tree() else home._close
 	source.grab_focus()
@@ -109,10 +107,11 @@ func _visit(button: Button, destination: Control) -> bool:
 		_key(KEY_ESCAPE)
 		button.grab_focus()
 	_key(KEY_ENTER)
-	if not await _page("home"): return false
+	if not await _page(page): return false
 	await create_timer(0.9).timeout
-	if not _check(destination.visible and not home.visible and _tips().is_empty(),
+	if not _check(destination.is_visible_in_tree() and not home.visible and _tips().is_empty(),
 			"подсказка не должна остаться в другом помещении"): return false
+	if page == "chapters" and not _check(destination.showing_lands, "открыт слой земель"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("home"): return false
 	return _check(home.visible and button.has_focus() and _tips().is_empty(),
@@ -138,6 +137,7 @@ func _run() -> void:
 		if not await _switch(true) or not await _back_to_mouse(): return
 		if not await _switch(false) or not await _escape() or not await _stationary_click(): return
 		if not await _to_building(width == 740): return
-		if not await _visit(bar.lands, game._lands) or not await _visit(home._buttons.tavern, game._tavern): return
+		if not await _visit(bar.lands, game.get_node("Chapters").world, "chapters"): return
+		if not await _visit(home._buttons.tavern, game._tavern): return
 	print("RESOURCE_STRIP_HINTS_OK")
 	quit(0)

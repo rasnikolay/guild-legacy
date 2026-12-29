@@ -239,9 +239,10 @@ func _payments() -> bool:
 
 func _finish() -> bool:
 	var site := yard._entrances.site
-	var initial := sign.tooltip_text
-	if not _check(site.seconds > 0 and site.index == 0, "время оставшейся работы во дворе"): return false
-	while initial == sign.tooltip_text: await process_frame
+	var initial := sign.accessibility_description
+	if not _check(site.seconds > 0 and site.index == 0 and sign.tooltip_text.is_empty()
+			and not initial.is_empty(), "время оставшейся работы во дворе"): return false
+	while initial == sign.accessibility_description: await process_frame
 	if not _check(not game.snapshot.lands.works[0].built, "первое обновление отсчёта"): return false
 	while not game.snapshot.lands.works[0].built: await process_frame
 	if not _check(site.seconds == 0 and sign.has_focus() and game.snapshot.lands.works[1].can_build,

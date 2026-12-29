@@ -3,11 +3,15 @@ extends RefCounted
 ## У малой метки сохраняется цель 48 пикселей. Подпись раскрывается в сторону
 ## свободного края и не двигает соседние фасады под указателем.
 const UI := preload("../design/ui.gd")
+const Light := preload("yard_light.gd")
 const GOLD := Color("ffd691")
+const FILL := Color("0d1b1a")
 var plate: Rect2
 var _width := 0.0
 var _button: Button
 var _op: String
+var _box := UI.box(FILL, UI.BRONZE)
+var _focus := UI.ring()
 
 
 func _init(button: Button, op: String) -> void:
@@ -22,6 +26,10 @@ func _init(button: Button, op: String) -> void:
 
 func fit() -> void:
 	plate = Rect2(Vector2.ZERO, _button.size).grow(-_button.size.y / 8)
+	var unit := _button.size.y / UI.ACTION
+	_box.set_border_width_all(roundi(unit))
+	_box.shadow_size = 3
+	_box.set_corner_radius_all(roundi(6 * unit))
 	var points := _button.get_theme_font_size("font_size")
 	var width := _button.get_theme_font("font").get_string_size(_button.caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
 	_width = ceilf(width + 9 * _button.size.y / UI.ACTION)
@@ -30,8 +38,6 @@ func fit() -> void:
 
 func expanded() -> Rect2:
 	var b := _button
-	if not b.always_label and (b.disabled or not (b.has_focus() or b.is_hovered())):
-		return plate
 	var rect := plate
 	rect.size.x += _width
 	if b.position.x + rect.end.x > b.get_parent().frame.x - 12:
@@ -39,26 +45,33 @@ func expanded() -> Rect2:
 	return rect
 
 
+func _back(rect: Rect2, opacity: float) -> void:
+	_box.bg_color = Color(FILL, opacity)
+	_box.border_color = Color(UI.BRONZE, opacity)
+	_box.shadow_color = Color(UI.DARK, opacity)
+	_button.draw_style_box(_box, rect)
+
+
 func _draw() -> void:
 	var b := _button
-	var lit := not b.disabled and (b.has_focus() or b.is_hovered())
-	var tone := UI.MUTED if b.disabled else UI.FOCUS if lit else GOLD
+	var light: Light = b.light
+	var tone := UI.MUTED if b.disabled else GOLD.lerp(Light.PALE, light.level)
 	var unit := b.size.y / UI.ACTION
-	var rect := expanded()
-	var box := UI.box(Color("392d1e") if lit else Color("0d1b1af5"), tone if lit else UI.BRONZE, roundi(unit))
-	box.shadow_color = UI.DARK
-	box.shadow_size = 3
-	box.set_corner_radius_all(roundi(6 * unit))
-	b.draw_style_box(box, rect)
-	if b.has_focus(): b.draw_style_box(UI.ring(), rect)
-	if rect != plate:
+	var opacity := 1.0 if b.always_label else light.level
+	var rect := expanded() if opacity > 0 else plate
+	if not b.always_label: _back(plate, 1.0)
+	if opacity > 0.0:
+		_back(rect, opacity)
+		light.paint(rect)
 		var flip := rect.position.x < plate.position.x
 		var text: String = b.caption
 		var font := b.get_theme_font("font")
 		var points := b.get_theme_font_size("font_size")
 		var origin := Vector2(rect.position.x + 9 * unit if flip else plate.end.x,
 				rect.get_center().y + (font.get_ascent(points) - font.get_descent(points)) / 2)
-		b.draw_string(font, origin.round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, points, UI.TITLE)
+		b.draw_string(font, origin.round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, points, Color(UI.TITLE, opacity))
+	if b.has_focus() and not b.disabled:
+		b.draw_style_box(_focus, expanded())
 	b.draw_set_transform(plate.get_center() - Vector2.ONE * 11 * unit, 0, Vector2.ONE * unit * 22 / 24)
 	_mark(tone)
 	b.draw_set_transform(Vector2.ZERO)
@@ -66,8 +79,9 @@ func _draw() -> void:
 
 static func pointer(b: Button) -> void:
 	var plate: Rect2 = b.board.plate
-	var lit := not b.disabled and (b.has_focus() or b.is_hovered())
-	var tone := UI.MUTED if b.disabled else UI.FOCUS if lit else GOLD
+	var light: Light = b.light
+	if not b.text.is_empty(): light.paint(plate)
+	var tone := UI.MUTED if b.disabled else GOLD.lerp(Light.PALE, light.level)
 	var unit := b.size.y / UI.ACTION
 	var direction: Vector2 = b.direction
 	if not direction.is_zero_approx():
@@ -86,7 +100,7 @@ static func pointer(b: Button) -> void:
 	b.draw_line(start, end, tone, unit, true)
 	b.draw_set_transform(end, PI / 4, Vector2.ONE * unit)
 	b.draw_rect(Rect2(-4, -4, 8, 8), UI.ON_GOLD)
-	b.draw_rect(Rect2(-3, -3, 6, 6), UI.FOCUS if lit else tone)
+	b.draw_rect(Rect2(-3, -3, 6, 6), tone)
 	b.draw_set_transform(Vector2.ZERO)
 
 

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const UI := preload("../design/ui.gd")
+const Light := preload("yard_light.gd")
 const GOLD := Color("ffda96")
 const INK := Color("081515")
 const SIGNS := preload("../design/signs.svg")
@@ -13,7 +14,7 @@ static func tool(button: Button, hint: String, mark := "") -> void:
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state: String in UI.STATES:
-		var active := state in ["hover", "pressed", "hover_pressed"]
+		var active := state in ["pressed", "hover_pressed"]
 		var box := UI.box(Color("392d1e") if active else Color("0d1b1af5"), UI.FOCUS if active else UI.BRONZE)
 		box.shadow_color = Color("071110e0")
 		box.shadow_size = 3
@@ -34,9 +35,11 @@ static func _path(canvas: CanvasItem, points: Array, tone := GOLD, width := 1.5)
 
 
 static func _mark(button: Button, mark: String) -> void:
+	var light: Light = button.get_meta(&"yard_light")
+	light.paint(Rect2(Vector2.ZERO, button.size))
 	var unit := button.size.y / 40
 	button.draw_set_transform(button.size / 2 - Vector2.ONE * 12 * unit, 0, Vector2.ONE * unit)
-	var tone := UI.MUTED if button.disabled else GOLD
+	var tone := UI.MUTED if button.disabled else GOLD.lerp(Light.PALE, light.level)
 	var center := Vector2(12, 12)
 	match mark:
 		"stocks":
@@ -70,21 +73,31 @@ static func _mark(button: Button, mark: String) -> void:
 
 
 static func crest(button: Button) -> void:
+	var light: Light = button.get_meta(&"yard_light")
+	var tone := UI.MUTED if button.disabled else GOLD.lerp(Light.PALE, light.level)
 	var unit := button.size.y / 64
 	button.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * unit)
 	var edge := PackedVector2Array([Vector2(3,4), Vector2(51,4), Vector2(49,43),
 			Vector2(27,60), Vector2(5,43), Vector2(3,4)])
 	button.draw_polyline(edge, Color("020808a0"), 5, true)
-	button.draw_colored_polygon(edge, Color("102c2b"))
-	button.draw_polyline(edge, GOLD, 1.4, true)
+	button.draw_colored_polygon(edge, Color("102c2b").lerp(Color("51391c"), light.level))
+	if light.level > 0:
+		button.draw_polyline(edge, Color(GOLD, 0.20 * light.level), 5, true)
+	button.draw_polyline(edge, tone, 1.4, true)
 	_path(button, [7,6,9,41,27,55,45,41,47,6], Color("c29d60"), 1.1)
-	_path(button, [24,24,20,20,27,13,34,20,22,32,27,37,32,32], GOLD, 2)
-	_path(button, [30,29,35,24,42,31,34,39,27,32], GOLD, 2)
-	_path(button, [21,25,13,32,20,39,28,31,21,25], GOLD, 2)
-	_path(button, [22,37,27,44,34,38], GOLD, 2)
+	_path(button, [24,24,20,20,27,13,34,20,22,32,27,37,32,32], tone, 2)
+	_path(button, [30,29,35,24,42,31,34,39,27,32], tone, 2)
+	_path(button, [21,25,13,32,20,39,28,31,21,25], tone, 2)
+	_path(button, [22,37,27,44,34,38], tone, 2)
 	for x in [3,51]:
 		button.draw_circle(Vector2(x,4), 2.4, UI.FOCUS, true, -1, true)
 	button.draw_set_transform(Vector2.ZERO)
+
+
+static func underline(button: Button) -> void:
+	var light: Light = button.get_meta(&"yard_light")
+	var unit := button.size.y / 64
+	light.gleam(Vector2(button.size.x / 2, button.size.y - 2 * unit), button.size.x, unit)
 
 
 static func shade(canvas: Control) -> void:

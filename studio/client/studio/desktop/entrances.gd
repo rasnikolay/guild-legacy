@@ -5,11 +5,15 @@ const Warehouse := preload("res://studio/desktop/warehouse.gd")
 const Geometry := preload("res://studio/desktop/yard/geometry.gd")
 const Signboard := preload("res://studio/design/signboard.gd")
 const Art := preload("res://studio/desktop/facades.gd")
+const Light := preload("res://studio/desktop/yard_light.gd")
 var field := Rect2(12, 12, 1256, 604)
 var frame := Geometry.FRAME
+var reduced_motion := false
+var dragging := false
 signal entered(op: String)
 
 class Sign extends Button:
+	var light := Light.new(self)
 	var board: RefCounted
 	var caption := ""
 	var always_label := false
@@ -34,7 +38,7 @@ class Sign extends Button:
 	func _has_point(point: Vector2) -> bool:
 		if not available(): return false
 		if Rect2(Vector2.ZERO, size).has_point(point): return true
-		if board is Art and board.expanded().has_point(point):
+		if always_label and board is Art and board.expanded().has_point(point):
 			for other in get_parent().buildings:
 				if other != self and other.get_rect().has_point(position + point): return false
 			return true
@@ -93,12 +97,10 @@ func _ready() -> void:
 		b.clip_text = true
 		if op in Signboard.MARKS:
 			b.board = Signboard.new(b, op)
+			# Вместо мгновенной замены фона свет ложится на исходную плашку.
+			b.add_theme_stylebox_override("hover", b.get_theme_stylebox("normal"))
 		else:
 			b.board = Art.new(b, op)
-			b.focus_entered.connect(_raise.bind(b))
-			b.mouse_entered.connect(_raise.bind(b))
-			b.focus_exited.connect(_lower.bind(b))
-			b.mouse_exited.connect(_lower.bind(b))
 		b.draw.connect(Art.pointer.bind(b))
 		if b == construction:
 			b.hide()
@@ -107,14 +109,12 @@ func _ready() -> void:
 				entered.emit(op))
 
 
-func _raise(b: Sign) -> void:
-	b.z_index = 1
-	b.queue_redraw()
-
-
-func _lower(b: Sign) -> void:
-	if not b.has_focus() and not b.is_hovered(): b.z_index = 0
-	b.queue_redraw()
+func _process(delta: float) -> void:
+	if not is_visible_in_tree(): return
+	for b in buildings:
+		b.light.advance(delta, reduced_motion, dragging)
+		if b.board is Art:
+			b.z_index = 1 if b.light.level > 0 else 0
 
 
 # Галерея оставляет на панораме только четыре большие вывески.
@@ -149,8 +149,8 @@ func _caption(b: Sign, title: String, hint: String) -> void:
 		b.text = title
 	else:
 		b.caption = title
-	b.tooltip_text = hint + "\nEsc · назад"
-	b.accessibility_name = title + ". " + b.tooltip_text
+	b.accessibility_name = title
+	b.accessibility_description = hint + "\nEsc · назад"
 
 
 func interface_scale() -> float:
