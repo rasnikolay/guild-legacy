@@ -16,6 +16,8 @@ use serde_json::{Value, json};
 #[cfg(test)]
 mod battle_flight;
 mod battle_set;
+#[cfg(test)]
+mod drill;
 mod follow_up;
 mod schools;
 mod tree;

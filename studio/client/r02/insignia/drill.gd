@@ -116,7 +116,7 @@ func present(view: Dictionary) -> void:
 		actions[row.id] = row
 	_paid = skills.get("guild_drill") == true
 	var selected: bool = skills.get("branch") == "assault"
-	var sweep: bool = skills.get("secondary") == "sweep"
+	var sweep := Personal.has_sweep(skills)
 	var branch: Dictionary = actions.get("assault",{})
 	for key: String in actions:
 		var action: Dictionary = actions[key]

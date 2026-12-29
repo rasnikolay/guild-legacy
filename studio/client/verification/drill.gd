@@ -37,6 +37,23 @@ func _gates() -> bool:
 	return _board._paid and _requests == ["guild_drill","assault"] and _board._values[1].text == "2 → 5"
 
 
+func _selection() -> bool:
+	var view := _view(12,true)
+	var row := {"id":"sweep","category":"secondary","selected":false}
+	view.skills.actions.append(row)
+	_board.present(view)
+	if not _board._values[1].text.is_empty():
+		return false
+	view.skills.secondary = "brace_hit"
+	row.selected = true
+	_board.present(view)
+	if _board._values[1].text != "2 → 5":
+		return false
+	view.skills.actions.append(row.duplicate())
+	_board.present(view)
+	return _board._values[1].text.is_empty()
+
+
 func _reset() -> bool:
 	var changed := _view(12,true)
 	changed.skills.branch = "assault"
@@ -59,7 +76,7 @@ func _reset() -> bool:
 func _run() -> void:
 	root.add_child(_board)
 	_board.requested.connect(func(id: String): _requests.append(id))
-	if not _gates() or not _reset():
+	if not _gates() or not _selection() or not _reset():
 		push_error("Условия и сброс примерки")
 		quit(1)
 		return

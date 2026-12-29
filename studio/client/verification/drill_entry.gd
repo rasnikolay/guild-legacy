@@ -196,6 +196,73 @@ func _fresh_list(changed: bool) -> void:
 		_expect(sent.slice(1) == [{"op":"skill_preview","key":"after-income"}],"Только новый ключ")
 
 
+func _samples() -> Dictionary:
+	var replies := {}
+	for mode in ["first","second","absent","reserve","paid","chosen","busy","other"]:
+		var paid: bool = mode in ["paid","chosen","busy"]
+		var active: bool = mode not in ["absent","reserve","other"]
+		var home := _home(paid,"5" if mode == "other" else "4")
+		var view := _view(paid,"",12,mode == "chosen")
+		view.hero_id = home.hero_id
+		view.skills.secondary = "sweep" if mode == "first" else ("brace_hit" if mode != "other" else "")
+		view.skills.reserve = "sweep" if mode == "reserve" else "none"
+		for action in view.skills.actions:
+			if action.category == "secondary":
+				action.selected = active if action.id == "sweep" else mode != "other"
+				action.available = not action.selected
+				action.key = "" if action.selected else "fresh-" + action.id
+		if not active:
+			view.skills.actions[-1].erase("sweep_pair")
+		if mode == "busy":
+			home.heroes[0].busy_reason = "Занят"
+			view.skills.actions[-1].available = false
+			view.skills.actions[-1].key = ""
+		replies[mode] = {"home":home,"view":view}
+	return replies
+
+
+func _positions() -> void:
+	var replies := _samples()
+	var lesson = page._lesson
+	var board = lesson._drill
+	for mode in ["first","second","absent","reserve","paid","chosen","busy"]:
+		var reply: Dictionary = replies[mode]
+		var active: bool = mode not in ["absent","reserve"]
+		var branch: Dictionary = reply.view.skills.actions.filter(func(row): return row.id == "assault")[0]
+		for target in ["","sweep","assault"]:
+			page.hide()
+			page.show()
+			sent.clear()
+			page.present(reply.view,reply.home,target)
+			var link: Button = lesson._branch_link if target.is_empty() else page._skills._drill_link
+			_expect(link.is_visible_in_tree() == active,"Доступность разбора · " + mode + " · " + target)
+			if not active or not link.is_visible_in_tree():
+				continue
+			link.pressed.emit()
+			_expect(board.is_visible_in_tree() and lesson._saved_move == reply.view.skills.secondary,
+				"Разбор должен сохранять первое место")
+			var pair: Dictionary = branch.get("sweep_pair",{})
+			for i in 2:
+				var value := "" if pair.is_empty() else "%d → %d" % [pair.before[i],pair.after[i]]
+				var name: String = board.result.accessibility_name
+				var accessible := not name.contains("→") if value.is_empty() else name.contains(value)
+				_expect(board._values[i].text == value and accessible,
+					"Разбор должен показывать только переданный расчёт · " + mode)
+			if mode in ["busy","chosen"]:
+				board.result.pressed.emit()
+				_expect(not lesson._apply.visible and sent.is_empty(),"Недоступное действие не должно отправляться")
+			elif mode == "paid":
+				board.result.pressed.emit()
+				_expect(sent == [{"op":"skill_preview","key":branch.key}],"Только текущая проверка")
+			elif mode == "second":
+				page.present(replies.other.view,replies.other.home)
+				_expect(not board.visible and not lesson._branch_link.visible and sent.is_empty(),
+					"Другой участник не должен получить прежний расчёт")
+			elif mode == "first" and not target.is_empty():
+				_key(KEY_ESCAPE)
+				_expect(page._skills.visible and page.current_skill() == target, "Вернуться к исходной строке")
+
+
 func _run() -> void:
 	root.add_child(page)
 	page.skill_requested.connect(func(request: Dictionary): sent.append(request))
@@ -215,6 +282,7 @@ func _run() -> void:
 	_follow()
 	_legacy()
 	_list()
+	_positions()
 	page.free()
 	if not failed:
 		print("GL_DRILL_ENTRY_OK")

@@ -14,6 +14,7 @@ signal save_requested(hero: String, action: String, row: Dictionary)
 
 const Interface := preload("res://r02/insignia/interface.gd")
 const Portrait := preload("res://r02/progress/portrait.gd")
+const Personal := preload("res://r02/progress/personal.gd")
 const Badge := preload("res://r02/insignia/role.gd")
 const FollowUp := preload("res://r02/progress/follow_up.gd")
 const IDS := ["sweep","brace_hit"]
@@ -473,7 +474,8 @@ func _comparison() -> String:
 
 
 func _has_drill() -> bool:
-	return _training and _saved_move == "sweep" and _view.skills.get("guild_drill") is bool and _actions.has_all(["guild_drill","assault"])
+	return _training and _actions.has_all(["guild_drill","assault"]) \
+		and _view.skills.get("guild_drill") is bool and Personal.has_sweep(_view.skills)
 
 
 func open_drill(source := "") -> void:

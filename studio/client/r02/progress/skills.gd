@@ -426,7 +426,7 @@ func _render(message: String) -> void:
 	var action: Dictionary = _actions[selected]
 	_mastery.text = _mastery.text.get_slice("\n",0)
 	var move: String = BASE_MOVE.get(selected, selected)
-	_drill_link.visible = move == "sweep" and _current.get("secondary") == "sweep" and _current.get("training") == true and (
+	_drill_link.visible = move == "sweep" and Personal.has_sweep(_current) and _current.get("training") == true and (
 		_current.get("guild_drill") is bool and _actions.has_all(["guild_drill","assault","brace_hit","sweep"]) and heroes.current.get("id") == _hero_id)
 	_drill_link.disabled = reviewing or _pending or _refresh
 	_mastery.size.y = 42 if _drill_link.visible else 93

@@ -50,6 +50,19 @@ static func caption(path: Dictionary) -> String:
 	return "К рубежу «%s»" % title(path)
 
 
+# selected учитывает весь набор. В сокращённом ответе без строки приёма
+# известен только первый выбор. Резерв в него не входит.
+static func has_sweep(skills: Dictionary) -> bool:
+	var found := false
+	for row in skills.get("actions",[]):
+		if not row is Dictionary or row.get("id") != "sweep":
+			continue
+		if found or row.get("category") != "secondary" or row.get("selected") != true:
+			return false
+		found = true
+	return found or skills.get("secondary") == "sweep"
+
+
 static func defense_choice(view: Dictionary) -> String:
 	var skills: Dictionary = view.get("skills", {})
 	if skills.get("secondary") != "brace_hit" or skills.get("branch") != "defense":
