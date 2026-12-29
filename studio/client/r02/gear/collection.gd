@@ -110,6 +110,11 @@ static func effects(entry: Dictionary, item := {}, compact := false) -> String:
 	return ("   ·   " if compact else "\n").join(lines)
 
 
+# У части задан вид вещи. Руку выбирают отдельно для каждого экземпляра.
+static func _kind(slot: int) -> String:
+	return "Кольцо" if slot in [12,13] else SLOTS[slot]
+
+
 # Это список мест для повтора, не история находок. Часть может быть на складе.
 static func sources(entry: Dictionary, skip := -1, cleared := -1) -> String:
 	var rows := PackedStringArray()
@@ -118,7 +123,7 @@ static func sources(entry: Dictionary, skip := -1, cleared := -1) -> String:
 		var place := repeat_stage(part,cleared)
 		var slot := int(part.slot)
 		if place.is_empty() or slot < 0 or slot >= SLOTS.size(): continue
-		var text := "Часть %d · %s · %s" % [part.index,SLOTS[slot],place]
+		var text := "Часть %d · %s · %s" % [part.index,_kind(slot),place]
 		if part.has("repeat_pct"): text += " · %d %%" % part.repeat_pct
 		rows.append(text)
 	if rows.is_empty(): return ""
@@ -153,7 +158,7 @@ static func summary(view: Dictionary, selected := {}) -> String:
 		var worn := PackedStringArray()
 		for part: Dictionary in entry.get("worn",[]):
 			var slot := int(part.get("slot",-1))
-			if slot>=0 and slot<SLOTS.size(): worn.append("%d · %s" % [part.index,SLOTS[slot]])
+			if slot>=0 and slot<SLOTS.size(): worn.append("%d · %s" % [part.index,_kind(slot)])
 		if not worn.is_empty(): lines.append("Надето · " + ", ".join(worn))
 		legacy = legacy or not entry.has("bonus")
 		if not bonus(entry.get("bonus",{})).is_empty(): active_count += 1

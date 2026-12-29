@@ -11,7 +11,7 @@ const STEPS := [TWO,FOUR,SIX,EIGHT]
 
 func _piece(i: int) -> Dictionary:
 	return {"code":10+i,"index":i,"family":1,"name":"Образец","stage":81+i if i<=4 else 128+(i-5)/2,
-		"slot":[8,9,10,1,7,5,0,4][i-1]}
+		"slot":[8,9,10,1,7,12,0,4][i-1]}
 
 
 func _state(n: int, limit := 4) -> Dictionary:
@@ -101,6 +101,8 @@ func _extended(limit: int) -> bool:
 		var old := _card("54",item.slot,"1")
 		pair.present(item.slot,item.name,old,item,true,gear._board.text_scale,swap.before)
 		if not _fits(pair): return false
+		if not _check("Кольцо" in summary and "Кольцо I" not in summary,
+				"рекомендуемая позиция не определяет руку для кольца"): return false
 		if not _check("%d/%d"%[n,limit] in pair.get_node("Collection").text
 				and Collection.bonus(entry.bonus) in summary and "Надето · 1 · Вторая рука" in summary
 				and ("За 6 частей" in summary)==(n==5) and ("За 8 частей" in summary)==(n>=6 and n<limit)

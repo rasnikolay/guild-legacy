@@ -7,6 +7,7 @@ const V := [[47,2],[48,2]]
 var stage := 0
 var issued := {}
 var family_id := 0
+var hand := 12
 
 
 func _odds(n: int, chance: int, codes: Array) -> bool:
@@ -67,10 +68,11 @@ func _from_receipt(index: int, count: int) -> bool:
 	if not screen.modal.visible and not _press("Loot"): return false
 	if not _press("Item%d"%index) or not await _page("gear"): return false
 	var review = gear._review
-	if row.item.slot==12:
+	if int(row.item.slot) in [12,13]:
 		if not _check(gear._equip.disabled,"кольцо требует явной позиции"): return false
-		if not _tap(review._rings[1]) or not _check(gear._slot==13,"доступна вторая рука"): return false
-		if not _tap(review._rings[0]) or not _check(gear._slot==12,"выбрана первая рука"): return false
+		for slot in [25-hand,hand]:
+			if not _tap(review._rings[slot-12]) or not _check(gear._slot==slot and review._right.id==row.item_id
+					and review._left.get("id","")==gear._worn(slot).get("id",""),"примерка на выбранную руку"): return false
 	var chosen: Dictionary = review._right
 	var after := Collection.result(chosen)
 	if not _check(chosen.id==row.item_id and chosen.part==row.item.part and after.count==count
@@ -95,6 +97,8 @@ func _from_receipt(index: int, count: int) -> bool:
 			and Collection.bonus(after.bonus) in review._note.text and "%d/8"%count in review._note.text
 			and ("За 8 частей" in review._note.text)==(count in [6,7]),"эффект выбранной части на герое"): return false
 	if not _fits(review._labels): return false
+	if int(row.item.slot) in [12,13] and not _check(gear._worn(hand).id==row.item_id
+			and gear._worn(25-hand).get("id")!=row.item_id,"номер занят только на выбранной руке"): return false
 	var equipped: Dictionary = game.snapshot.duplicate(true)
 	# session/focus.rs добавляет campaign_id для gear, в chapters его нет.
 	equipped.erase("campaign_id")
@@ -160,11 +164,28 @@ func _finish_and_reverse() -> bool:
 	return true
 
 
+func _other_hero() -> bool:
+	var bag = game.get_node("Bag")
+	var id: String = issued.loot[1].item_id
+	var other: Dictionary = game.snapshot.heroes.filter(func(h): return h.id!="1").front()
+	bag._change_hero({"op":"select_hero","id":other.id,"page":"bag"})
+	if not await _page("bag"): return false
+	var row: Dictionary = bag._rows[id]
+	bag._inspect(id)
+	var text: String = bag._details.get_parsed_text()
+	var owner: String = bag._hero_names.get("1",row.owner)
+	return _check(bag._hero_id==other.id and row.owner_id=="1" and row.slot==hand and bag._gear.disabled
+			and "№"+id in text and "Владелец · "+owner in text and Collection.tag(row) in text
+			and Collection.SLOTS[hand]+" · " in text and Collection.SLOTS[25-hand]+" · " not in text,
+			"для другого героя видны владелец, номер и фактическая рука без подмены")
+
+
 func _run() -> void:
 	deadline = Time.get_ticks_msec()+90000
 	var scenario := OS.get_environment("GL_COLLECTION")
 	if not _check(scenario in ["iv","v"],"нужен GL_COLLECTION=iv или v"): return
 	stage = 128 if scenario=="iv" else 199
+	hand = 13 if OS.get_environment("GL_COLLECTION_SINGLE")=="1" else 12
 	if not await _import(): return
 	screen = game.get_node("Chapters")
 	gear = game.get_node("Gear")
@@ -177,6 +198,6 @@ func _run() -> void:
 	for i in issued.loot.size():
 		if not await _from_receipt(i,(4 if stage==128 else 6)+mini(i+1,2)): return
 	if not await _protection(): return
-	if stage==128 and not await _finish_and_reverse(): return
+	if stage==128 and (not await _finish_and_reverse() or not await _other_hero()): return
 	print("COLLECTION_DROPS_OK ",scenario)
 	quit(0)
