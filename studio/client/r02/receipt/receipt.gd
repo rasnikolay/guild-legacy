@@ -280,8 +280,8 @@ func _ready() -> void:
 	footer.add_child(_details)
 	footer.add_child(_training)
 	_training.hide()
-	_training.text = "К тренировке"
-	_training.tooltip_text = "Проверить цену тренировки для всей гильдии. Оплата отдельно."
+	_training.text = "К умениям"
+	_training.tooltip_text = "Проверить цену открытия первых умений для гильдии. Оплата отдельно."
 	_training.size_flags_horizontal = SIZE_EXPAND_FILL
 	_training.add_theme_font_size_override("font_size", 17)
 	_training.pressed.connect(_request.bind(progress_requested))
