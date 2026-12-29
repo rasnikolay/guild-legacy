@@ -11,7 +11,7 @@ signal selected(id: String)
 var guests := UI.tab("Гости")
 var members := UI.tab("В гильдии")
 var choices := UI.column(UI.TIGHT)
-var hire := UI.button("Нанять", "primary")
+var hire := UI.button("Нанять бесплатно", "primary")
 var retry := UI.button("Обновить")
 var message := UI.paragraph("", "text", UI.WARN)
 var _scroll := ScrollContainer.new()
@@ -20,11 +20,12 @@ var _pad := UI.inset(_body)
 var _list := UI.column(UI.GAP)
 var _hint := UI.paragraph("", "text", UI.MUTED)
 var _card := UI.column(UI.GAP)
-var _name := UI.paragraph("", "title")
+var _name := UI.label("", "title")
 var _portrait := TextureRect.new()
 var _status := UI.paragraph("", "control")
 var _detail := UI.paragraph("")
 var _bio := UI.paragraph("", "text", UI.MUTED)
+var _facts := UI.paragraph("", "note")
 var _tabs := PanelContainer.new()
 
 
@@ -65,10 +66,13 @@ func _ready() -> void:
 	var lines := UI.column(UI.STEP)
 	lines.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(lines)
+	_name.clip_text = true
+	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lines.add_child(_name)
 	lines.add_child(_status)
-	_card.add_child(_detail)
 	_card.add_child(_bio)
+	_card.add_child(_detail)
+	_card.add_child(_facts)
 	_card.add_child(hire)
 
 
@@ -85,6 +89,7 @@ func fit(narrow: bool) -> void:
 	_body.add_theme_constant_override("separation", UI.INSET if compact else UI.BLOCK)
 	_portrait.custom_minimum_size = Vector2.ONE * (58 if compact else 80)
 	_name.theme = UI.theme_for(compact)
+	_bio.theme_type_variation = "GuildNote" if compact else "GuildText"
 	_card.get_child(0).visible = not narrow
 	for column in [_list, _card]:
 		column.add_theme_constant_override("separation", UI.TIGHT if compact else UI.INSET)
@@ -120,18 +125,27 @@ static func available(home: Dictionary, person: Dictionary) -> bool:
 			and not home.get("runs", []).any(func(run): return person.id in run.slots)
 
 
-func _state(home: Dictionary, person: Dictionary, guest: bool) -> String:
+# До приёма имя приходит из приглашения, затем из списка гильдии.
+# Тёзки могут оказаться на разных вкладках или совпасть с основателем.
+static func display_name(home: Dictionary, person: Dictionary) -> String:
+	for other in home.lands.recruits + home.lands.candidates + home.get("heroes", []):
+		if other.id != person.id and other.get("name") == person.name:
+			return "№%s · %s" % [person.id, person.name]
+	return person.name
+
+
+func _state(home: Dictionary, person: Dictionary, guest: bool, brief := false) -> String:
 	if guest:
-		return "Готов к найму" if person.reason.is_empty() else "Найм недоступен"
+		return "Можно пригласить" if person.reason.is_empty() else "Найм недоступен"
 	for plot in home.lands.plots:
 		if plot.guard == person.id:
-			return "Караул · " + plot.name
+			return "В карауле" if brief else "Караул · " + plot.name
 	if person.on_guard: return "В карауле"
 	for run in home.get("runs", []):
 		if person.id in run.slots:
-			return "В вылазке · " + run.title
+			return "В вылазке" if brief else "В вылазке · " + run.title
 	if not available(home, person): return person.reason if not person.reason.is_empty() else "Занят"
-	return "Свободен · в строю глав" if person.in_line else "Свободен"
+	return "В строю глав" if person.in_line else "Можно в отряд"
 
 
 func present(home: Dictionary, guest: bool, id: String) -> void:
@@ -150,8 +164,11 @@ func present(home: Dictionary, guest: bool, id: String) -> void:
 	else:
 		_hint.text = "Кого взять с собой в бой?" if people.size() else "В гильдии пока нет спутников. Загляните к гостям у стойки."
 	for person in people:
-		var state := _state(home, person, guest)
-		var choice := Choice.new(person.name, state, _face(person.id), true)
+		var state := _state(home, person, guest, true)
+		var choice := Choice.new(display_name(home, person), state, _face(person.id), true)
+		choice.title.clip_text = true
+		choice.title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		choice.tooltip_text = choice.title.text
 		choice.set_meta("id", person.id)
 		choice.pressed.connect(selected.emit.bind(person.id))
 		choices.add_child(choice)
@@ -168,38 +185,44 @@ func select(home: Dictionary, guest: bool, id: String) -> void:
 		choice.choose(person.id == id, choice.accessibility_description)
 		if person.id != id: continue
 		_card.show()
-		_name.text = person.name
+		_name.text = choice.title.text
+		_name.tooltip_text = _name.text
 		_portrait.texture = _face(id)
-		_status.text = choice.accessibility_description
+		_status.text = _state(home, person, guest)
 		_status.add_theme_color_override("font_color", UI.GOLD)
-		_bio.text = ""
+		_bio.text = person.bio.strip_edges() if person.get("bio") is String else ""
+		_bio.visible = not _bio.text.is_empty()
+		_facts.text = ""
 		if guest:
-			_detail.text = "После найма можно выбрать спутника в отряд или назначить в караул на карте земель."
-			_bio.text = "У спутника есть своё оружие." if person.reason.is_empty() else person.reason
+			_detail.text = "Приходит со своим оружием. Может сражаться в отряде или охранять землю."
+			if not person.reason.is_empty(): _detail.text = person.reason
 			hire.show()
 			hire.disabled = not person.reason.is_empty()
 		else:
 			_member(home, person)
-		_bio.visible = not _bio.text.is_empty()
+		_facts.visible = not _facts.text.is_empty()
 
 
 func _member(home: Dictionary, person: Dictionary) -> void:
 	for hero in home.get("heroes", []):
 		if hero.id != person.id: continue
+		var role: Dictionary = hero.role if hero.get("role") is Dictionary else {}
+		var gear := PackedStringArray()
+		for value in [role.get("title"), hero.get("weapon")]:
+			if value is String and not value.is_empty(): gear.append(value)
 		var facts := PackedStringArray()
-		if hero.get("role") is Dictionary and not hero.role.get("title","").is_empty():
-			facts.append(hero.role.title)
-		if not hero.get("weapon","").is_empty(): facts.append(hero.weapon)
+		if not gear.is_empty(): facts.append(" · ".join(gear))
 		if hero.has_all(["attack", "health"]):
 			facts.append("Атака %s   ·   Здоровье %s" % [hero.attack, hero.health])
-		_bio.text = "\n".join(facts)
+		if role.get("effect") is String and not role.effect.is_empty(): facts.append(role.effect)
+		_facts.text = "\n".join(facts)
 		break
 	if person.on_guard or home.lands.plots.any(func(plot): return plot.guard == person.id):
-		_detail.text = "В бой пока нельзя. На карте земель отзовите спутника или смените караул."
+		_detail.text = "Чтобы взять в бой, отзовите с участка или смените караул."
 	elif home.get("runs", []).any(func(run): return person.id in run.slots):
-		_detail.text = "В другой отряд можно взять после возвращения из вылазки."
+		_detail.text = "В другой отряд можно взять после возвращения."
 	elif available(home, person):
 		_status.add_theme_color_override("font_color", UI.GOOD)
-		_detail.text = "Можно взять в бой. Выберите спутника при сборе отряда."
+		_detail.text = "Можно взять в бой при сборе отряда."
 	else:
 		_detail.text = "Сейчас нельзя взять в бой."

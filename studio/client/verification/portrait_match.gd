@@ -7,6 +7,7 @@ const Party := preload("res://r02/map/party.gd")
 const Picker := preload("res://r02/hero_picker.gd")
 const Orders := preload("res://studio/lands/orders.gd")
 const PLOT := 2
+var viewport := SubViewport.new()
 var _panel: Party
 var _area := Control.new()
 var _picker := Picker.new()
@@ -185,6 +186,12 @@ func _views() -> bool:
 					var row: Button = panel.choices.get_child(i)
 					_choice(row, people[i])
 					_face(panel._portrait, people[i].id)
+					var story: String = people[i].get("bio", "")
+					if OS.get_cmdline_user_args().has("bio"):
+						_check(not story.is_empty(), "От нового адаптера должна прийти история")
+					_check(panel._name.text.ends_with(people[i].name) and panel._bio.text == story \
+							and panel._bio.visible == (not story.is_empty()),
+							"При смене занятия имя и история должны соответствовать портрету")
 					_check(panel._portrait.size == Vector2.ONE * (80 if width == 1280 and zoom == 1.0 else 58),
 							"Размер выбранного портрета должен следовать композиции зала")
 			var orders := Orders.new()
