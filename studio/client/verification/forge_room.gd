@@ -32,14 +32,73 @@ func _body_click(spot: Button) -> void:
 	_mouse(root.get_final_transform() * (spot.global_position + local.get_center()))
 
 
+func _pinch(point: Vector2, factor: float) -> void:
+	var gesture := InputEventMagnifyGesture.new()
+	gesture.position = point
+	gesture.factor = factor
+	root.push_input(gesture)
+
+
+func _wheel(point: Vector2) -> void:
+	var wheel := InputEventMouseButton.new()
+	wheel.position = point
+	wheel.global_position = point
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	for down in [true, false]:
+		wheel.pressed = down
+		root.push_input(wheel)
+
+
+func _camera() -> bool:
+	var frame := _bounds(room)
+	var initial: Rect2 = room._picture
+	var desk := _bounds(forge._desk).get_center()
+	_pinch(desk, 1.25)
+	_wheel(desk)
+	if not _check(initial == room._picture and room.find_children("*", "Button", true, false).size() == 3,
+			"над панелью масштаб не меняется, в комнате только кузнец, верстак и осмотр"): return false
+	for i in 5: _pinch(_bounds(room.smith).get_center(), 1.01)
+	if not _check(is_equal_approx(room._picture.size.x / initial.size.x, pow(1.01, 5)),
+			"не терять малые движения над фигурой кузнеца"): return false
+	room.bench.grab_focus()
+	_pinch(frame.position + Vector2(frame.size.x - 12, 16), 5.0)
+	if not _check(is_equal_approx(room._picture.size.x / initial.size.x, 1.75)
+			and not room.bench.visible and room.inspect.has_focus(), "на пределе фокус остаётся в кадре"): return false
+	var corner := frame.position + Vector2(18, 18)
+	var before: Rect2 = room._picture
+	var mouse := InputEventMouseButton.new()
+	mouse.position = corner
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	root.push_input(mouse)
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.relative = Vector2(80, 0)
+	move.position = corner + move.relative
+	root.push_input(move)
+	mouse.position = move.position
+	mouse.pressed = false
+	root.push_input(mouse)
+	if not _check(before.position.x < room._picture.position.x, "перетащить приближённую панораму"): return false
+	_pinch(corner, 0.1)
+	if not _check(room._picture.is_equal_approx(initial), "жест отдаления ограничен общим видом"): return false
+	_wheel(corner)
+	if not _check(is_equal_approx(room._picture.size.x / initial.size.x, 1.25), "колесо приближает комнату"): return false
+	_key(KEY_HOME)
+	return _check(initial.is_equal_approx(room._picture) and room.inspect.has_focus(), "Home возвращает общий вид")
+
+
 func _look() -> bool:
 	if not _tap(room.inspect): return false
 	if not _check(forge._looking and not forge._review.is_visible_in_tree() and room.inspect.has_focus()
 			and _bounds(room).size.x >= root.size.x - 1, "панорама без панели"): return false
 	if not _controls(): return false
-	if not _tap(room.closer): return false
-	for i in 2: _key(KEY_EQUAL)
-	if not _controls() or not _check(room.closer.disabled, "предел приближения"): return false
+	var extent: Vector2 = room._picture.size
+	for i in 4: _key(KEY_EQUAL)
+	if not _controls() or not _check(is_equal_approx(room._picture.size.x / extent.x, 1.75),
+			"предел приближения с клавиатуры"): return false
+	_key(KEY_MINUS)
+	if not _check(is_equal_approx(room._picture.size.x / extent.x, 1.5), "отдаление с клавиатуры"): return false
 	_key(KEY_ESCAPE)
 	if not _check(not forge._looking and room.inspect.has_focus() and game.page == "forge", "Esc закрывает только осмотр"): return false
 	_key(KEY_SPACE)
@@ -90,12 +149,28 @@ func _details() -> bool:
 func _review() -> bool:
 	_key(KEY_ENTER)
 	if not _check(forge.current_mode() == "salvage", "вкладка разбора"): return false
+	if not _camera(): return false
 	if not _tap(room.smith): return false
 	var review_box := _bounds(forge._review)
 	if not _tap(forge._review) or not _controls(): return false
 	if not _check(not review_box.intersects(_bounds(forge._confirm)),
 			"подтверждение не должно появляться под первым нажатием"): return false
 	if not _check(forge._back.has_focus() and forge._confirm.visible, "подтверждение начинается на отмене"): return false
+	var before: Rect2 = room._picture
+	var point := _bounds(room).get_center()
+	for down in [true, false]:
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.position = _bounds(forge._confirm).get_center()
+		press.pressed = down
+		root.push_input(press)
+		if down: _pinch(point, 1.25)
+	_wheel(point)
+	_key(KEY_PLUS)
+	if not _check(room._picture == before and forge._back.has_focus() and keys.is_empty(),
+			"во время подтверждения камера и фокус не меняются"): return false
+	for i in 3: await process_frame
+	if not _order() or not _quote_fits(forge._view.owner_id == "", false): return false
 	# Отпустили за границей кнопки без промежуточного MouseMotion.
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
@@ -107,6 +182,33 @@ func _review() -> bool:
 	_key(KEY_ESCAPE)
 	return _check(forge._review.has_focus() and not forge._confirm.visible and keys.is_empty(),
 		"смешанный жест и отмена не должны проводить оплату")
+
+
+func _order() -> bool:
+	var action: Button = forge._confirm
+	var offer: Dictionary = forge._offer
+	var item: Dictionary = forge._view
+	var width := action.get_theme_font("font").get_string_size(action.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			action.get_theme_font_size("font_size")).x
+	if not _check(action.text.begins_with("Заточить") and action.text.contains(item.name)
+			and width < action.size.x and forge._card.accessibility_name.contains("№" + item.id),
+			"до оплаты видны имя, номер и действие · " + action.text): return false
+	var notice: Label = forge._message
+	if not _check(notice.text.begins_with(offer.consequence) and not notice.text.contains(offer.summary)
+			and notice.get_line_count() == notice.get_visible_line_count(),
+			"последствие заточки видно целиком без повтора сметы"): return false
+	if not item.get("protected_by", []).is_empty() and not _check(notice.text.contains("Защита наборов")
+			and notice.tooltip_text.contains(item.protected_by[0]), "показать защиту и связанные наборы"): return false
+	var labels := PackedStringArray()
+	for label: Label in forge._forecast.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree(): labels.append(label.text)
+	for row in offer.stats:
+		if row[0] in ["Ступень", "Атака от вещи"]: continue
+		if not _check(row[0] in labels and row[1] in labels and row[2] in labels,
+				"эффект выбранной вещи до и после заточки"): return false
+	for row in offer.resources:
+		if not _check(row[2] in labels and "Останется " + row[3] in labels, "цена и остаток до оплаты"): return false
+	return _check(offer.heading in labels, "целевую ступень даёт предложение")
 
 
 func _pay() -> bool:
@@ -206,7 +308,7 @@ func _run() -> void:
 			if not _quote_fits(spare, false): return
 			if not _check(root.content_scale_size == root.size and root.content_scale_factor == scale,
 					"кузница должна использовать высоту окна при выбранном масштабе"): return
-			if not _controls() or not _layers() or not _look() or not _review(): return
+			if not _controls() or not _layers() or not _camera() or not _look() or not await _review(): return
 			if not _check(game.snapshot == initial and forge._view.id == item and game.pending == "",
 					"осмотр и проверка должны сохранять вещь и ресурсы"): return
 	await _resize(pay_width, pay_scale)

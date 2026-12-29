@@ -96,7 +96,6 @@ func arrange() -> void:
 		_place(button,left+offset+4-(lip if button == f._sharpen else 0),tab_y+4,col/2-8+lip,tab_h-8)
 	var card_y := tab_y + tab_h + (8 if compact else 12)
 	var card_h := 68 if compact else 82
-	Finish.finish(f._card, "plain", 16)
 	Finish.finish(f.get_node("Pick"), "plain", 15)
 	_place(f._card,left,card_y,col if narrow or not f.get_node("Pick").visible else col-90,card_h)
 	_place(f.get_node("Pick"),left if narrow else left+col-82,card_y+card_h if narrow else card_y+(card_h-40)/2,col if narrow else 82.0,40)
@@ -113,7 +112,8 @@ func arrange() -> void:
 	f._message.add_theme_font_size_override("font_size", 14 if compact or narrow else 15)
 	f._message.max_lines_visible = 5 if narrow else 3
 	if narrow:
-		_place(f._message,left,card_y+card_h+4,col,h-card_y-card_h-12)
+		var height := minf(110, h-card_y-card_h-24)
+		_place(f._message,left,card_y+card_h+12,col,height)
 	else:
 		_place(f._message,x,review_y,span,confirm_y-review_y-6)
 	_place(f._receipt,left,card_y+card_h+(42 if narrow else 0),col,20)
@@ -123,6 +123,8 @@ func arrange() -> void:
 	for button: Button in [f._review,f._confirm]:
 		Finish.finish(button, "primary", 16 if compact else 18, "control")
 		_place(button,x,review_y if button == f._review else confirm_y,span,44 if compact else 52)
+	if f._confirm.visible and not f._confirm.disabled and f._mode == f.SHARPEN and f._training_key.is_empty():
+		Finish.order(f._confirm, f._view, f._offer.confirm)
 	var tools: Array[Button] = []
 	for b: Button in [f._alloy, f._configure]:
 		if b.visible: tools.append(b)

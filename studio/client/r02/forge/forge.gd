@@ -85,12 +85,13 @@ func _ready() -> void:
 		add_child(panel)
 		move_child(panel, 2)
 	add_child(_card)
+	Finish.frame_card(_card)
 	_card.draw.connect(func(): Finish.card(_card, _view))
 	_card.pressed.connect(_read)
 	add_child(_close_info)
 	_close_info.text = "Закрыть"
 	_close_info.pressed.connect(_read)
-	var paper := UI.box(Color("0b1c26fa"), UI.BRONZE)
+	var paper := Finish.curved(UI.box(Color("0b1c26fa"), UI.BRONZE))
 	paper.set_content_margin_all(12)
 	_item.add_theme_stylebox_override("panel", paper)
 	$Item.add_child(_receipt)
@@ -132,6 +133,10 @@ func _ready() -> void:
 	_delay.timeout.connect(_show_wait)
 	visibility_changed.connect(_on_visibility_changed)
 	_message.mouse_filter = Control.MOUSE_FILTER_PASS
+	var confirmation := Finish.curved(UI.box(Color("122933"), UI.RULE))
+	confirmation.content_margin_left = 12
+	confirmation.content_margin_right = 12
+	_message.add_theme_stylebox_override("normal", confirmation)
 	_shield.color = Color("050e14f5")
 	add_child(_shield)
 	_shield.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -599,7 +604,7 @@ func _buttons() -> void:
 
 func _link_buttons() -> void:
 	Nav.link([[_back, _alloy, _configure], [_room.bench, _room.smith, _sharpen, _salvage],
-		[_room.farther, _room.center, _room.closer, _room.inspect], [_card, $Pick, _close_info], [_review, _confirm]])
+		[_room.inspect], [_card, $Pick, _close_info], [_review, _confirm]])
 
 
 func _request_training(request: Dictionary) -> void:
@@ -615,11 +620,21 @@ func _open_review() -> void:
 	if _state != State.BROWSE or not _reason.is_empty():
 		return
 	_state = State.REVIEW
+	_forecast.scroll_vertical = 0
 	if _view.has("confirmed_token") or not _choice.is_empty():
 		_render()
 	else:
 		_buttons()
-	_status(_offer["summary"], Details.GOLD)
+	if _mode == SHARPEN:
+		var note: String = _offer.consequence
+		var protection := Art.set_protection(_view, true)
+		if not protection.is_empty():
+			note += "\n" + protection
+		_status(note, Details.GOLD)
+		if not protection.is_empty():
+			_message.tooltip_text = Details.set_impact(_view, true)
+	else:
+		_status(_offer["summary"], Details.GOLD)
 	_focus(_back)
 
 
@@ -707,6 +722,8 @@ func _input(event: InputEvent) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus != null and not is_ancestor_of(focus):
 		return
+	if event is InputEventMagnifyGesture:
+		_down = null
 	if event.is_pressed():
 		_stop_effect()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -720,9 +737,8 @@ func _input(event: InputEvent) -> void:
 		if Nav.move(focus, event.keycode):
 			get_viewport().set_input_as_handled()
 		return
-	if not _reading and event.keycode in [KEY_MINUS, KEY_EQUAL, KEY_PLUS, KEY_0, KEY_HOME] and event.pressed:
+	if event.pressed and _room.zoom_key(event.keycode):
 		get_viewport().set_input_as_handled()
-		_room.zoom(0 if event.keycode in [KEY_0, KEY_HOME] else (-1 if event.keycode == KEY_MINUS else 1))
 		return
 	if not _looking and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN] and event.pressed:
 		if event.shift_pressed and not _reading: _read()
@@ -749,7 +765,7 @@ func _input(event: InputEvent) -> void:
 func _available() -> Array[Button]:
 	var buttons: Array[Button] = []
 	for b: Button in [_back, _sharpen, _salvage, _review, _card, $Pick, _alloy, _configure, _close_info,
-			_room.bench, _room.smith, _room.farther, _room.center, _room.closer, _room.inspect, _confirm]:
+			_room.bench, _room.smith, _room.inspect, _confirm]:
 		if b.is_visible_in_tree() and not b.disabled:
 			buttons.append(b)
 	return buttons
