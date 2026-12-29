@@ -162,6 +162,8 @@ fn одинаковая_попытка_должна_дать_ту_же_вещь_
         .unwrap()
         .initialize(&active)
         .unwrap();
+    let prior = fight["home"]["reports"][0]["last_room"].clone();
+    assert_eq!(prior["battle"]["room"], 2);
     let offer = fight["offer"].clone();
     let run_id = active.assignment(active.active.unwrap().attempt);
     let fast = complete(&mut s, fight, 4);
@@ -182,12 +184,10 @@ fn одинаковая_попытка_должна_дать_ту_же_вещь_
         assert_eq!(*value, (active.revision + 3).to_string());
         *value = (active.revision + 4).to_string().into();
     }
-    let previous = &fast["home"]["reports"][1];
-    let room = &previous["last_room"];
-    assert_eq!(room["attempt_id"], previous["attempt_id"]);
-    assert_eq!(room["battle"]["room"], 2);
-    assert!(expected["home"]["reports"][1].get("last_room").is_none());
-    expected["home"]["reports"][1]["last_room"] = room.clone();
+    let previous = &mut expected["home"]["reports"][1];
+    assert_eq!(prior["attempt_id"], previous["attempt_id"]);
+    assert!(previous.get("last_room").is_none());
+    previous["last_room"] = prior;
     let steps = slow["view"]["steps"]
         .as_str()
         .unwrap()
