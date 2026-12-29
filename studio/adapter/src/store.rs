@@ -27,6 +27,7 @@ const BEFORE_LOADOUTS: &str = "studio-before-loadouts.glstudio";
 const BEFORE_CATALOGUE: &str = "studio-before-catalogue.glstudio";
 const BEFORE_EQUIPMENT: &str = "studio-before-equipment.glstudio";
 const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
+const BEFORE_CHAPTER_BATTLES: &str = "studio-before-chapter-battles.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -387,6 +388,13 @@ impl Store {
         }
         if implicit(&current) && !implicit(next) {
             self.preserve(BEFORE_LOADOUTS, &current, &bytes, |s, _| implicit(s))?;
+        }
+        // Главы могли начаться задолго до первого зачёта. После прерванной
+        // записи годится только точная копия последней совместимой ревизии.
+        if current.skills.chapter_battles.is_empty() && !next.skills.chapter_battles.is_empty() {
+            self.preserve(BEFORE_CHAPTER_BATTLES, &current, &bytes, |_, previous| {
+                previous == bytes
+            })?;
         }
         self.publish(previous, BACKUP)?;
         self.publish(pending, CURRENT)
