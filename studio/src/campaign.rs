@@ -6,6 +6,7 @@ pub mod measure;
 pub mod mission;
 mod options;
 pub mod pairs;
+pub mod recall;
 pub mod runs;
 pub mod series;
 use crate::{
