@@ -243,7 +243,8 @@ func _part(item: Dictionary, y: int) -> int:
 	y+=26
 	var page := get_parent().get_parent()
 	var view: Variant=page.get("view") if page else null
-	var info := Collection.preview(view.get("collection",{}) if view is Dictionary else {},item)
+	var info := Collection.preview(view.get("collection",{}),item,int(view.get("cleared",-1))) \
+			if view is Dictionary else Collection.condition(item)
 	var details := UI.text(self,Rect2(16,y,WIDTH-32,24),info,15,UI.INK,false,false,true)
 	details.name="Condition"
 	details.size.y=details.get_line_count()*(details.get_line_height()+details.get_theme_constant("line_spacing"))

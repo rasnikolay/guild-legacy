@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Company := preload("res://r02/insignia/company.gd")
+const Collection := preload("collection.gd")
 const Sabre := preload("res://actors/a/sabre.gd")
 # Shared presenter colours, independent of grammatical gender and page labels.
 const TIERS := {"#c6cfd3": 1, "#9ce3b9": 2, "#96caff": 3}
@@ -225,11 +226,11 @@ func _part(at: Vector2, radius: float, item: Dictionary) -> void:
 	var unit := clampf(radius*0.30,5,10)
 	var ink := Color("ffa483") if part.family==1 else Color("aaceff")
 	_canvas.draw_circle(center,unit+1,INK)
-	if part.index>2 or item.get("thresholds",[]).any(func(level): return level.count>2):
-		var directions := [Vector2.LEFT,Vector2.UP,Vector2.RIGHT,Vector2.DOWN]
-		for i in 4:
-			var a: Vector2 = directions[i]
-			var b: Vector2 = directions[(i+1)%4]
+	var count := Collection.capacity(item)
+	if count>2:
+		for i in count:
+			var a := Vector2.LEFT.rotated(TAU*i/count)
+			var b := Vector2.LEFT.rotated(TAU*(i+1)/count)
 			var offset := center + (a+b)*0.6
 			var sector := PackedVector2Array([offset,offset+a*unit,offset+b*unit])
 			_canvas.draw_colored_polygon(sector,ink if part.index==i+1 else SLATE)

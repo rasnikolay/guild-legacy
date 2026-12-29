@@ -105,9 +105,12 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 			var swap: Dictionary = chosen.collection_change
 			var effect := Collection.bonus(swap.after.bonus,swap.before.bonus)
 			if not effect.is_empty(): ink = TONES.loss if effect.begins_with("−") else TONES.gain
-		footer = 50 if not status.is_empty() else 32
+		var split := get_theme_default_font().get_string_size(status,START,-1,15).x>size.x
+		var lines := status.split("   ·   ") if split else PackedStringArray([status])
+		footer = 27+23*lines.size() if not status.is_empty() else 32
 		_text("Collection",Rect2(0,size.y-footer+1,size.x,26),change,17,ink,MID,true)
-		_text("Threshold",Rect2(0,size.y-23,size.x,23),status,16,Art.PAPER)
+		for i in lines.size():
+			_text("Threshold" if i==0 else "NextThreshold",Rect2(0,size.y-23*(lines.size()-i),size.x,23),lines[i],16,Art.PAPER)
 	_bottom = int(size.y) - (64 if not _score.is_empty() else 0) - footer
 	# Под номером оставляем место для защиты набора над значком.
 	# Даже при выборе руки внизу должны поместиться три сравнения.
@@ -169,7 +172,9 @@ func _card(index: int, metric: String, lines: Array, stock: bool) -> void:
 		if not item.get("condition","").is_empty():
 			extra = (extra+" · " if not extra.is_empty() else "") + item.condition
 		if extra.is_empty() and item.has("part"):
-			extra = "%s · повтор %s" % [item.get("quality",""),Collection.stage(item.part)]
+			var place := Collection.repeat_stage(item.part)
+			extra = item.get("quality","")
+			if not place.is_empty(): extra += " · повтор " + place
 		if extra.is_empty():
 			extra = protection
 			if extra.is_empty(): extra = item.get("source","")

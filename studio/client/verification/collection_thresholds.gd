@@ -4,37 +4,43 @@ extends "res://verification/collection_view.gd"
 # но не должна прибавлять свои очки к выбранному комплекту.
 const TWO := {"single":9,"group":0,"health":0}
 const FOUR := {"single":0,"group":0,"health":7}
+const SIX := {"single":0,"group":5,"health":2}
+const EIGHT := {"single":8,"group":3,"health":0}
+const STEPS := [TWO,FOUR,SIX,EIGHT]
 
 
 func _piece(i: int) -> Dictionary:
-	return {"code":10+i,"index":i,"family":1,"name":"Образец","stage":81+i,
-		"slot":[8,9,10,1][i-1]}
+	return {"code":10+i,"index":i,"family":1,"name":"Образец","stage":81+i if i<=4 else 128+(i-5)/2,
+		"slot":[8,9,10,1,7,5,0,4][i-1]}
 
 
-func _state(n: int) -> Dictionary:
-	var active := {"single":9 if n>=2 else 0,"group":0,"health":7 if n>=4 else 0}
+func _state(n: int, limit := 4) -> Dictionary:
+	var active := {"single":17 if n==8 else (9 if n>=2 else 0),
+		"group":8 if n==8 else (5 if n>=6 else 0),"health":9 if n>=6 else (7 if n>=4 else 0)}
 	var entry := {"family":1,"name":"Образец","count":n,"bonus":active,"worn":[],"missing":[]}
-	for i in range(1,5):
+	if limit>4: entry.max_threshold=limit
+	for i in range(1,limit+1):
 		var part := _piece(i)
 		if i<=n: entry.worn.append(part)
 		else:
 			part.merge({"first_pct":0,"repeat_pct":11+i})
 			entry.missing.append(part)
-	if n<4:
-		entry.next_threshold = 2 if n<2 else 4
-		entry.next_bonus = TWO if n<2 else FOUR
-	var total := {"single":active.single,"group":0,"health":active.health+13}
+	if n<limit:
+		entry.next_threshold = 2*(n/2+1)
+		entry.next_bonus = STEPS[n/2]
+	var total := {"single":active.single,"group":active.group,"health":active.health+13}
 	return JSON.parse_string(JSON.stringify({"families":[entry] if n>0 else [],"bonus":total,
-		"stats":{"single":10+total.single,"group":16,"health":36+total.health}}))
+		"stats":{"single":10+total.single,"group":16+total.group,"health":36+total.health}}))
 
 
-func _sample(n: int) -> Dictionary:
+func _sample(n: int, limit := 4) -> Dictionary:
 	var item := _fixture()
-	item.thresholds = [{"count":2,"bonus":TWO},{"count":4,"bonus":FOUR}]
+	item.thresholds=[]
+	for i in limit/2: item.thresholds.append({"count":2*(i+1),"bonus":STEPS[i]})
 	item.part = _piece(n)
 	item.name = Collection.SLOTS[item.part.slot]
 	item.slot = item.part.slot
-	item.collection_change = {"before":_state(n-1),"after":_state(n)}
+	item.collection_change = {"before":_state(n-1,limit),"after":_state(n,limit)}
 	return item
 
 
@@ -85,6 +91,31 @@ func _compare(n: int) -> bool:
 	return _fits(pair) and _check(pair.get_node("Threshold").text==status,"эффект на герое совпадает с примеркой")
 
 
+func _extended(limit: int) -> bool:
+	var pair = gear._board.pair
+	for n in range(5,limit+1):
+		var item := _sample(n,limit)
+		var swap: Dictionary = item.collection_change
+		var summary := Collection.summary(swap.after)
+		var entry := Collection.result(item)
+		var old := _card("54",item.slot,"1")
+		pair.present(item.slot,item.name,old,item,true,gear._board.text_scale,swap.before)
+		if not _fits(pair): return false
+		if not _check("%d/%d"%[n,limit] in pair.get_node("Collection").text
+				and Collection.bonus(entry.bonus) in summary and "Надето · 1 · Вторая рука" in summary
+				and ("За 6 частей" in summary)==(n==5) and ("За 8 частей" in summary)==(n>=6 and n<limit)
+				and ("За 8 частей" in Collection.condition(item))==(limit==8),
+				"состав, текущая и следующая прибавка · %d/%d"%[n,limit]): return false
+		if n%2==0:
+			old.collection_change = {"before":swap.after,"after":swap.before}
+			pair.present(item.slot,item.name,item,old,true,gear._board.text_scale,swap.after)
+			if not _fits(pair) or not _check("−" in pair.get_node("Collection").text
+					and "За %d частей"%n in Collection.effects(Collection.result(old)),"возврат ниже порога"): return false
+		item.collection_change={"before":swap.after,"after":swap.after}
+		if not _check("та же часть" in Collection.change(item),"дубль не открывает новую ступень"): return false
+	return true
+
+
 func _first_chance() -> bool:
 	var previous := root.content_scale_size
 	var width := clampi(root.size.x,740,1280)
@@ -118,6 +149,27 @@ func _first_chance() -> bool:
 	if not _check(modal.sheet.get_node("Icon0").has_focus(),"фокус обратно на значок"): return false
 	_key(KEY_ESCAPE)
 	if not _check(not modal.visible and source.has_focus(),"фокус обратно на источник"): return false
+	page.view.collection = _state(1,8)
+	page.view.cleared = 128
+	var rows := []
+	for i in 2:
+		item = _sample(5+i,8)
+		item.kind = item.name
+		item.power = 1
+		rows.append({"title":item.name,"item":item,"first_pct":0,"repeat_pct":16+i})
+	Rewards.forecast(modal,rows,source,board,"IV–8",true)
+	await process_frame
+	if not _fits(modal.sheet) or not _check("независимы" in modal.sheet.get_node("Intro").text,
+			"независимые броски на одном этапе"): return false
+	for i in 2:
+		modal.sheet.get_node("Icon%d"%i).pressed.emit()
+		await process_frame
+		var condition: String = modal.card.get_node("Condition").text
+		if not _fits(modal.card) or not _check(modal.sheet.get_node("Odds%d_1"%i).text=="%d %%"%(16+i)
+				and "%d %%"%(16+i) in modal.card.get_node("Odds").text and "1/8" in condition
+				and "IV–8 · %d %%"%(17-i) in condition and "IV–9" not in condition,
+				"у каждой части свой шанс, ещё закрытый источник не показан"): return false
+		_key(KEY_ESCAPE)
 	page.free()
 	root.content_scale_size = previous
 	return true
@@ -135,6 +187,8 @@ func _run() -> void:
 			await process_frame
 			for count in range(1,5):
 				if not _compare(count): return
+			for limit in [6,8]:
+				if not _extended(limit): return
 			gear.free()
 			if not await _first_chance(): return
 	print("COLLECTION_THRESHOLDS_OK")

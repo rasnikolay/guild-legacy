@@ -25,8 +25,18 @@ static func stage(part: Dictionary) -> String:
 static func source(item: Dictionary) -> String:
 	var label := tag(item)
 	if label.is_empty(): return ""
-	var place := stage(item.part)
+	var place := repeat_stage(item.part)
 	return label if place.is_empty() else label + " · повтор " + place
+
+
+static func repeat_stage(part: Dictionary, cleared := -1) -> String:
+	if not part.get("can_repeat",true) or (part.has("repeat_pct") and part.repeat_pct<=0): return ""
+	if cleared>=0 and part.get("stage",0)>cleared: return ""
+	return stage(part)
+
+
+static func _threshold(count: int) -> String:
+	return "За %d %s" % [count,"части" if count in [2,3,4] else "частей"]
 
 
 static func bonus(value: Dictionary, old := {}, compact := false) -> String:
@@ -35,7 +45,7 @@ static func bonus(value: Dictionary, old := {}, compact := false) -> String:
 		var key: String = METRICS[i]
 		var delta := int(value.get(key,0))-int(old.get(key,0))
 		if delta:
-			var label: String = ["урона при 1 враге","урона при 2+ врагах","ОЗ"][i] if compact else BONUS[i]
+			var label: String = ["(1 враг)","(2+ врага)","ОЗ"][i] if compact else BONUS[i]
 			result.append(("%+d %s" % [delta,label]).replace("-","−"))
 	return " · ".join(result)
 
@@ -53,7 +63,7 @@ static func condition(item: Dictionary) -> String:
 	var text := PackedStringArray(["Разные части на одном герое"])
 	var attack := false
 	for level: Dictionary in levels:
-		text.append("За %d · %s%s" % [level.count,"ещё " if level.count>2 else "",bonus(level.bonus)])
+		text.append("%s · %s%s" % [_threshold(level.count),"ещё " if level.count>2 else "",bonus(level.bonus)])
 		attack = attack or _attack(level.bonus)
 	if attack: text.append(ACTION)
 	return "\n".join(text)
@@ -68,7 +78,10 @@ static func family(view: Dictionary, id: int) -> Dictionary:
 # В прежней версии с двумя частями не было next_threshold и бонуса семьи.
 # Размер комплекта нельзя получать из missing: там только открытые источники.
 static func capacity(entry: Dictionary) -> int:
-	if entry.has("next_threshold") or entry.has("bonus") or entry.count>2: return 4
+	if entry.has("max_threshold"): return int(entry.max_threshold)
+	var levels: Array = entry.get("thresholds",[])
+	if not levels.is_empty(): return int(levels.back().count)
+	if entry.has("next_threshold") or entry.has("bonus") or entry.get("count",0)>2: return 4
 	return 2
 
 
@@ -93,16 +106,16 @@ static func effects(entry: Dictionary, item := {}, compact := false) -> String:
 	elif entry.count<2: lines.append("Без бонуса")
 	var next := bonus(entry.get("next_bonus",{}),{},compact)
 	if not next.is_empty():
-		lines.append("За %d части %s%s" % [entry.get("next_threshold",2),"ещё " if entry.count>=2 else "",next])
+		lines.append("%s %s%s" % [_threshold(entry.get("next_threshold",2)),"ещё " if entry.count>=2 else "",next])
 	return ("   ·   " if compact else "\n").join(lines)
 
 
 # Это список мест для повтора, не история находок. Часть может быть на складе.
-static func sources(entry: Dictionary, skip := -1) -> String:
+static func sources(entry: Dictionary, skip := -1, cleared := -1) -> String:
 	var rows := PackedStringArray()
 	for part: Dictionary in entry.get("missing",[]):
 		if part.code==skip: continue
-		var place := stage(part)
+		var place := repeat_stage(part,cleared)
 		var slot := int(part.slot)
 		if place.is_empty() or slot < 0 or slot >= SLOTS.size(): continue
 		var text := "Часть %d · %s · %s" % [part.index,SLOTS[slot],place]
@@ -112,7 +125,7 @@ static func sources(entry: Dictionary, skip := -1) -> String:
 	return "Не надето · шанс на повторе\n" + "\n".join(rows)
 
 
-static func preview(view: Dictionary, item: Dictionary) -> String:
+static func preview(view: Dictionary, item: Dictionary, cleared := -1) -> String:
 	var part: Dictionary = item.part
 	var entry := family(view,int(part.family))
 	if entry.is_empty(): return condition(item)
@@ -124,7 +137,7 @@ static func preview(view: Dictionary, item: Dictionary) -> String:
 	var lines := PackedStringArray([state])
 	var status := effects(entry,item)
 	if not status.is_empty(): lines.append(status)
-	var other := sources(entry,int(part.code))
+	var other := sources(entry,int(part.code),cleared)
 	if not other.is_empty(): lines.append(other)
 	if _attack(_active(entry,item)) or _attack(entry.get("next_bonus",{})): lines.append(ACTION)
 	return "\n".join(lines)
@@ -137,6 +150,11 @@ static func summary(view: Dictionary, selected := {}) -> String:
 	var active_count := 0
 	for entry: Dictionary in view.get("families",[]):
 		lines.append(progress(entry))
+		var worn := PackedStringArray()
+		for part: Dictionary in entry.get("worn",[]):
+			var slot := int(part.get("slot",-1))
+			if slot>=0 and slot<SLOTS.size(): worn.append("%d · %s" % [part.index,SLOTS[slot]])
+		if not worn.is_empty(): lines.append("Надето · " + ", ".join(worn))
 		legacy = legacy or not entry.has("bonus")
 		if not bonus(entry.get("bonus",{})).is_empty(): active_count += 1
 		var status := effects(entry)
@@ -179,7 +197,7 @@ static func change(item: Dictionary) -> String:
 	if was==after.count:
 		if capacity(after)==2 and was==2: return progress(after)+" · эффект сохранится"
 		return progress(after)+" · та же часть, бонус не меняется"
-	var delta := bonus(swap.after.bonus,swap.before.bonus)
+	var delta := bonus(swap.after.bonus,swap.before.bonus,capacity(after)>4)
 	var status := "%s %d → %d/%d" % [after.name,was,after.count,capacity(after)]
 	if not delta.is_empty(): return status + " · " + delta
 	return status + (" · бонус сохранится" if after.count>=2 else "")

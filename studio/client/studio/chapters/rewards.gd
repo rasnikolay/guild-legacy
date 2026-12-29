@@ -15,6 +15,8 @@ static func forecast(modal: Control, rows: Array, source: Button, board: Control
 		else "За первую победу гарантирована одна вещь. На повторах шансы независимы."
 	if repeats:
 		intro = "Только на повторах. Шанс проверяется за каждую победу."
+		if marked==2 and rows.size()==2:
+			intro = "Только на повторах. Шансы двух частей независимы."
 	UI.text(sheet,Rect2(32,99,560,42),intro,16,UI.INK,false,false,true).name="Intro"
 	UI.text(sheet,Rect2(32,154,318,28),"Вещь",16,UI.MUTED)
 	for i in 2:
