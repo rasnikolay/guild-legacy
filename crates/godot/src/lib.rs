@@ -1,6 +1,9 @@
 //! GDExtension entry point. Keep the ABI boundary here.
 use godot::prelude::*;
 
+mod battle;
+mod profiles;
+
 #[allow(unsafe_code)]
 mod entry {
     use godot::prelude::*;
@@ -12,6 +15,16 @@ mod entry {
 }
 
 use guild_core::{Encounter, Playback, diagnostics::Probe};
+
+fn playback(speed: i64) -> Option<Playback> {
+    match speed {
+        0 => Some(Playback::Paused),
+        1 => Some(Playback::Normal),
+        2 => Some(Playback::Double),
+        4 => Some(Playback::Quad),
+        _ => None,
+    }
+}
 
 /// One object per diagnostic run. A speed change never reconstructs an encounter.
 #[derive(GodotClass)]
@@ -31,15 +44,9 @@ impl GuildRuntime {
 
     #[func]
     fn probe_pulse(&mut self, speed: i64) -> PackedStringArray {
-        let playback = match speed {
-            0 => Playback::Paused,
-            1 => Playback::Normal,
-            2 => Playback::Double,
-            4 => Playback::Quad,
-            _ => {
-                godot_error!("Unsupported playback speed");
-                return PackedStringArray::new();
-            }
+        let Some(playback) = playback(speed) else {
+            godot_error!("Unsupported playback speed");
+            return PackedStringArray::new();
         };
         self.probe
             .pulse(playback)

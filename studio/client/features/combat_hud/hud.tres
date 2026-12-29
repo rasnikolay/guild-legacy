@@ -1,0 +1,153 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="Slate"]
+bg_color = Color(0.133, 0.196, 0.235, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.373, 0.443, 0.467, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+bg_color = Color(0.196, 0.271, 0.302, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.89, 0.757, 0.529, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Marked"]
+bg_color = Color(0.275, 0.227, 0.165, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.933, 0.745, 0.467, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Down"]
+bg_color = Color(0.09, 0.133, 0.161, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.867, 0.651, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Disabled"]
+bg_color = Color(0.095, 0.134, 0.153, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.243, 0.31, 0.333, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.961, 0.831, 1)
+expand_margin_left = 5.0
+expand_margin_top = 5.0
+expand_margin_right = 5.0
+expand_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="Brass"]
+content_margin_left = 44.0
+bg_color = Color(0.894, 0.71, 0.42, 1)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 4
+border_color = Color(0.616, 0.424, 0.212, 1)
+corner_radius_top_left = 9
+corner_radius_bottom_right = 9
+
+[sub_resource type="StyleBoxFlat" id="BrassHover"]
+content_margin_left = 44.0
+bg_color = Color(0.98, 0.816, 0.529, 1)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 4
+border_color = Color(0.78, 0.549, 0.267, 1)
+corner_radius_top_left = 9
+corner_radius_bottom_right = 9
+
+[sub_resource type="StyleBoxFlat" id="BrassDown"]
+content_margin_left = 44.0
+bg_color = Color(0.784, 0.584, 0.329, 1)
+border_width_top = 4
+border_color = Color(0.616, 0.424, 0.212, 1)
+corner_radius_top_left = 9
+corner_radius_bottom_right = 9
+
+[sub_resource type="StyleBoxFlat" id="Locked"]
+content_margin_left = 44.0
+bg_color = Color(0.095, 0.134, 0.153, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.243, 0.31, 0.333, 1)
+corner_radius_top_left = 9
+corner_radius_bottom_right = 9
+
+[sub_resource type="StyleBoxEmpty" id="Bare"]
+
+[sub_resource type="StyleBoxFlat" id="Ring"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.931, 0.75, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[resource]
+default_font_size = 18
+Button/colors/font_color = Color(0.929, 0.925, 0.89, 1)
+Button/colors/font_focus_color = Color(1, 0.949, 0.824, 1)
+Button/colors/font_hover_color = Color(1, 0.949, 0.824, 1)
+Button/colors/font_disabled_color = Color(0.655, 0.71, 0.741, 1)
+Button/styles/normal = SubResource("Slate")
+Button/styles/hover = SubResource("Hover")
+Button/styles/pressed = SubResource("Down")
+Button/styles/disabled = SubResource("Disabled")
+Button/styles/focus = SubResource("Focus")
+Marked/base_type = &"Button"
+Marked/styles/normal = SubResource("Marked")
+Marked/styles/hover = SubResource("Marked")
+Marked/colors/font_color = Color(1, 0.851, 0.608, 1)
+Action/base_type = &"Button"
+Action/colors/font_color = Color(0.149, 0.106, 0.067, 1)
+Action/colors/font_focus_color = Color(0.149, 0.106, 0.067, 1)
+Action/colors/font_hover_color = Color(0.149, 0.106, 0.067, 1)
+Action/colors/font_pressed_color = Color(0.149, 0.106, 0.067, 1)
+Action/font_sizes/font_size = 21
+Action/styles/normal = SubResource("Brass")
+Action/styles/hover = SubResource("BrassHover")
+Action/styles/pressed = SubResource("BrassDown")
+Action/styles/disabled = SubResource("Locked")
+Tempo/base_type = &"Button"
+Tempo/styles/normal = SubResource("Bare")
+Tempo/styles/hover = SubResource("Bare")
+Tempo/styles/pressed = SubResource("Bare")
+Tempo/styles/hover_pressed = SubResource("Bare")
+Tempo/styles/disabled = SubResource("Bare")
+Tempo/styles/focus = SubResource("Ring")
+Tempo/colors/font_color = Color(0.741, 0.796, 0.816, 1)
+Tempo/colors/font_hover_color = Color(1, 0.953, 0.863, 1)
+Tempo/colors/font_pressed_color = Color(1, 0.867, 0.639, 1)
+Tempo/font_sizes/font_size = 17

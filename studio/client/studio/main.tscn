@@ -1,0 +1,154 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://studio/main.gd" id="1"]
+[ext_resource type="PackedScene" path="res://studio/outdoors.tscn" id="2"]
+[ext_resource type="Script" path="res://studio/home.gd" id="3"]
+[ext_resource type="PackedScene" path="res://r02/gear/gear.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://r02/forge/forge.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://r02/progress/progress.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://journal/journal.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://r02/trial/trial.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://r02/fight/fight.tscn" id="9"]
+[ext_resource type="PackedScene" path="res://r02/receipt/receipt.tscn" id="10"]
+[ext_resource type="Script" path="res://features/ambience/ambience.gd" id="11"]
+[ext_resource type="PackedScene" path="res://r02/saves/saves.tscn" id="12"]
+[ext_resource type="PackedScene" path="res://r02/map/map.tscn" id="13"]
+
+[ext_resource type="Script" path="res://r02/bag/bag.gd" id="14"]
+
+[ext_resource type="Script" path="res://studio/chapters/page.gd" id="15"]
+
+[node name="Studio" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Outdoors" parent="." instance=ExtResource("2")]
+
+[node name="Home" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3")
+
+[node name="Chapters" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("15")
+
+[node name="Bag" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("14")
+
+[node name="Gear" parent="." instance=ExtResource("4")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Forge" parent="." instance=ExtResource("5")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Progress" parent="." instance=ExtResource("6")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Journal" parent="." instance=ExtResource("7")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Trial" parent="." instance=ExtResource("8")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Map" parent="." instance=ExtResource("13")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Fight" parent="." instance=ExtResource("9")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Receipt" parent="." instance=ExtResource("10")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Saves" parent="." instance=ExtResource("12")]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Ambience" type="Node" parent="."]
+script = ExtResource("11")
+
+[node name="Shade" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.018, 0.037, 0.055, 0.97)

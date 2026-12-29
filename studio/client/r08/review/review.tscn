@@ -1,0 +1,49 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r08/review/review.gd" id="1_review"]
+[ext_resource type="Script" path="res://r08/review/desk.gd" id="2_desk"]
+
+[node name="Review" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_review")
+
+[node name="Stage" type="Control" parent="."]
+layout_mode = 0
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+script = ExtResource("2_desk")
+
+[node name="Sheet" type="Control" parent="Stage"]
+layout_mode = 0
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="List" type="ScrollContainer" parent="Stage/Sheet"]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 164.0
+offset_right = 782.0
+offset_bottom = 596.0
+follow_focus = true
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="Rows" type="VBoxContainer" parent="Stage/Sheet/List"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Modal" type="ColorRect" parent="Stage"]
+visible = false
+layout_mode = 0
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_force_pass_scroll_events = false
+color = Color(0.012, 0.023, 0.038, 0.85)

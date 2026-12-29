@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="stone" x2=".22" y2="1">
+      <stop stop-color="#39525c"/><stop offset=".52" stop-color="#1b2b3b"/><stop offset="1" stop-color="#0d1420"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".32" y2="1">
+      <stop stop-color="#fffadf"/><stop offset=".37" stop-color="#ffa65a"/>
+      <stop offset=".7" stop-color="#ea783e"/><stop offset="1" stop-color="#853234"/>
+    </linearGradient>
+  </defs>
+  <path d="M4 13L13 4H51L60 13V51L51 60H13L4 51Z" fill="url(#stone)" stroke="#0a111c" stroke-width="5"/>
+  <path d="M4 13L13 4H51L60 13V51L51 60H13L4 51Z" fill="none" stroke="#ffa65a" stroke-opacity=".72" stroke-width="2"/>
+  <path d="M6 17V14L14 6H21" fill="none" stroke="#fff5c8" stroke-opacity=".7" stroke-width="2"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M10 15L22 12 32 16 42 12 54 15V48L42 46 32 52 22 46 10 48Z" fill="url(#edge)" stroke="#101c29" stroke-width="3"/>
+    <path d="M14 20L22 17 30 20V45L21 41 14 42ZM50 20L42 17 34 20V45L43 41 50 42Z" fill="#192d3a"/>
+    <path d="M18 48L24 31 44 14 49 15 46 26 30 42Z" fill="url(#edge)" stroke="#101d2c" stroke-width="3"/>
+    <path d="M22 43L46 18 30 29Z" fill="#fff5c3"/>
+    <path d="M41 30Q54 44 42 46Q31 45 41 30Z" fill="#ef6141" stroke="#1b222e" stroke-width="2"/>
+  </g>
+</svg>

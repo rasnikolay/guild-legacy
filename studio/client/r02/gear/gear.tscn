@@ -1,0 +1,106 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r02/gear/gear.gd" id="1_screen"]
+[ext_resource type="Script" path="res://r02/gear/board.gd" id="2_board"]
+
+[sub_resource type="Gradient" id="Light"]
+offsets = PackedFloat32Array(0, 0.3, 0.72, 1)
+colors = PackedColorArray(0.246, 0.338, 0.375, 1, 0.126, 0.206, 0.245, 1, 0.065, 0.102, 0.134, 1, 0.03, 0.051, 0.072, 1)
+
+[sub_resource type="GradientTexture2D" id="Slate"]
+gradient = SubResource("Light")
+width = 1280
+height = 720
+fill = 1
+fill_from = Vector2(0.14, 0.12)
+fill_to = Vector2(0.95, 0.5)
+
+[node name="Gear" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_screen")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("Slate")
+expand_mode = 1
+
+[node name="Board" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -640.0
+offset_top = -360.0
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+script = ExtResource("2_board")
+
+[node name="Scroll" type="VScrollBar" parent="Board"]
+offset_left = 600.0
+offset_top = 160.0
+offset_right = 612.0
+offset_bottom = 580.0
+focus_mode = 0
+step = 1.0
+page = 4.0
+custom_step = 1.0
+
+[node name="Details" type="ScrollContainer" parent="Board"]
+visible = false
+offset_left = 664.0
+offset_top = 166.0
+offset_right = 1228.0
+offset_bottom = 532.0
+horizontal_scroll_mode = 0
+
+[node name="Text" type="Label" parent="Board/Details"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.937, 0.897, 0.803, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_constants/line_spacing = 4
+autowrap_mode = 3
+
+[node name="Notice" type="ScrollContainer" parent="Board"]
+offset_left = 664.0
+offset_top = 541.0
+offset_right = 1228.0
+offset_bottom = 590.0
+horizontal_scroll_mode = 0
+
+[node name="Text" type="Label" parent="Board/Notice"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+theme_override_constants/line_spacing = 0
+autowrap_mode = 3
+
+[node name="Stroke" type="ColorRect" parent="Board"]
+visible = false
+offset_left = 664.0
+offset_top = 591.0
+offset_right = 1228.0
+offset_bottom = 593.0
+mouse_filter = 2
+color = Color(1, 0.796, 0.464, 1)
+
+[node name="Delay" type="Timer" parent="."]
+wait_time = 0.3
+one_shot = true

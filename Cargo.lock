@@ -503,12 +503,16 @@ version = "0.0.1"
 dependencies = [
  "godot",
  "guild-core",
+ "guild-local",
+ "guild-profiles",
+ "tokio",
 ]
 
 [[package]]
 name = "guild-local"
 version = "0.0.1"
 dependencies = [
+ "guild-core",
  "guild-profiles",
  "tempfile",
  "tokio",

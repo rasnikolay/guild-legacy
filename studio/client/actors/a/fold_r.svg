@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="156" height="240" viewBox="0 0 26 40">
+  <defs>
+    <linearGradient id="cloth" x1=".02" y1=".4" x2=".96" y2=".15">
+      <stop stop-color="#16283c"/><stop offset=".4" stop-color="#2b5665"/>
+      <stop offset=".76" stop-color="#193344"/><stop offset="1" stop-color="#101829"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1=".43" y1=".08" x2=".72" y2=".96">
+      <stop stop-color="#658d91"/><stop offset=".32" stop-color="#376372"/>
+      <stop offset=".64" stop-color="#254458"/><stop offset="1" stop-color="#406b74"/>
+    </linearGradient>
+  </defs>
+  <path fill="#111826" d="M1 1 14 2Q18 7 17 14C18 23 21 28 26 33L22 33 20 37 10 39 9 37 8 39 4 29 2 21Z"/>
+  <path fill="url(#cloth)" d="M2 2 13 3Q16 7 16 15C17 22 19 27 24 32L21 31 19 36 11 38 10 35 8 37 4 26Z"/>
+  <path fill="#122437" d="M4 3Q9 11 10 21L15 34 10 32 8 21 9 30 5 23ZM14 7 17 21 18 26 21 32 17 29 15 24Z"/>
+  <path fill="url(#ridge)" d="M6 4Q13 8 13 17L15 22 14 21 17 30 12 27 10 19 10 12 7 8ZM15 11 18 24 24 32 19 29 16 23Z"/>
+  <path fill="#497680" d="M9 10 13 17 11 15ZM12 18 14 25 13 24ZM16 23 18 28 22 31 19 27Z"/>
+  <path fill="#3c6874" d="M5 10 8 23 7 28 6 24ZM10 27 12 30 11 33 8 29Z"/>
+  <path fill="#0f1b30" d="M7 30 10 33 17 30 21 31 19 36 11 37 10 35 9 36Z"/>
+  <path fill="#995934" d="M7 29 10 32 17 30 21 31 19 33 17 32 10 34 8 32ZM11 35 18 33 19 34 12 36Z"/>
+  <path fill="#d29557" d="M11 32 16 30 18 31 14 32 11 33ZM14 34 18 33 17 34 13 35Z"/>
+  <path fill="#1e3447" d="M4 2 13 4 16 10 11 8 6 9Z"/>
+  <path fill="#507481" d="M4 4 10 4 14 7 9 6 6 7Z"/>
+</svg>

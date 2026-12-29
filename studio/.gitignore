@@ -1,0 +1,11 @@
+/target/
+/adapter/target/
+/client/.godot/
+/client/native/bin/
+__pycache__/
+*.glparty
+*.glstudio
+.DS_Store
+*.glsave
+.env
+.env.*

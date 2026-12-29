@@ -1,0 +1,107 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r03/duet/duet.gd" id="1_duet"]
+[ext_resource type="PackedScene" path="res://places/b/location.tscn" id="2_place"]
+[ext_resource type="PackedScene" path="res://actors/a/actor.tscn" id="3_a"]
+[ext_resource type="PackedScene" path="res://actors/b/actor.tscn" id="4_b"]
+[ext_resource type="PackedScene" path="res://actors/c/actor.tscn" id="5_c"]
+[ext_resource type="Script" path="res://r03/duet/field.gd" id="6_field"]
+[ext_resource type="Script" path="res://features/combat_hud/tempo.gd" id="7_tempo"]
+[ext_resource type="Theme" path="res://features/combat_hud/hud.tres" id="8_theme"]
+
+[sub_resource type="SystemFont" id="Title"]
+font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+font_weight = 700
+
+[node name="Duet" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("8_theme")
+script = ExtResource("1_duet")
+title_font = SubResource("Title")
+
+[node name="Location" parent="." instance=ExtResource("2_place")]
+show_behind_parent = true
+
+[node name="Marker" type="Node2D" parent="."]
+visible = false
+show_behind_parent = true
+scale = Vector2(1, 0.42)
+
+[node name="Actors" type="Node2D" parent="."]
+show_behind_parent = true
+y_sort_enabled = true
+
+[node name="A" parent="Actors" instance=ExtResource("3_a")]
+visible = false
+scale = Vector2(1.72, 1.72)
+
+[node name="B" parent="Actors" instance=ExtResource("4_b")]
+visible = false
+scale = Vector2(1.72, 1.72)
+
+[node name="C" parent="Actors" instance=ExtResource("5_c")]
+visible = false
+scale = Vector2(2.1, 2.1)
+
+[node name="Field" type="Node2D" parent="."]
+script = ExtResource("6_field")
+
+[node name="Tempo" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 914.0
+offset_top = 18.0
+offset_right = 1106.0
+offset_bottom = 62.0
+theme_override_constants/separation = 0
+script = ExtResource("7_tempo")
+
+[node name="Pause" type="Button" parent="Tempo"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"Tempo"
+disabled = true
+
+[node name="Normal" type="Button" parent="Tempo"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"Tempo"
+disabled = true
+text = "×1"
+
+[node name="Double" type="Button" parent="Tempo"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"Tempo"
+disabled = true
+text = "×2"
+
+[node name="Fast" type="Button" parent="Tempo"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"Tempo"
+disabled = true
+text = "×4"
+
+[node name="Back" type="Button" parent="."]
+layout_mode = 0
+offset_left = 1130.0
+offset_top = 18.0
+offset_right = 1252.0
+offset_bottom = 62.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+tooltip_text = "Назад  ·  Esc"
+text = "Назад"

@@ -1,0 +1,77 @@
+extends RefCounted
+
+# Проценты принадлежат этапу, а экземпляры — только последнему итогу.
+const UI := preload("skin.gd")
+const PAGE := 5
+
+
+static func forecast(modal: Control, rows: Array, source: Button, board: Control, stage: String, cleared: bool) -> void:
+	modal.open_panel("Награды  ·  "+stage,source,board,298+rows.size()*56)
+	var sheet: Panel = modal.sheet
+	UI.text(sheet,Rect2(32,99,560,42),
+		"Первый приз получен. При повторе каждая вещь выпадает независимо." if cleared
+		else "За первую победу вы получите одну вещь. При повторах у каждой свой шанс.",
+		16,UI.INK,false,false,true)
+	UI.text(sheet,Rect2(32,154,318,28),"Вещь",16,UI.MUTED)
+	for i in 2:
+		var active := (i==1)==cleared
+		UI.text(sheet,Rect2(351+121*i,154,120,28),"Повтор" if i else "Впервые",16,UI.GOLD if active else UI.MUTED,true)
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		var y := 189+56*i
+		UI.line(sheet,Rect2(32,y,560,1))
+		var icon: Button=modal.card.icon(sheet,"Icon%d"%i,Vector2(32,y+6),row)
+		var inset := 52 if icon else 0
+		UI.text(sheet,Rect2(32+inset,y+4,318-inset,48),row.title,16,UI.TITLE,false,false,true).name="Title%d"%i
+		for j in 2:
+			var pct := int(row.repeat_pct if j else row.first_pct)
+			var color := UI.GOLD if (j==1)==cleared else UI.MUTED
+			UI.text(sheet,Rect2(351+121*j,y+4,120,48),"%d %%"%pct,18,color,true).name="Odds%d_%d"%[i,j]
+	var bottom := 189+56*rows.size()
+	UI.line(sheet,Rect2(32,bottom,560,1))
+	UI.text(sheet,Rect2(32,bottom+9,560,66),
+		"За один повтор можно получить несколько вещей или ни одной. В серии ×5 шансы проверяются за каждую победу.",
+		16,UI.MUTED,false,false,true)
+	modal.seal("Close")
+
+
+static func choices(page: Control, index: int, initial: bool) -> void:
+	var modal = page.modal
+	var items: Array = page.receipt.loot
+	var start := (index/PAGE)*PAGE
+	var end := mini(items.size(),start+PAGE)
+	var title: String = "Находки  ·  "+page._number(int(page.receipt.last.stage))
+	var many := items.size()>PAGE
+	var h := 181+mini(items.size(),PAGE)*56+(76 if many else 0)
+	if initial:
+		modal.open_panel(title,page.labels.get_node("Loot"),page.board,h)
+	else:
+		modal.reset(title,h)
+	var sheet: Panel = modal.sheet
+	UI.text(sheet,Rect2(32,95,560,52),"Выберите вещь для сравнения со снаряжением основателя.",
+		16,UI.MUTED,false,false,true).name="Hint"
+	for i in range(start,end):
+		var row: Dictionary = items[i]
+		var desc := "№%s  ·  %s"%[row.item_id,row.title]
+		var win := "Победа №%d"%row.win
+		var y := 154+56*(i-start)
+		var icon: Button=modal.card.icon(sheet,"Icon%d"%i,Vector2(32,y+3),row)
+		var inset := 52 if icon else 0
+		var b := UI.button(sheet,"Item%d"%i,Rect2(32+inset,y,560-inset,50),"",page.inspect_reward.bind(i))
+		b.tooltip_text=desc+"  ·  "+win
+		b.accessibility_name=b.tooltip_text
+		# У номера победы до десяти цифр. Оставляем ему одну полную строку,
+		# а у названия сохраняем перенос и зазор до номера.
+		var description := UI.text(b,Rect2(14,1,396-inset,48),desc,16,UI.TITLE,false,false,true)
+		var count := UI.text(b,Rect2(0,1,144,48),win,15,UI.GOLD,true)
+		var font := count.get_theme_font("font")
+		var measured := font.get_string_size(win,HORIZONTAL_ALIGNMENT_LEFT,-1,count.get_theme_font_size("font_size"))
+		count.size.x=maxf(144,ceilf(measured.x)+8)
+		count.position.x=b.size.x-5-count.size.x
+		description.size.x=count.position.x-15
+	if many:
+		var y := h-75
+		UI.button(sheet,"Previous",Rect2(32,y,159,46),"‹  Назад",choices.bind(page,maxi(0,start-PAGE),false)).disabled=start==0
+		UI.text(sheet,Rect2(194,y,236,46),"%d–%d из %d"%[start+1,end,items.size()],16,UI.INK,true)
+		UI.button(sheet,"Next",Rect2(433,y,159,46),"Дальше  ›",choices.bind(page,end,false)).disabled=end==items.size()
+	modal.seal("Item%d"%index)

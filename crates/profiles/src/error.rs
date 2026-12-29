@@ -17,6 +17,8 @@ pub enum FormatError {
 
 #[derive(Debug, Error)]
 pub enum StoreError {
+    #[error("open a copy in a new slot to preserve the original save format")]
+    CopyRequired,
     #[error("campaign command rejected: {0}")]
     Rejected(#[from] InvalidCampaign),
     #[error("revision exhausted")]

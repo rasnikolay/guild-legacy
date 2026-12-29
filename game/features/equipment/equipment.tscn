@@ -1,0 +1,388 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/equipment/equipment.gd" id="1_screen"]
+[ext_resource type="Script" path="res://features/equipment/inlay.gd" id="2_inlay"]
+[ext_resource type="Script" path="res://features/equipment/blade.gd" id="3_blade"]
+
+[sub_resource type="Gradient" id="Light"]
+offsets = PackedFloat32Array(0, 0.19, 0.38, 0.72, 1)
+colors = PackedColorArray(0.20784, 0.29804, 0.32157, 1, 0.14118, 0.21961, 0.24706, 1, 0.08235, 0.13333, 0.16078, 1, 0.06275, 0.09412, 0.11765, 1, 0.03529, 0.05882, 0.08235, 1)
+
+[sub_resource type="GradientTexture2D" id="Backdrop"]
+gradient = SubResource("Light")
+width = 1280
+height = 720
+fill = 1
+fill_from = Vector2(0.24, 0.475)
+fill_to = Vector2(0.86, 0.475)
+
+[sub_resource type="StyleBoxFlat" id="Secondary"]
+content_margin_right = 62.0
+bg_color = Color(0.09412, 0.14118, 0.16863, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.41176, 0.45882, 0.4549, 1)
+
+[sub_resource type="StyleBoxFlat" id="SecondaryHover"]
+content_margin_right = 62.0
+bg_color = Color(0.15686, 0.21961, 0.24314, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.79216, 0.69412, 0.53725, 1)
+
+[sub_resource type="StyleBoxFlat" id="SecondaryPressed"]
+content_margin_right = 62.0
+bg_color = Color(0.06275, 0.1098, 0.13333, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.86667, 0.63529, 1)
+
+[sub_resource type="StyleBoxFlat" id="Primary"]
+content_margin_right = 62.0
+bg_color = Color(0.87451, 0.71373, 0.46667, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.97647, 0.85098, 0.61569, 1)
+
+[sub_resource type="StyleBoxFlat" id="PrimaryHover"]
+content_margin_right = 62.0
+bg_color = Color(0.95686, 0.81569, 0.58824, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.91373, 0.74118, 1)
+
+[sub_resource type="StyleBoxFlat" id="PrimaryPressed"]
+content_margin_right = 62.0
+bg_color = Color(0.78824, 0.59216, 0.34902, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.98039, 0.82745, 0.57647, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.9451, 0.79608, 1)
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="KeyCap"]
+bg_color = Color(0.05098, 0.0902, 0.11765, 0.80392)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="Equipment" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_screen")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("Backdrop")
+expand_mode = 1
+
+[node name="Layout" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -640.0
+offset_top = -360.0
+offset_right = 640.0
+offset_bottom = 360.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_inlay")
+
+[node name="Title" type="Label" parent="Layout"]
+layout_mode = 0
+offset_left = 135.0
+offset_top = 20.0
+offset_right = 735.0
+offset_bottom = 94.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.96863, 0.92157, 0.82745, 1)
+theme_override_font_sizes/font_size = 39
+text = "Снаряжение"
+vertical_alignment = 1
+
+[node name="EquippedTitle" type="Label" parent="Layout"]
+layout_mode = 0
+offset_left = 168.0
+offset_top = 132.0
+offset_right = 446.0
+offset_bottom = 170.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92941, 0.78039, 0.53725, 1)
+theme_override_font_sizes/font_size = 18
+text = "НАДЕТО"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EquippedBlade" type="Control" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 87.0
+offset_top = 174.0
+offset_right = 527.0
+offset_bottom = 510.0
+mouse_filter = 2
+script = ExtResource("3_blade")
+
+[node name="EquippedName" type="Label" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 54.0
+offset_top = 514.0
+offset_right = 560.0
+offset_bottom = 578.0
+theme_override_colors/font_color = Color(0.96863, 0.92157, 0.82745, 1)
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+vertical_alignment = 1
+mouse_filter = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="EquippedDamage" type="Label" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 54.0
+offset_top = 581.0
+offset_right = 560.0
+offset_bottom = 631.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92941, 0.78039, 0.53725, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StorageTitle" type="Label" parent="Layout"]
+layout_mode = 0
+offset_left = 600.0
+offset_top = 128.0
+offset_right = 890.0
+offset_bottom = 182.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.96863, 0.92157, 0.82745, 1)
+theme_override_font_sizes/font_size = 28
+text = "Склад"
+vertical_alignment = 1
+
+[node name="DamageTitle" type="Label" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 964.0
+offset_top = 132.0
+offset_right = 1066.0
+offset_bottom = 182.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76078, 0.79216, 0.8, 1)
+theme_override_font_sizes/font_size = 17
+text = "Урон"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DeltaTitle" type="Label" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 1078.0
+offset_top = 132.0
+offset_right = 1196.0
+offset_bottom = 182.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76078, 0.79216, 0.8, 1)
+theme_override_font_sizes/font_size = 17
+text = "Разница"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Empty" type="Label" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 600.0
+offset_top = 194.0
+offset_right = 1216.0
+offset_bottom = 440.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76078, 0.79216, 0.8, 1)
+theme_override_font_sizes/font_size = 24
+text = "Склад пуст"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Storage" type="ScrollContainer" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 600.0
+offset_top = 194.0
+offset_right = 1216.0
+offset_bottom = 440.0
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Rows" type="VBoxContainer" parent="Layout/Storage"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Comparison" type="Label" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 600.0
+offset_top = 463.0
+offset_right = 1216.0
+offset_bottom = 517.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.96863, 0.92157, 0.82745, 1)
+theme_override_font_sizes/font_size = 21
+text = "Урон после замены"
+vertical_alignment = 1
+
+[node name="Values" type="Label" parent="Layout/Comparison"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 280.0
+offset_top = 0.0
+offset_right = 466.0
+offset_bottom = 54.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.96863, 0.92157, 0.82745, 1)
+theme_override_font_sizes/font_size = 25
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Change" type="Label" parent="Layout/Comparison"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 478.0
+offset_top = 0.0
+offset_right = 596.0
+offset_bottom = 54.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 23
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Message" type="Label" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 600.0
+offset_top = 517.0
+offset_right = 1216.0
+offset_bottom = 583.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 18
+vertical_alignment = 1
+autowrap_mode = 3
+clip_text = true
+text_overrun_behavior = 3
+max_lines_visible = 2
+
+[node name="Equip" type="Button" parent="Layout"]
+unique_name_in_owner = true
+disabled = true
+layout_mode = 0
+offset_left = 854.0
+offset_top = 600.0
+offset_right = 1216.0
+offset_bottom = 662.0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.14118, 0.10196, 0.0549, 1)
+theme_override_colors/font_pressed_color = Color(0.14118, 0.10196, 0.0549, 1)
+theme_override_colors/font_hover_color = Color(0.14118, 0.10196, 0.0549, 1)
+theme_override_colors/font_focus_color = Color(0.14118, 0.10196, 0.0549, 1)
+theme_override_colors/font_disabled_color = Color(0.67451, 0.72157, 0.72157, 1)
+theme_override_styles/normal = SubResource("Primary")
+theme_override_styles/hover = SubResource("PrimaryHover")
+theme_override_styles/pressed = SubResource("PrimaryPressed")
+theme_override_styles/disabled = SubResource("Secondary")
+theme_override_styles/focus = SubResource("Focus")
+text = "Надеть"
+
+[node name="EquipKey" type="Label" parent="Layout/Equip"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 272.0
+offset_top = 16.0
+offset_right = 342.0
+offset_bottom = 46.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.90196, 0.71765, 1)
+theme_override_font_sizes/font_size = 16
+text = "Enter"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_styles/normal = SubResource("KeyCap")
+
+[node name="Cancel" type="Button" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 600.0
+offset_top = 600.0
+offset_right = 832.0
+offset_bottom = 662.0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.9451, 0.89804, 0.81961, 1)
+theme_override_colors/font_pressed_color = Color(0.9451, 0.89804, 0.81961, 1)
+theme_override_colors/font_hover_color = Color(0.9451, 0.89804, 0.81961, 1)
+theme_override_colors/font_focus_color = Color(0.9451, 0.89804, 0.81961, 1)
+theme_override_colors/font_disabled_color = Color(0.67451, 0.72157, 0.72157, 1)
+theme_override_styles/normal = SubResource("Secondary")
+theme_override_styles/hover = SubResource("SecondaryHover")
+theme_override_styles/pressed = SubResource("SecondaryPressed")
+theme_override_styles/disabled = SubResource("Secondary")
+theme_override_styles/focus = SubResource("Focus")
+text = "Отмена"
+
+[node name="CancelKey" type="Label" parent="Layout/Cancel"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 142.0
+offset_top = 16.0
+offset_right = 212.0
+offset_bottom = 46.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.81961, 0.8549, 0.8549, 1)
+theme_override_font_sizes/font_size = 16
+text = "Esc"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_styles/normal = SubResource("KeyCap")

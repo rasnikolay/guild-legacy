@@ -1,0 +1,173 @@
+//! Таблица рубежа одна для карты и выдачи. Повтор проверяет каждую строку отдельно.
+use super::{INVALID, Stage};
+use crate::inventory::{Inventory, IssuedItem, ItemDef, ItemSpec, Property, Quality};
+use std::num::NonZeroU128;
+
+#[cfg(test)]
+mod tests;
+
+pub struct RoadReward {
+    pub gold: u64,
+    pub xp: u64,
+    pub win: u32,
+    pub items: Vec<IssuedItem>,
+}
+
+// Постоянные ключи строк внутри рубежа. Не зависят от позиции, подписи и шанса.
+#[derive(Clone, Copy)]
+#[repr(u8)]
+enum Line {
+    Main = 1,
+    Spare = 2,
+    Other = 3,
+}
+
+#[derive(Clone, Copy)]
+pub struct Drop {
+    pub spec: ItemSpec,
+    pub first_pct: u8,
+    pub repeat_pct: u8,
+    line: Line,
+}
+
+impl Stage {
+    pub fn drops(self) -> impl Iterator<Item = Drop> {
+        self.boss().then(|| table(self)).into_iter().flatten()
+    }
+}
+
+// Только третья строка. Условия и база принадлежат описанию вещи с момента
+// выдачи. Номер экземпляра, счётчик побед и порядок просмотра их не меняют.
+fn repeat_find(stage: Stage, fallback: ItemSpec) -> ItemSpec {
+    use ItemDef::*;
+    use Property::{Group, Shield};
+    use Quality::{Blue, Green};
+
+    let (def, base, quality, property) = match stage.number() {
+        10 => (Gloves, 2, Green, None),
+        20 => (Blade, 7, Green, Some(Group(3))),
+        30 => (Blade, 8, Blue, Some(Shield(4))),
+        40 => (Amulet, 3, Blue, None),
+        50 => (Blade, 8, Blue, Some(Group(3))),
+        60 => (Bracers, 3, Blue, None),
+        70 => (Shoulders, 3, Blue, None),
+        80 => (Brooch, 3, Blue, None),
+        // К концу III все места можно заполнить одними повторами глав.
+        90 => (Chest, 4, Green, None),
+        100 => (Boots, 4, Green, None),
+        _ => return fallback,
+    };
+    ItemSpec {
+        def,
+        base,
+        quality,
+        property,
+    }
+}
+
+fn table(stage: Stage) -> [Drop; 3] {
+    use ItemDef::*;
+    use Property::{Group, Shield};
+    // В I–III каждая десятка даёт следующую часть. У двух колец разные
+    // экземпляры, место остаётся выбором игрока. Старая победа не повторяется.
+    let rows = match stage.chapter() {
+        1 => [Helm, Belt, Cloak, Amulet],
+        2 => [Offhand, Bracers, Shoulders, Brooch],
+        3 => [Ring, Ring, Seal, Relic],
+        _ => [Blade, Chest, Gloves, Boots],
+    };
+    let i = usize::from(stage.local() / 10 - 1);
+    let main = rows[i];
+    let other = rows[(i + 2) % rows.len()];
+    let (base, property) = match (stage.chapter(), main) {
+        (4, Blade) => (9, Some(Group(3))),
+        (5, Blade) => (9, Some(Shield(4))),
+        (4 | 5, _) => (4 + u32::from(stage.chapter()), None),
+        (3, Ring) if i == 1 => (4, None),
+        (3, _) => (3, None),
+        _ => (2, None),
+    };
+    let side = |def| ItemSpec {
+        def,
+        base: match def {
+            Blade => 7,
+            Chest | Gloves | Boots => 4,
+            _ => 1,
+        },
+        quality: Quality::Green,
+        property: None,
+    };
+    // Пробные ставки повторов. Сумма не ограничивает число находок.
+    [
+        Drop {
+            line: Line::Main,
+            spec: ItemSpec {
+                def: main,
+                base,
+                quality: Quality::Blue,
+                property,
+            },
+            first_pct: 100,
+            repeat_pct: 15,
+        },
+        Drop {
+            line: Line::Spare,
+            spec: side(main),
+            first_pct: 0,
+            repeat_pct: 30,
+        },
+        Drop {
+            line: Line::Other,
+            spec: repeat_find(stage, side(other)),
+            first_pct: 0,
+            repeat_pct: 20,
+        },
+    ]
+}
+
+// Финальная перестановка SplitMix64, как в обычной вылазке. У главы отдельный поток.
+fn mix(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+impl Drop {
+    fn awarded(self, campaign: NonZeroU128, stage: Stage, win: u32) -> bool {
+        if win == 1 {
+            return self.first_pct == 100;
+        }
+        let id = campaign.get();
+        let key = (u64::from(stage.number()) << 40) | (u64::from(win) << 8) | self.line as u64;
+        let mut seed = mix(id as u64 ^ mix((id >> 64) as u64)) ^ key ^ 0x726f_6164_5f76_3031;
+        loop {
+            let ticket = mix(seed);
+            if ticket < u64::MAX - u64::MAX % 100 {
+                return ticket % 100 < u64::from(self.repeat_pct);
+            }
+            seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        }
+    }
+}
+
+pub(super) fn issue(
+    inventory: &mut Inventory,
+    campaign: NonZeroU128,
+    stage: Stage,
+    win: u32,
+) -> Result<Vec<IssuedItem>, &'static str> {
+    let grants: Vec<_> = stage
+        .drops()
+        .filter(|row| row.awarded(campaign, stage, win))
+        .collect();
+    // Не выдаём часть набора, если не хватает номеров на все строки.
+    inventory
+        .last_item_id()
+        .get()
+        .checked_add(grants.len() as u128)
+        .ok_or("Исчерпаны номера предметов.")?;
+    grants
+        .into_iter()
+        .map(|row| inventory.issue(row.spec).map_err(|_| INVALID))
+        .collect()
+}

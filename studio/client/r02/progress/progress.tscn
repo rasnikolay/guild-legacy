@@ -1,0 +1,401 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r02/progress/progress.gd" id="1_screen"]
+[ext_resource type="Script" path="res://r02/progress/overview.gd" id="2_overview"]
+
+[sub_resource type="StyleBoxFlat" id="Rest"]
+bg_color = Color(0.1176, 0.2, 0.2431, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4039, 0.4627, 0.4784, 1)
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+bg_color = Color(0.1882, 0.2824, 0.3255, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8784, 0.7216, 0.4863, 1)
+
+[sub_resource type="StyleBoxFlat" id="Chosen"]
+bg_color = Color(0.2824, 0.2196, 0.1569, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.9294, 0.7451, 0.4745, 1)
+
+[sub_resource type="StyleBoxFlat" id="ChosenHover"]
+bg_color = Color(0.3412, 0.2627, 0.1843, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.8745, 0.6314, 1)
+
+[sub_resource type="StyleBoxFlat" id="Off"]
+bg_color = Color(0.0784, 0.1373, 0.1725, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2588, 0.3333, 0.3608, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.7216, 0.8902, 0.9529, 1)
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[sub_resource type="Theme" id="Theme"]
+Button/colors/font_color = Color(0.9451, 0.8941, 0.8, 1)
+Button/colors/font_focus_color = Color(1, 0.949, 0.8549, 1)
+Button/colors/font_hover_color = Color(1, 0.9569, 0.8471, 1)
+Button/colors/font_pressed_color = Color(1, 0.8902, 0.6863, 1)
+Button/colors/font_hover_pressed_color = Color(1, 0.9569, 0.8235, 1)
+Button/colors/font_disabled_color = Color(0.5882, 0.6588, 0.6784, 1)
+Button/font_sizes/font_size = 19
+Button/styles/normal = SubResource("Rest")
+Button/styles/hover = SubResource("Hover")
+Button/styles/pressed = SubResource("Chosen")
+Button/styles/hover_pressed = SubResource("ChosenHover")
+Button/styles/disabled = SubResource("Off")
+Button/styles/focus = SubResource("Focus")
+
+[node name="Progress" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("Theme")
+script = ExtResource("1_screen")
+
+[node name="Ground" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0353, 0.0667, 0.098, 1)
+
+[node name="Page" type="Control" parent="."]
+layout_mode = 0
+offset_right = 1280.0
+offset_bottom = 720.0
+script = ExtResource("2_overview")
+
+[node name="Back" type="Button" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "Назад"
+
+[node name="Title" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = "Развитие"
+
+[node name="Skills" type="Button" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "Умения"
+
+[node name="HeroName" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="HeroLevel" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Role" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Weapon" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Experience" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Remaining" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Treasury" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = ""
+
+[node name="Attributes" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = "Характеристики"
+
+[node name="AttackLabel" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = "Атака"
+
+[node name="HealthLabel" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = "Здоровье"
+
+[node name="Attack" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Health" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Section" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = "Личный бонус"
+
+[node name="Option0" type="Button" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+toggle_mode = true
+
+[node name="Effect0" type="Label" parent="Page/Option0"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="State0" type="Label" parent="Page/Option0"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+horizontal_alignment = 2
+
+[node name="Option1" type="Button" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+toggle_mode = true
+
+[node name="Effect1" type="Label" parent="Page/Option1"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="State1" type="Label" parent="Page/Option1"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+horizontal_alignment = 2
+
+[node name="Inactive" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = "Выбор пока закрыт"
+
+[node name="Before" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = "Сейчас"
+
+[node name="Current" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Preview" type="Control" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+
+[node name="After" type="Label" parent="Page/Preview"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+text = "После применения"
+
+[node name="Forecast" type="Label" parent="Page/Preview"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Next" type="Label" parent="Page/Preview"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Hint" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+autowrap_mode = 3
+
+[node name="Cancel" type="Button" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "Отменить"
+
+[node name="Apply" type="Button" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+text = "Применить"
+
+[node name="Message" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+autowrap_mode = 3
+
+[node name="GuildName" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="GuildLevel" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Fame" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="OpenTitle" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Unlocks" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Help" type="Label" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3

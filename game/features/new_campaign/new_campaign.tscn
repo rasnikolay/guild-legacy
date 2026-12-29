@@ -1,0 +1,227 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/new_campaign/new_campaign.gd" id="1_campaign"]
+
+[sub_resource type="SystemFont" id="Serif"]
+font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 40.0
+content_margin_top = 32.0
+content_margin_right = 40.0
+content_margin_bottom = 36.0
+bg_color = Color(0.098, 0.157, 0.192, 1)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.49, 0.42, 0.30, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+shadow_color = Color(0.01, 0.02, 0.03, 0.4)
+shadow_size = 16
+shadow_offset = Vector2(0, 6)
+
+[sub_resource type="StyleBoxFlat" id="Field"]
+content_margin_left = 16.0
+content_margin_right = 16.0
+bg_color = Color(0.047, 0.086, 0.114, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.325, 0.4, 0.42, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.875, 0.651, 1)
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="Steel"]
+bg_color = Color(0.137, 0.212, 0.251, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4, 0.46, 0.48, 1)
+
+[sub_resource type="StyleBoxFlat" id="SteelHover"]
+bg_color = Color(0.196, 0.286, 0.326, 1)
+
+[sub_resource type="StyleBoxFlat" id="Pressed"]
+bg_color = Color(0.313, 0.22, 0.158, 1)
+border_width_bottom = 2
+border_color = Color(0.795, 0.625, 0.35, 1)
+
+[sub_resource type="StyleBoxFlat" id="Gold"]
+bg_color = Color(0.87, 0.691, 0.416, 1)
+border_width_top = 2
+border_color = Color(1, 0.867, 0.59, 1)
+
+[sub_resource type="StyleBoxFlat" id="GoldHover"]
+bg_color = Color(0.956, 0.804, 0.544, 1)
+
+[sub_resource type="Theme" id="Form"]
+default_font_size = 18
+PanelContainer/styles/panel = SubResource("Panel")
+Label/colors/font_color = Color(0.89, 0.75, 0.518, 1)
+LineEdit/colors/font_color = Color(0.98, 0.948, 0.854, 1)
+LineEdit/colors/caret_color = Color(1, 0.875, 0.651, 1)
+LineEdit/colors/selection_color = Color(0.235, 0.356, 0.412, 1)
+LineEdit/font_sizes/font_size = 22
+LineEdit/styles/normal = SubResource("Field")
+LineEdit/styles/read_only = SubResource("Field")
+LineEdit/styles/focus = SubResource("Focus")
+Button/colors/font_color = Color(0.902, 0.922, 0.918, 1)
+Button/colors/font_focus_color = Color(1, 0.953, 0.859, 1)
+Button/colors/font_disabled_color = Color(0.651, 0.71, 0.726, 1)
+Button/colors/font_pressed_color = Color(1, 0.927, 0.774, 1)
+Button/styles/normal = SubResource("Steel")
+Button/styles/hover = SubResource("SteelHover")
+Button/styles/pressed = SubResource("Pressed")
+Button/styles/disabled = SubResource("Steel")
+Button/styles/focus = SubResource("Focus")
+Primary/base_type = &"Button"
+Primary/colors/font_color = Color(0.131, 0.083, 0.052, 1)
+Primary/colors/font_hover_color = Color(0.131, 0.083, 0.052, 1)
+Primary/colors/font_focus_color = Color(0.131, 0.083, 0.052, 1)
+Primary/font_sizes/font_size = 24
+Primary/fonts/font = SubResource("Serif")
+Primary/styles/normal = SubResource("Gold")
+Primary/styles/hover = SubResource("GoldHover")
+
+[node name="NewCampaign" type="Control"]
+custom_minimum_size = Vector2(1280, 720)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("Form")
+script = ExtResource("1_campaign")
+
+[node name="Page" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -332.0
+offset_top = -246.0
+offset_right = 332.0
+offset_bottom = 316.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Title" type="Label" parent="Page"]
+layout_mode = 0
+offset_right = 664.0
+offset_bottom = 54.0
+theme_override_colors/font_color = Color(1, 0.87, 0.614, 1)
+theme_override_fonts/font = SubResource("Serif")
+theme_override_font_sizes/font_size = 44
+text = "Новая кампания"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Hint" type="Label" parent="Page"]
+layout_mode = 0
+offset_top = 62.0
+offset_right = 664.0
+offset_bottom = 88.0
+theme_override_colors/font_color = Color(0.762, 0.832, 0.838, 1)
+text = "Это отдельное прохождение. Другие сохранения не изменятся."
+horizontal_alignment = 1
+
+[node name="Panel" type="PanelContainer" parent="Page"]
+layout_mode = 0
+offset_top = 116.0
+offset_right = 664.0
+offset_bottom = 462.0
+
+[node name="Fields" type="VBoxContainer" parent="Page/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="FounderRow" type="VBoxContainer" parent="Page/Panel/Fields"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Label" type="Label" parent="Page/Panel/Fields/FounderRow"]
+layout_mode = 2
+text = "Имя основателя"
+
+[node name="Founder" type="LineEdit" parent="Page/Panel/Fields/FounderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+focus_next = NodePath("../../GuildRow/Guild")
+focus_previous = NodePath("../../Actions/Cancel")
+keep_editing_on_text_submit = true
+select_all_on_focus = true
+
+[node name="GuildRow" type="VBoxContainer" parent="Page/Panel/Fields"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Label" type="Label" parent="Page/Panel/Fields/GuildRow"]
+layout_mode = 2
+text = "Название гильдии"
+
+[node name="Guild" type="LineEdit" parent="Page/Panel/Fields/GuildRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+focus_next = NodePath("../../Actions/Create")
+focus_previous = NodePath("../../FounderRow/Founder")
+keep_editing_on_text_submit = true
+select_all_on_focus = true
+
+[node name="Actions" type="HBoxContainer" parent="Page/Panel/Fields"]
+layout_mode = 2
+size_flags_vertical = 10
+theme_override_constants/separation = 18
+
+[node name="Create" type="Button" parent="Page/Panel/Fields/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_next = NodePath("../Cancel")
+focus_previous = NodePath("../../GuildRow/Guild")
+theme_type_variation = &"Primary"
+text = "Создать кампанию"
+
+[node name="Cancel" type="Button" parent="Page/Panel/Fields/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(204, 56)
+layout_mode = 2
+focus_next = NodePath("../../FounderRow/Founder")
+focus_previous = NodePath("../Create")
+text = "Отмена     Esc"
+
+[node name="Error" type="Label" parent="Page"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+layout_mode = 0
+offset_top = 482.0
+offset_right = 664.0
+offset_bottom = 562.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(1, 0.797, 0.651, 1)
+horizontal_alignment = 1
+autowrap_mode = 3
+text_overrun_behavior = 3
+clip_text = true
+max_lines_visible = 3

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="180" height="180" viewBox="-32 -32 64 64">
+<defs>
+<linearGradient id="silver" x2=".2" y2="1"><stop stop-color="#fff"/><stop offset=".5" stop-color="#91a2ae"/><stop offset="1" stop-color="#55646f"/></linearGradient>
+<linearGradient id="gem" x2=".15" y2="1"><stop stop-color="#fff"/><stop offset=".35" stop-color="#fff0d1"/><stop offset="1" stop-color="#fff0d1" stop-opacity=".48"/></linearGradient>
+<path id="ray" d="M0 -12L2 -2L9 0L2 2L0 12L-2 2L-9 0L-2 -2Z"/>
+<linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fffad4"/><stop offset=".26" stop-color="#d6a553"/><stop offset=".48" stop-color="#875432"/><stop offset=".65" stop-color="#ffe7a4"/><stop offset="1" stop-color="#a56c38"/></linearGradient>
+</defs>
+<path fill="url(#silver)" d="M-27 4L-7 -15L-12 -20L4 -21L2 -6L-3 -10L-17 4L-2 17L-7 23Z"/><path fill="url(#gem)" d="M-8 4L18 -20L13 -25L29 -26L27 -10L22 -15L4 4L16 15L12 21Z"/><use xlink:href="#ray" fill="url(#gold)" x="22" y="10"/>
+</svg>

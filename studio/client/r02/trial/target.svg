@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="oak" x1=".1" y1=".1" x2=".8" y2="1">
+      <stop stop-color="#f0c083"/><stop offset=".27" stop-color="#c88a48"/><stop offset=".68" stop-color="#93512f"/><stop offset="1" stop-color="#552d21"/>
+    </linearGradient>
+    <linearGradient id="brass" x2=".42" y2="1">
+      <stop stop-color="#fff5c3"/><stop offset=".1" stop-color="#f6ce81"/><stop offset=".35" stop-color="#b2743b"/><stop offset=".53" stop-color="#f5c376"/><stop offset=".87" stop-color="#734128"/><stop offset="1" stop-color="#cb9153"/>
+    </linearGradient>
+    <linearGradient id="paint" x2=".6" y2="1">
+      <stop stop-color="#c95e3b"/><stop offset=".55" stop-color="#952f24"/><stop offset="1" stop-color="#58201e"/>
+    </linearGradient>
+    <radialGradient id="pin" cx=".35" cy=".2" r=".72">
+      <stop stop-color="#ffefd0"/><stop offset=".34" stop-color="#eeb365"/><stop offset=".77" stop-color="#a76433"/><stop offset="1" stop-color="#452c24"/>
+    </radialGradient>
+  </defs>
+  <circle cx="96" cy="99" r="92" fill="#141719"/>
+  <circle cx="96" cy="95" r="91" fill="#362122" stroke="url(#brass)" stroke-width="4"/>
+  <circle cx="96" cy="95" r="84" fill="url(#oak)" stroke="#754325" stroke-width="5"/>
+  <circle cx="96" cy="95" r="69" fill="none" stroke="#f6cf8b" stroke-width="17"/>
+  <circle cx="96" cy="95" r="50" fill="none" stroke="url(#paint)" stroke-width="23"/>
+  <circle cx="96" cy="95" r="40" fill="#e1ae6d" stroke="#652f23" stroke-width="2"/>
+  <circle cx="96" cy="95" r="27" fill="url(#paint)"/>
+  <path fill="#582d1e" opacity=".63" d="M37 34L40 155 43 159 41 30ZM74 14L73 175 76 176 77 13ZM112 13L114 177 117 176 115 14ZM149 30L148 160 151 158 152 33Z"/>
+  <path fill="#ffe1a0" opacity=".5" d="M43 32L45 100 44 131 42 122ZM78 14L79 112 77 170ZM118 16L119 144 116 93ZM152 37L155 84 152 141Z"/>
+  <path fill="#632e1d" opacity=".38" d="M20 74Q23 92 19 103L23 99 23 119ZM31 116L29 90 30 55 33 104ZM50 33L57 78 54 68ZM63 61L67 158 61 133 64 129ZM48 108L56 142 52 114ZM81 90L82 26 86 43ZM86 156L89 110 93 131ZM106 18L101 53 106 45 104 73ZM108 102L109 163 103 154ZM127 130L122 101 124 48 129 98ZM140 54L144 73 141 103ZM137 126L141 150 136 148ZM158 74L161 117 157 136ZM167 63L173 94 168 84Z"/>
+  <path fill="#ffdfa1" opacity=".65" d="M57 94L59 115 56 105ZM68 41L69 89 66 66ZM97 14L93 59 92 42ZM84 106L85 175 81 153ZM132 36L133 88 130 52ZM130 126L134 156 129 164ZM162 49L166 93 162 82Z"/>
+  <path fill="#5a271c" d="M116 47L99 72 106 68ZM56 119L88 91 73 109 74 105ZM128 119L110 103 115 110ZM89 147L98 133 94 146Z"/>
+  <path fill="#fbe8b6" d="M61 117L84 97 76 107ZM113 110L126 118 118 115ZM112 51L102 66 105 59Z"/>
+  <circle cx="96" cy="95" r="84" fill="none" stroke="url(#brass)" stroke-width="6"/>
+  <path fill="#28313a" stroke="url(#brass)" stroke-width="1.8" d="M80 9Q96 5 112 9L108 19 96 30 84 19ZM81 181Q96 186 111 181L108 171 96 160 84 171ZM9 79L20 83 31 95 20 107 9 111Q6 95 9 79ZM183 79L172 83 161 95 172 107 183 111Q186 95 183 79Z"/>
+  <g fill="url(#pin)">
+    <circle cx="96" cy="16" r="4.8"/><circle cx="96" cy="174" r="4.8"/>
+    <circle cx="17" cy="95" r="4.8"/><circle cx="175" cy="95" r="4.8"/>
+  </g>
+  <path fill="#482021" stroke="#ffd28a" stroke-width="2" d="M96 75L113 95 96 115 79 95Z"/>
+  <circle cx="96" cy="95" r="10.6" fill="url(#pin)"/>
+</svg>

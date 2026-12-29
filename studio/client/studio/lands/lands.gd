@@ -1,0 +1,295 @@
+extends Control
+
+# Экран остаётся частью home. Отправка и чтение ответа принадлежат main.
+const UI := preload("../design/ui.gd")
+const Stock := preload("stock.gd")
+const Landscape := preload("map.gd")
+const Orders := preload("orders.gd")
+
+signal requested(request: Dictionary)
+signal closed
+
+var _area := UI.column(0)
+var _header := BoxContainer.new()
+var _back := UI.button("←  Во двор")
+var _heading := UI.label("Земли гильдии", "page")
+var _stock := Stock.new()
+var _map := Landscape.new()
+var _dock := BoxContainer.new()
+var _summary := UI.row(UI.GAP)
+var _title := UI.label("", "item")
+var _status := UI.paragraph("", "note")
+var _buttons := UI.row(UI.GAP)
+var _guard := UI.button("Назначить", "primary")
+var _recall := UI.button("Отозвать")
+var _improve := UI.button("Развитие")
+var _alert := UI.row()
+var _warning := UI.paragraph("", "text", UI.WARN)
+var _retry := UI.button("Обновить")
+var _dialog: Orders
+var _data := {}
+var _index := -1
+var _pending := ""
+var _timer := Timer.new()
+var _window: Window
+var _original_canvas: Vector2i
+
+func _init() -> void:
+	hide()
+	name = "Lands"
+	theme = UI.theme_for()
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_area)
+	_area.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_bar(_header, SIDE_BOTTOM)
+	var caption := UI.row(UI.INSET)
+	_back.custom_minimum_size = Vector2(124, UI.HIT)
+	_back.pressed.connect(_leave)
+	caption.add_child(_back)
+	caption.add_child(_heading)
+	_header.add_child(caption)
+	_header.add_child(_stock)
+	_area.add_child(_map)
+	_map.selected.connect(_select)
+	_bar(_dock, SIDE_TOP)
+	_summary.size_flags_horizontal = SIZE_EXPAND_FILL
+	_dock.add_child(_summary)
+	for i in Stock.KEYS.size() + 2:
+		_summary.add_child(Stock.icon(i, 36))
+	var lines := UI.column(0)
+	lines.size_flags_horizontal = SIZE_EXPAND_FILL
+	lines.add_child(_title)
+	lines.add_child(_status)
+	_summary.add_child(lines)
+	_dock.add_child(_buttons)
+	_guard.pressed.connect(_roster)
+	_recall.pressed.connect(_confirm_recall)
+	_improve.pressed.connect(_development)
+	for button in [_improve, _recall, _guard]:
+		button.custom_minimum_size.x = 144
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		_buttons.add_child(button)
+	_alert.add_child(_warning)
+	_alert.add_child(_retry)
+	_retry.custom_minimum_size.x = 120
+	_retry.pressed.connect(_read.bind("retry"))
+	_bar(_alert, SIDE_BOTTOM)
+	_area.move_child(_alert.get_parent(), 1)
+	_alert.get_parent().hide()
+	add_child(_timer)
+	_timer.one_shot = true
+	_timer.timeout.connect(_refresh)
+	resized.connect(_fit)
+	visibility_changed.connect(_canvas)
+	tree_exiting.connect(_restore_canvas)
+	_fit()
+
+# В реальной сцене Godot по умолчанию сохраняет пропорции 1280 × 720.
+# Для карты нужны размеры самого окна с учётом пользовательского масштаба.
+func _canvas() -> void:
+	if not is_visible_in_tree():
+		_restore_canvas()
+		return
+	if get_viewport() != get_window(): return
+	if _window == null:
+		_window = get_window()
+		_original_canvas = _window.content_scale_size
+		_window.size_changed.connect(_canvas)
+	var canvas := _window.size.max(Vector2i(740, 720))
+	if _window.content_scale_size != canvas:
+		_window.content_scale_size = canvas
+
+func _restore_canvas() -> void:
+	if not is_instance_valid(_window): return
+	_window.size_changed.disconnect(_canvas)
+	_window.content_scale_size = _original_canvas
+	_window = null
+
+func _bar(content: Control, edge: int) -> void:
+	var bar := PanelContainer.new()
+	var frame := UI.box(Color("0e222e"), UI.BRONZE, 0)
+	frame.set_corner_radius_all(0)
+	frame.set_border_width(edge, 1)
+	frame.content_margin_top = UI.GAP
+	frame.content_margin_bottom = UI.GAP
+	frame.content_margin_left = UI.INSET
+	frame.content_margin_right = UI.INSET
+	bar.add_theme_stylebox_override("panel", frame)
+	bar.add_child(content)
+	_area.add_child(bar)
+
+func _fit() -> void:
+	_stock.fit(size.x >= 1240)
+	_header.vertical = size.x < 1030
+	_header.add_theme_constant_override("separation", UI.TIGHT if _header.vertical else UI.BLOCK)
+	_heading.theme = UI.theme_for(_header.vertical)
+	_dock.vertical = size.x < 980
+	_dock.add_theme_constant_override("separation", UI.TIGHT if _dock.vertical else UI.INSET)
+	_buttons.size_flags_horizontal = SIZE_FILL if _dock.vertical else SIZE_SHRINK_END
+
+func reset() -> void:
+	if is_instance_valid(_dialog): _dialog.close()
+	_timer.stop()
+	hide()
+	_data = {}
+	_index = -1
+	_pending = ""
+
+func open(index := -1) -> void:
+	if visible: return
+	_index = index if index in range(Stock.KEYS.size()) else -1
+	_alert.get_parent().hide()
+	_map.hide()
+	_stock.hide()
+	_dock.get_parent().hide()
+	show()
+	_back.grab_focus()
+	_read("enter")
+
+func _read(phase: String) -> void:
+	if not _pending.is_empty(): return
+	_pending = phase
+	requested.emit({"op":"lands"})
+
+func _write(order: Dictionary, phase := "") -> void:
+	if not _pending.is_empty() or _data.is_empty() or _warning.is_visible_in_tree(): return
+	_timer.stop()
+	_pending = order.action if phase.is_empty() else phase
+	requested.emit({"op":"land", "key":_data.key, "revision":_data.revision, "order":order})
+
+func _leave() -> void:
+	if not _pending.is_empty(): return
+	if _data.is_empty() or _warning.is_visible_in_tree():
+		_finish()
+	else:
+		_write({"action":"settle"}, "leave")
+
+func _finish() -> void:
+	reset()
+	closed.emit()
+
+func _refresh() -> void:
+	if visible and not is_instance_valid(_dialog) and not _warning.is_visible_in_tree():
+		_read("refresh")
+
+func receive(answer: Dictionary) -> bool:
+	if not visible or answer.get("page", "home") != "home":
+		reset()
+		return false
+	var phase := _pending
+	_pending = ""
+	var home: Dictionary = answer.home if answer.get("home") is Dictionary else {}
+	var data: Dictionary = home.lands if home.get("lands") is Dictionary else {}
+	var fresh: bool = data.get("key") is String and data.get("revision") is String \
+		and data.get("plots") is Array and data.plots.size() == Stock.KEYS.size()
+	var ok: bool = answer.get("ok", false) and fresh
+	_alert.get_parent().visible = not ok
+	for button in [_improve, _recall, _guard]:
+		button.disabled = not ok
+	if not ok:
+		_warning.text = answer.get("error", data.get("error", "Не удалось обновить земли."))
+	if fresh:
+		_data = data
+		_render()
+	if not ok:
+		_retry.grab_focus()
+		return true
+	match phase:
+		"enter":
+			_write({"action":"settle"}, "arrive")
+			return true
+		"leave":
+			_finish()
+			return true
+		"join":
+			_roster()
+			return true
+		"refresh":
+			pass
+		_:
+			if _index >= 0: _map.marks[_index].grab_focus()
+			else: _back.grab_focus()
+	_schedule()
+	return true
+
+func _schedule() -> void:
+	for plot in _data.plots:
+		if plot.remaining_secs > 0:
+			_timer.start(1)
+			return
+	if _data.plots.any(func(plot): return plot.guard != ""):
+		_timer.start(5)
+
+func _render() -> void:
+	_stock.show()
+	_map.show()
+	_dock.get_parent().show()
+	_stock.present(_data.plots)
+	_map.present(_data.plots, _index)
+	_buttons.visible = _index >= 0
+	for i in Stock.KEYS.size() + 2:
+		_summary.get_child(i).visible = i == (_index if _index >= 0 else Stock.SHIELD)
+	if _index < 0:
+		var count := 0
+		for plot in _data.plots:
+			if plot.guard != "": count += 1
+		_title.text = "Под охраной · %d из %d" % [count, _data.plots.size()]
+		_status.text = "Выберите землю. Первый караул закрепит её за гильдией и начнёт добычу."
+		return
+	var plot: Dictionary = _data.plots[_index]
+	_title.text = "%s · %s" % [plot.name, plot.resource_name]
+	_status.text = "В запасе %s" % Stock.amount(plot.stock)
+	if plot.guard == "":
+		_status.text += "   ·   При охране +%s/мин" % plot.base_rate
+	else:
+		_status.text += "   ·   +%s/мин   ·   Защитник · %s" % [plot.rate, plot.guard_name]
+	_guard.text = "Назначить" if plot.guard == "" else "Заменить"
+	_recall.visible = plot.guard != ""
+	_improve.text = "Развитие · %d с" % plot.remaining_secs if plot.remaining_secs > 0 else "Развитие · ур. %d" % plot.level
+
+func _select(index: int) -> void:
+	if _pending not in ["", "refresh"]: return
+	_index = index
+	_render()
+	if not _guard.disabled: _guard.grab_focus()
+
+func _orders() -> Orders:
+	_timer.stop()
+	_dialog = Orders.new()
+	_dialog.ordered.connect(_write)
+	_dialog.closed.connect(_orders_closed)
+	return _dialog
+
+func _orders_closed() -> void:
+	_dialog = null
+	_schedule()
+
+func _ready_for_order() -> bool:
+	return _index >= 0 and _pending.is_empty() and not is_instance_valid(_dialog) and not _warning.is_visible_in_tree()
+
+func _roster() -> void:
+	if _ready_for_order():
+		_orders().roster(_area, _guard, _data, _data.plots[_index])
+
+func _confirm_recall() -> void:
+	if _ready_for_order():
+		_orders().recall(_area, _recall, _data.plots[_index])
+
+func _development() -> void:
+	if _ready_for_order():
+		_orders().development(_area, _improve, _data.plots, _data.plots[_index])
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or is_instance_valid(_dialog): return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		if event.echo or _pending not in ["", "refresh"]: return
+		if _index >= 0 and not _data.is_empty():
+			var previous := _index
+			_index = -1
+			_render()
+			_map.marks[previous].grab_focus()
+		else:
+			_leave()

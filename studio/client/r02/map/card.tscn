@@ -1,0 +1,80 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r02/map/card.gd" id="1_card"]
+
+[sub_resource type="StyleBoxEmpty" id="Clear"]
+
+[sub_resource type="Gradient" id="Dusk"]
+offsets = PackedFloat32Array(0, 0.4, 0.7, 1)
+colors = PackedColorArray(0.02, 0.06, 0.08, 0.12, 0.02, 0.06, 0.08, 0, 0.02, 0.06, 0.08, 0.59, 0.02, 0.06, 0.08, 0.99)
+
+[sub_resource type="GradientTexture2D" id="Shade"]
+gradient = SubResource("Dusk")
+width = 4
+height = 168
+fill_to = Vector2(0, 1)
+
+[node name="Route" type="Button"]
+offset_right = 384.0
+offset_bottom = 332.0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("Clear")
+theme_override_styles/hover = SubResource("Clear")
+theme_override_styles/pressed = SubResource("Clear")
+theme_override_styles/disabled = SubResource("Clear")
+theme_override_styles/focus = SubResource("Clear")
+script = ExtResource("1_card")
+
+[node name="Picture" type="TextureRect" parent="."]
+offset_left = 3.0
+offset_top = 65.0
+offset_right = 381.0
+offset_bottom = 229.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Shade" type="TextureRect" parent="Picture"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("Shade")
+expand_mode = 1
+
+[node name="Title" type="Label" parent="."]
+offset_left = 18.0
+offset_top = 169.0
+offset_right = 366.0
+offset_bottom = 225.0
+theme_override_colors/font_color = Color(1, 0.968, 0.878, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.05, 0.08, 0.75)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 28
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Record" type="Label" parent="."]
+offset_left = 18.0
+offset_top = 232.0
+offset_right = 366.0
+offset_bottom = 263.0
+theme_override_colors/font_color = Color(0.953, 0.826, 0.589, 1)
+theme_override_font_sizes/font_size = 17
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Detail" type="Label" parent="."]
+offset_left = 18.0
+offset_top = 265.0
+offset_right = 366.0
+offset_bottom = 321.0
+theme_override_colors/font_color = Color(0.815, 0.892, 0.901, 1)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+clip_text = true
+text_overrun_behavior = 3
+max_lines_visible = 2

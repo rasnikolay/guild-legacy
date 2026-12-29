@@ -11,6 +11,7 @@ tempfile.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+guild-core.workspace = true
 guild-profiles = { workspace = true, features = ["contract-tests"] }
 tokio = { workspace = true, features = ["macros"] }
 

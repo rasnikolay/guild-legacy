@@ -24,17 +24,25 @@ pub trait Slot {
 #[derive(Clone, Debug)]
 pub struct Loaded {
     slot: SlotId,
+    source_format: u32,
     original: Arc<[u8]>,
     snapshot: Snapshot,
 }
 
 impl Loaded {
     pub(crate) fn from_bytes(slot: SlotId, bytes: Vec<u8>) -> Result<Self, FormatError> {
+        let (source_format, snapshot) = Snapshot::decode_with_version(&bytes)?;
         Ok(Self {
             slot,
-            snapshot: Snapshot::decode(&bytes)?,
+            source_format,
+            snapshot,
             original: bytes.into(),
         })
+    }
+
+    /// Import into an empty slot before continuing a previous format.
+    pub fn requires_copy(&self) -> bool {
+        self.source_format != crate::FORMAT_VERSION
     }
 
     pub fn snapshot(&self) -> &Snapshot {
@@ -78,6 +86,9 @@ pub async fn advance(
     if base.slot != slot.id() {
         return Err(StoreError::Conflict);
     }
+    if base.requires_copy() {
+        return Err(StoreError::CopyRequired);
+    }
     let next = base.snapshot.advance(command)?;
     persist(slot, Some(base.original.clone()), next).await
 }
@@ -98,6 +109,7 @@ async fn persist(
     .await?;
     Ok(Loaded {
         slot: slot.id(),
+        source_format: crate::FORMAT_VERSION,
         original: payload,
         snapshot,
     })

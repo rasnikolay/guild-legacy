@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r02/fight/fight.gd" id="1_fight"]
+[ext_resource type="PackedScene" path="res://r02/field/field.tscn" id="2_field"]
+[ext_resource type="PackedScene" path="res://features/combat_hud/combat_hud.tscn" id="3_hud"]
+[ext_resource type="Script" path="res://features/sound/encounter_sound.gd" id="4_sound"]
+[ext_resource type="Theme" path="res://features/combat_hud/hud.tres" id="5_theme"]
+[ext_resource type="PackedScene" path="res://features/sound_toggle/sound_toggle.tscn" id="6_mute"]
+[ext_resource type="Script" path="res://r02/fight/guard.gd" id="7_guard"]
+
+[node name="Fight" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_fight")
+
+[node name="Ground" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.035, 0.065, 0.086, 1)
+
+[node name="Field" parent="." instance=ExtResource("2_field")]
+
+[node name="HUD" parent="." instance=ExtResource("3_hud")]
+layout_mode = 1
+
+[node name="Guard" type="Node2D" parent="."]
+visible = false
+position = Vector2(312, 639)
+script = ExtResource("7_guard")
+
+[node name="Back" type="Button" parent="."]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 96.0
+offset_right = 188.0
+offset_bottom = 140.0
+mouse_default_cursor_shape = 2
+tooltip_text = "Вернуться в гильдию  ·  Esc"
+theme = ExtResource("5_theme")
+text = "‹   Назад"
+disabled = true
+
+[node name="Mute" parent="." instance=ExtResource("6_mute")]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -216.0
+offset_top = 96.0
+offset_right = -24.0
+offset_bottom = 140.0
+grow_horizontal = 0
+disabled = true
+
+[node name="Sound" type="Node" parent="."]
+script = ExtResource("4_sound")

@@ -1,0 +1,88 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/sound_toggle/sound_toggle.gd" id="1_toggle"]
+
+[sub_resource type="StyleBoxFlat" id="Slate"]
+content_margin_left = 18.0
+content_margin_right = 72.0
+bg_color = Color(0.071, 0.118, 0.145, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.525, 0.459, 0.337, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+content_margin_left = 18.0
+content_margin_right = 72.0
+bg_color = Color(0.129, 0.2, 0.231, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.865, 0.706, 0.454, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Pressed"]
+content_margin_left = 18.0
+content_margin_right = 72.0
+bg_color = Color(0.059, 0.098, 0.122, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.718, 0.576, 0.361, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="HoverPressed"]
+content_margin_left = 18.0
+content_margin_right = 72.0
+bg_color = Color(0.098, 0.157, 0.184, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.949, 0.804, 0.544, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.896, 0.651, 1)
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[node name="SoundToggle" type="Button"]
+custom_minimum_size = Vector2(192, 44)
+offset_right = 192.0
+offset_bottom = 44.0
+size_flags_horizontal = 4
+size_flags_vertical = 4
+tooltip_text = "Отключить звук игры до следующего запуска"
+theme_override_colors/font_color = Color(0.947, 0.87, 0.723, 1)
+theme_override_colors/font_focus_color = Color(1, 0.92, 0.747, 1)
+theme_override_colors/font_hover_color = Color(1, 0.96, 0.84, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.89, 0.679, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.94, 0.796, 1)
+theme_override_colors/font_disabled_color = Color(0.655, 0.71, 0.741, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("Slate")
+theme_override_styles/hover = SubResource("Hover")
+theme_override_styles/pressed = SubResource("Pressed")
+theme_override_styles/hover_pressed = SubResource("HoverPressed")
+theme_override_styles/disabled = SubResource("Slate")
+theme_override_styles/focus = SubResource("Focus")
+toggle_mode = true
+text = "Без звука"
+alignment = 0
+script = ExtResource("1_toggle")

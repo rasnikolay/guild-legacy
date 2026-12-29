@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="180" height="232" viewBox="-45 -58 90 116">
+<defs>
+<linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fffad4"/><stop offset=".26" stop-color="#d6a553"/><stop offset=".48" stop-color="#875432"/><stop offset=".65" stop-color="#ffe7a4"/><stop offset="1" stop-color="#a56c38"/></linearGradient>
+<linearGradient id="onyx" x2="1" y2=".3"><stop stop-color="#150f24"/><stop offset=".31" stop-color="#6e638d"/><stop offset=".47" stop-color="#211935"/><stop offset=".77" stop-color="#352453"/><stop offset="1" stop-color="#bea8ff"/></linearGradient>
+<linearGradient id="amethyst" x2=".4" y2="1"><stop stop-color="#fff5fa"/><stop offset=".2" stop-color="#dbabff"/><stop offset=".44" stop-color="#8e61eb"/><stop offset=".8" stop-color="#482689"/><stop offset="1" stop-color="#1b0e38"/></linearGradient>
+<radialGradient id="shine" cx=".35" cy=".2" r=".78"><stop stop-color="#fff"/><stop offset=".29" stop-color="#dabbff"/><stop offset=".6" stop-color="#6749c5"/><stop offset=".89" stop-color="#391960"/><stop offset="1" stop-color="#241136"/></radialGradient>
+<path id="ray" d="M0 -12L2 -2L9 0L2 2L0 12L-2 2L-9 0L-2 -2Z"/>
+</defs>
+<g id="relic">
+<path d="M0 -52C-19 -52 -36 -15 -36 7C-36 33 -21 44 0 44C21 44 36 33 36 7C36 -15 19 -52 0 -52Z" fill="url(#shine)" stroke="#f0d7ff" stroke-width="1.7"/>
+<g id="shell" stroke="#efddff" stroke-width=".7" fill="url(#amethyst)">
+<path d="M0 -50L13 -37L0 -22L-13 -37Z"/><path d="M0 -23L14 -37L24 -20L13 -6Z"/><path d="M0 -23L13 -6L0 9L-13 -6Z"/><path d="M13 -6L24 -20L32 -3L23 10Z"/><path d="M0 9L13 -6L23 10L11 24Z"/>
+</g>
+<use xlink:href="#shell" transform="scale(-1 1)"/>
+<path d="M-32 19Q-20 30 0 36Q20 30 32 19L22 40L0 52L-22 40Z" fill="url(#gold)" stroke="#ffedb9"/>
+<g id="claw"><path d="M0 46Q-42 32 -39 -16L-30 7L-29 -22L-21 7L-26 -1Q-18 17 -8 19L-12 8L0 26Z" fill="url(#gold)" stroke="#ffe8b5" stroke-width="1"/>
+<path d="M-35 -1Q-29 28 -6 35L-25 16L-20 28Z" fill="#4a275f"/></g><use xlink:href="#claw" transform="scale(-1 1)"/>
+<path d="M0 9L13 25L0 42L-13 25Z" fill="url(#onyx)" stroke="#ffdda0" stroke-width="2"/>
+<path d="M0 15L8 25L0 36L-8 25Z" fill="#91ffed" stroke="#fff9cd"/>
+<path d="M0 16V35L8 25Z" fill="#1993a1"/>
+<use xlink:href="#ray" x="-14" y="-25" fill="#fff"/><use xlink:href="#ray" transform="translate(30 0) scale(.5)" fill="#f8d3ff"/>
+</g>
+</svg>

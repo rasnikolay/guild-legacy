@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r05/signals/signals.gd" id="1_screen"]
+[ext_resource type="Script" path="res://r05/signals/floor.gd" id="2_floor"]
+[ext_resource type="Script" path="res://r05/signals/trace.gd" id="3_trace"]
+
+[node name="Signals" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_screen")
+
+[node name="Stage" type="Control" parent="."]
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="Floor" type="Node2D" parent="Stage"]
+script = ExtResource("2_floor")
+
+[node name="Field" type="Control" parent="Stage"]
+clip_contents = true
+offset_left = 36.0
+offset_top = 105.0
+offset_right = 780.0
+offset_bottom = 591.0
+mouse_filter = 2
+
+[node name="Trace" type="Node2D" parent="Stage/Field"]
+script = ExtResource("3_trace")
+
+[node name="Report" type="RichTextLabel" parent="Stage"]
+offset_left = 828.0
+offset_top = 125.0
+offset_right = 1222.0
+offset_bottom = 571.0
+theme_override_constants/line_separation = 3
+autowrap_mode = 3
+selection_enabled = false
+shortcut_keys_enabled = false

@@ -53,12 +53,39 @@ git lfs version
 | Ссылки и явные якоря Markdown | `python3 tools/check.py docs` |
 | Внутренний SDK | `cargo test --locked -p guild-sdk --doc` |
 | Темп, пауза и независимость встреч | `cargo test --locked -p guild-core --test encounter` |
+| Цели, команды и попадания | `cargo test --locked -p guild-core --test battle` |
+| Оружие, обмен и опыт | `cargo test --locked -p guild-core --test progression` |
+| Состав и исход встреч | `cargo test --locked -p guild-core --test route` |
+| Переходы вылазки и состояние кампании | `cargo test --locked -p guild-core --test expedition --test campaign_expedition` |
 | Правила кампании | `cargo test --locked -p guild-core --lib` |
-| Формат и совместимость | `cargo test --locked -p guild-profiles --lib --test compatibility` |
+| Формат и совместимость | `cargo test --locked -p guild-profiles --lib --test compatibility --test expedition_format` |
 | Файлы и поиск прохождений | `cargo test --locked -p guild-local --test slot --test catalog` |
 | Адаптер PostgreSQL | `cargo test --locked -p guild-postgres --test slot -- --ignored` |
+| Сохранение маршрута и награды | `cargo test --locked -p guild-local --test expedition_resume` |
+| Потеря подтверждения до и после записи | `cargo test --locked -p guild-local --test unconfirmed` |
+| Экспорт, защита резервов и импорт | `cargo test --locked -p guild-local --test transfer` |
+| События боя после подготовки расширения и импорта | `python3 tools/check_exchange.py` |
+| Перенос между двумя тестовыми профилями и перезапуск | `python3 tools/check_profiles.py` |
+| Копии старых профилей, раздельные пределы ревизии и номера предмета, победа и повторная загрузка | `python3 -B tools/check_legacy.py` |
+| Отмена и восстановление из единственного резерва, перезапуск, отсутствие и повреждение резерва | `python3 -B tools/check_recovery.py` |
+| Выход в гильдию и продолжение похода после перезапуска Godot | `python3 -B tools/check_outing.py` |
+| Переход камеры с героем между залами, пауза и первый шаг боя | `godot --headless --path game --script res://verification/crossing.gd` |
+| Границы пяти экранов при 1280 × 720 | `godot --headless --path game --script res://verification/layout.gd` |
+| Пауза, возобновление и выбор скорости | `godot --headless --path game --script res://verification/tempo.gd` |
+| Выбор и обмен оружия, отказ и повторное открытие | `godot --headless --path game --script res://verification/equipment_input.gd` |
+| Размеры страниц меню в упакованном проекте | `python3 -B tools/check_packed_ui.py "/absolute/path/Guild Legacy.app/Contents/Resources/Guild Legacy.pck"` |
+| Три зала, награда, смена оружия и перезапуск с библиотекой macOS из поставки | `python3 -B tools/check_packed_cycle.py "/absolute/path/Guild Legacy.app"` |
 | Подготовка к открытию редактора | `python3 tools/engine.py prepare` |
 | Сборка расширения и сверка шагов с Rust без окна | `python3 tools/engine.py check` |
+
+[Проверка результата после повторного входа](game/verification/encounter_ownership.gd) требует подготовленного расширения и отдельной временной папки. Из корня на macOS ожидаем `GL_OWNERSHIP_OK` и код выхода 0.
+
+```sh
+dir=$(mktemp -d "${TMPDIR:-/tmp}/gl-ownership-XXXXXXXX") &&
+  dir=$(cd "$dir" && pwd -P) &&
+  touch "$dir/.gl-test" &&
+  godot --headless --path game --script res://verification/encounter_ownership.gd -- "$dir"
+```
 
 Тест PostgreSQL использует только выделенный экземпляр 18 и базу `guild_legacy_test` на порту 5433. [Тест](crates/postgres/tests/slot.rs) применяет [миграцию](crates/postgres/migrations/0001_campaign_slots.sql) во временной схеме и откатывает транзакцию. Для автономного приложения PostgreSQL не нужен.
 

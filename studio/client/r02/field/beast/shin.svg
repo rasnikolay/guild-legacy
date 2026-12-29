@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="160" viewBox="0 0 32 80">
+<defs>
+ <linearGradient id="taper">
+  <stop stop-color="#977858"/><stop offset=".27" stop-color="#ad6b3f"/><stop offset=".55" stop-color="#562f29"/><stop offset=".8" stop-color="#211922"/><stop offset="1" stop-color="#49726b"/>
+ </linearGradient>
+</defs>
+<path fill="#090d16" d="M5 3L24 2 30 21 25 19 21 48 23 57 19 76 12 77 9 51 3 35 7 36Z"/>
+<path fill="url(#taper)" d="M7 6L21 6 27 17 23 15 19 46 20 56 17 73 14 72 12 50 6 39 10 42Z"/>
+<path fill="#271922" d="M14 12L17 42 21 24 19 34 17 11M11 44L18 53 21 43 19 56 15 59"/>
+<path fill="#eac388" d="M7 9L11 12 14 37 10 30M6 38L12 43 15 53M14 59L16 64 16 70"/>
+<path fill="#fff5c3" d="M7 9L10 11 11 24M7 39L12 44 12 47"/>
+<path fill="#649981" d="M20 14L21 22 24 18M12 52L16 56 21 51 18 59 14 58"/>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 40 40">
+  <defs>
+    <linearGradient id="wool" x2=".8" y2=".6">
+      <stop stop-color="#487076"/><stop offset=".45" stop-color="#205063"/>
+      <stop offset=".83" stop-color="#153043"/><stop offset="1" stop-color="#121e31"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".2" y2="1">
+      <stop stop-color="#779995"/><stop offset=".5" stop-color="#357380"/><stop offset="1" stop-color="#245161"/>
+    </linearGradient>
+  </defs>
+  <path fill="#101825" d="M8 3Q19-2 31 4c2 14 2 19 9 29l-5-1-2 5-9 2-4-10-3 10-10-2-2-3-5 1C6 25 6 13 8 3Z"/>
+  <path fill="url(#wool)" d="M9 4Q20-1 30 5l3 17 5 10-4-2-3 6-7 1-4-12-5 12-8-3-5-1C7 22 7 11 9 4Z"/>
+  <path fill="url(#fold)" d="M10 4 7 23l-5 9 8-3 5-24-5 30 5 1 4-21 1-9 5 24-1-19-3-8Z"/>
+  <path fill="#152738" d="M15 7 10 31l-4 2 5-15Zm6 4-2 15-2 6 1-14Z"/>
+  <path fill="#32596a" d="m27 6 4 14 1 9 5 2-7-7-3-8ZM22 9l2 13 6 12-4-3Z"/>
+  <path fill="#678f90" d="M9 4 6 23l4-16 7-3ZM17 7l-4 19 4-12Z"/>
+  <path fill="#c99a59" d="m3 30 5-2-1 2-5 2Zm6 1 6 2 4-11-3 13-7-2Zm13-5 4 7 6-1-1 2-6 1Z"/>
+  <path fill="#dab478" d="m18 13 2-3 2 3-2 6Z"/>
+  <path fill="#1a4251" d="m19 13 1-1 1 1-1 3Z"/>
+</svg>

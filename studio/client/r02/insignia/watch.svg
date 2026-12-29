@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+<defs>
+ <linearGradient id="slate" x2=".28" y2="1"><stop stop-color="#374c57"/><stop offset=".48" stop-color="#182636"/><stop offset="1" stop-color="#0e151f"/></linearGradient>
+ <linearGradient id="metal" x2=".3" y2="1"><stop stop-color="#fffadf"/><stop offset=".38" stop-color="#75eed6"/><stop offset=".64" stop-color="#59c7b9"/><stop offset="1" stop-color="#226274"/></linearGradient>
+</defs>
+<path d="M4 13L13 4H51L60 13V51L51 60H13L4 51Z" fill="url(#slate)" stroke="#0a111c" stroke-width="5"/>
+<path d="M4 13L13 4H51L60 13V51L51 60H13L4 51Z" fill="none" stroke="#75eed6" stroke-opacity=".72" stroke-width="2"/>
+<path d="M6 17V14L14 6H21" fill="none" stroke="#fff5c8" stroke-opacity=".7" stroke-width="2"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path fill="url(#metal)" d="M12 12H20V19H27V12H37V19H44V12H52V26L46 31L49 51H15L18 31L12 26Z"/>
+<path fill="#143a44" d="M17 24H47L43 28H21ZM24 48V38Q32 24 40 38V48Z"/>
+<path fill="#ffd482" d="M32 30L37 39L32 46L27 39Z"/>
+<path stroke="#faffde" stroke-width="2.5" d="M13 13H19M28 13H36M45 13H51M20 31H24M40 31H44"/>
+</g>
+</svg>

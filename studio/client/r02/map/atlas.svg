@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <radialGradient id="sea" cx="38%" cy="20%" r="86%">
+      <stop stop-color="#21434a"/><stop offset=".62" stop-color="#102730"/><stop offset="1" stop-color="#091720"/>
+    </radialGradient>
+    <linearGradient id="ink" x2="0" y2="1">
+      <stop stop-color="#193039"/><stop offset="1" stop-color="#11232b"/>
+    </linearGradient>
+    <linearGradient id="brass">
+      <stop stop-color="#856544"/><stop offset=".5" stop-color="#f3cb8b"/><stop offset="1" stop-color="#856544"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sea)"/>
+  <!-- Coast and soundings -->
+  <g stroke="#70a2a3" fill="none" opacity=".22" stroke-linecap="round">
+    <path d="M398 -4l8 16 -18 15 13 3 -21 16 -4 13 22 -6 15 -14 42 17 -8 12 4 15 30 8 -10 19 6 6 51 -23 28 3 35 -25 7 -26 42 4 19 12 35 -4 23 -18 -15 -19 25 -15 4 -12 M1083 -7l34 45 64 10 -11 18 2 10 69 -8 -2 17 20 8 -7 33 33 15" fill="#466461"/>
+    <path d="M386 -3c21 20 -64 76 -14 73s16 -35 57 -9c20 13 -15 24 28 37 15 5 -17 29 9 29s47 -24 74 -19 66 -31 67 -52q15 -5 43 12t79 -25l-13 -21 35 -29 M1069 -9q20 63 77 63c32 0 -19 45 34 31s37 7 59 12 -23 38 47 62"/>
+    <path d="M352 -4c64 24 -61 91 19 85 34 -3 24 -19 40 -17s0 26 27 38 -5 49 48 30l50 -15c49 1 77 -38 85 -49q59 45 121 -18l-8 -27 36 -29 M1048 -6q20 64 81 73c13 2 -10 47 53 30s18 19 44 14 -14 43 65 67"/>
+    <path d="M-5 398q81 -4 62 23t52 52l85 -27 41 20 -19 48 47 22 3 25 -26 15 59 7 11 49 -52 18 8 26 -90 22 -16 29H-5 M780 730l12 -36 38 -14 35 -42 62 -22 3 -17 38 -14 31 8 -3 -20 16 -31 67 15 64 -30 20 -54 41 -3 8 -28 79 -19v307" fill="#3e605f"/>
+    <path d="M-4 379q89 4 76 41t46 37l75 -25 55 31 -16 43 47 21 3 37 30 11 11 64 -51 22 17 20 -102 26 -3 18 M758 728l22 -48 44 -15 28 -39 61 -21 4 -17 40 -18 23 3 23 -51 71 20 59 -30 18 -52 37 -6 9 -34 91 -20"/>
+    <path d="M-4 358q86 9 91 58t103 4l82 41 -20 39 44 20 2 32 30 17 18 81 -53 20 22 16 -119 37 M743 723l26 -59 47 -12 23 -39 58 -19 3 -20 67 -23 23 -49 80 22 43 -24 25 -53 37 -6 13 -36 103 -22"/>
+    <path d="M-10 655Q631 290 1290 43 M-10 282Q637 268 1290 18 M273 730Q489 518 904 -10 M-10 136Q682 259 1292 587 M75 730L640 -10 1250 730 M640 730V-10 M-5 361H1286" stroke-dasharray="6 5"/>
+    <circle cx="640" cy="359" r="340"/><circle cx="640" cy="359" r="348" stroke-dasharray="2 12"/>
+  </g>
+  <!-- Compass -->
+  <g transform="translate(73 52)">
+    <g fill="none" stroke="#ba9863">
+      <circle r="26"/><circle r="23" stroke-dasharray="1 3.52"/>
+      <path d="M-19 -19L19 19M19 -19L-19 19"/>
+    </g>
+    <path fill="#f3ce8e" d="M0 -34L6 -6 29 0 6 6 0 34 -6 6 -29 0 -6 -6Z"/>
+    <path fill="#93623d" d="M0 0V-34L6 -6ZM0 0H29L6 6ZM0 0V34L-6 6ZM0 0H-29L-6 -6Z"/>
+    <circle r="5" stroke="#fbe3ab" fill="#15242c"/>
+  </g>
+  <!-- Trail -->
+  <path d="M40 114H1240" stroke="#071a21" stroke-width="6"/>
+  <path d="M40 114H1240" stroke="url(#brass)" stroke-width="2"/>
+  <path d="M40 114H1240" stroke="#ffe0a1" stroke-width="4" stroke-dasharray="1 15"/>
+  <g fill="#e2bb79" stroke="#16252a" stroke-width="2">
+    <path d="M33 114l7 -7 7 7 -7 7ZM1233 114l7 -7 7 7 -7 7Z"/>
+    <path d="M421 104l23 10 -23 10 7 -10ZM435 104l23 10 -23 10 7 -10ZM829 104l23 10 -23 10 7 -10ZM843 104l23 10 -23 10 7 -10Z"/>
+  </g>
+  <!-- Legend and pictograms -->
+  <rect x="40" y="445" width="1200" height="160" fill="#030e14" opacity=".58"/>
+  <rect x="40.5" y="438.5" width="1199" height="159" fill="url(#ink)" stroke="#567077"/>
+  <path d="M40 438H1240M40 598H1240" stroke="url(#brass)"/>
+  <path d="M436 458V578M844 458V578" stroke="#455962"/>
+  <g fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <g stroke="#90d5d0" transform="translate(64 454)">
+      <path d="M2 25V2M3 3C10 0 16 9 24 4L24 17C15 22 11 12 3 16"/>
+      <path d="M6 7L6 12 20 14 20 9Z" fill="#90d5d0" stroke="none"/>
+    </g>
+    <g stroke="#ebbf7d" transform="translate(472 454)">
+      <path d="M1 10L7 3H21L27 10 14 25ZM1 10H27M7 3L10 10 14 25 18 10 21 3M10 10L14 3 18 10"/>
+    </g>
+    <g stroke="#f3a185" transform="translate(880 454)">
+      <path d="M14 2L27 24H1ZM14 10V16M14 20V20.4"/>
+    </g>
+  </g>
+  <g stroke="#a78b59" fill="none">
+    <path d="M15 44V15H44M1236 15H1265V44M1265 676V705H1236M44 705H15V676"/>
+    <path d="M19 36L36 19M1244 19L1261 36M1261 684L1244 701M36 701L19 684"/>
+  </g>
+</svg>

@@ -1,0 +1,147 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r02/forge/forge.gd" id="1_screen"]
+[ext_resource type="Script" path="res://r02/forge/interior.gd" id="2_room"]
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 0.0
+content_margin_right = 0.0
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0,0,0,0)
+border_width_top = 1
+border_color = Color(0.25, 0.32, 0.35, 1)
+
+[node name="Forge" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_screen")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.035, 0.091, 0.121, 1)
+
+[node name="Interior" type="Control" parent="."]
+layout_mode = 0
+script = ExtResource("2_room")
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 0
+theme_override_colors/font_color = Color(1, 0.908, 0.744, 1)
+theme_override_font_sizes/font_size = 26
+text = "Кузница"
+vertical_alignment = 1
+
+[node name="Sharpen" type="Button" parent="."]
+layout_mode = 0
+toggle_mode = true
+text = "Заточка"
+
+[node name="Salvage" type="Button" parent="."]
+layout_mode = 0
+toggle_mode = true
+text = "Разбор"
+
+[node name="Pick" type="Button" parent="."]
+layout_mode = 0
+text = "Сменить вещь"
+
+[node name="TopLine" type="ColorRect" parent="."]
+layout_mode = 0
+mouse_filter = 2
+color = Color(0.614, 0.492, 0.32, 1)
+
+[node name="Item" type="Control" parent="."]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Item"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Body" type="VBoxContainer" parent="Item/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 3
+
+[node name="Heading" type="HBoxContainer" parent="Item/Scroll/Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Art" type="Control" parent="Item/Scroll/Body/Heading"]
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Forecast" type="PanelContainer" parent="."]
+layout_mode = 0
+theme_override_styles/panel = SubResource("Panel")
+
+[node name="Scroll" type="ScrollContainer" parent="Forecast"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Inset" type="MarginContainer" parent="Forecast/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_right = 0
+
+[node name="Body" type="VBoxContainer" parent="Forecast/Scroll/Inset"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 0
+
+[node name="BottomLine" type="ColorRect" parent="."]
+layout_mode = 0
+mouse_filter = 2
+color = Color(0.56, 0.437, 0.29, 1)
+
+[node name="Back" type="Button" parent="."]
+layout_mode = 0
+text = "Назад"
+
+[node name="Review" type="Button" parent="."]
+layout_mode = 0
+clip_text = true
+text = "Проверить заточку"
+
+[node name="Confirm" type="Button" parent="."]
+visible = false
+layout_mode = 0
+clip_text = true
+
+[node name="Message" type="Label" parent="."]
+layout_mode = 0
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+text_overrun_behavior = 3
+max_lines_visible = 2
+
+[node name="Stroke" type="ColorRect" parent="Message"]
+visible = false
+layout_mode = 1
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -4.0
+offset_bottom = -2.0
+mouse_filter = 2
+color = Color(1, 0.782, 0.46, 1)
+
+[node name="Delay" type="Timer" parent="."]
+wait_time = 0.3
+one_shot = true

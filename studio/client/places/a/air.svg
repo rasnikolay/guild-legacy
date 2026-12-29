@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="185" viewBox="0 0 920 185">
+<defs>
+<radialGradient id="fog" ><stop offset="0%" stop-color="#fff6d8" stop-opacity=".72"/><stop offset="50%" stop-color="#ebe9d4" stop-opacity=".38"/><stop offset="100%" stop-color="#d8e5e0" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="290" cy="96" rx="285" ry="70" fill="url(#fog)"/>
+<ellipse cx="430" cy="121" rx="370" ry="38" fill="url(#fog)"/>
+<ellipse cx="211" cy="151" rx="204" ry="26" fill="url(#fog)"/>
+<ellipse cx="650" cy="146" rx="265" ry="36" fill="url(#fog)"/>
+<ellipse cx="463" cy="54" rx="170" ry="23" fill="url(#fog)"/>
+<ellipse cx="310" cy="84" rx="290" ry="15" fill="url(#fog)"/>
+<ellipse cx="566" cy="90" rx="245" ry="21" fill="url(#fog)"/>
+</svg>

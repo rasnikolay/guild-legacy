@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="186" viewBox="0 0 168 186">
+  <defs>
+    <linearGradient id="steel" x1=".04" y1="0" x2=".57" y2=".97">
+      <stop stop-color="#e8f4ec"/><stop offset=".12" stop-color="#91c5d5"/><stop offset=".27" stop-color="#557c97"/><stop offset=".42" stop-color="#2a5067"/><stop offset=".55" stop-color="#417b95"/><stop offset=".87" stop-color="#132738"/><stop offset="1" stop-color="#6b929d"/>
+    </linearGradient>
+    <linearGradient id="lip" x1="0" y1=".38" x2="1" y2=".6">
+      <stop stop-color="#94532c"/><stop offset=".24" stop-color="#f5cd7f"/><stop offset=".43" stop-color="#fff2bc"/><stop offset=".69" stop-color="#b27341"/><stop offset=".88" stop-color="#6a412b"/><stop offset="1" stop-color="#f4b65f"/>
+    </linearGradient>
+    <radialGradient id="boss" cx=".32" cy=".21" r=".83">
+      <stop stop-color="#f1fbff"/><stop offset=".29" stop-color="#92c5d1"/><stop offset=".73" stop-color="#335970"/><stop offset="1" stop-color="#0e1e32"/>
+    </radialGradient>
+  </defs>
+  <path fill="#0c141c" d="M84 2Q121 22 167 20L162 90Q154 142 84 185Q13 139 6 90L1 20Q49 21 84 2Z"/>
+  <path fill="url(#steel)" stroke="url(#lip)" stroke-width="8" d="M84 8Q121 27 161 25L156 87Q146 139 84 176Q21 138 12 87L7 25Q49 26 84 8Z"/>
+  <path fill="#071d2b" opacity=".46" d="M84 13Q120 28 156 29L151 88Q141 136 84 170Z"/>
+  <path fill="none" stroke="#aed5db" stroke-width="2" d="M84 21Q118 35 148 36L144 86Q134 127 84 162Q32 125 24 86L20 36Q53 35 84 21Z"/>
+  <path fill="#c6edf5" opacity=".37" d="M23 39L72 30 25 72ZM29 84L60 57 42 84 70 72 37 102ZM91 134L141 72 139 86 131 105Z"/>
+  <path fill="url(#lip)" d="M84 19L95 62 136 49 116 79 132 75 119 95 102 96 84 159 66 96 49 95 36 75 52 79 32 49 73 62Z"/>
+  <path fill="#122c42" d="M84 44L92 78 120 62 98 88 84 134 70 88 48 62 76 78Z"/>
+  <circle cx="84" cy="82" r="29" fill="#0d1e2d" stroke="url(#lip)" stroke-width="4"/>
+  <circle cx="84" cy="82" r="22" fill="url(#boss)"/>
+  <path fill="#ddf8ff" d="M66 79Q69 61 87 64L77 68ZM118 46L139 39 128 45ZM29 48L42 42 31 51Z"/>
+</svg>

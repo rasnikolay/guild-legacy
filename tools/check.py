@@ -14,7 +14,7 @@ ALLOWED = {
     "guild-profiles": {"guild-core", "serde", "serde_json", "sha2", "thiserror"},
     "guild-local": {"guild-profiles", "tempfile", "tokio"},
     "guild-postgres": {"guild-profiles", "sqlx"},
-    "guild-godot": {"guild-core", "godot"},
+    "guild-godot": {"guild-core", "godot", "guild-profiles", "guild-local", "tokio"},
 }
 
 

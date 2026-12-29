@@ -1,0 +1,363 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/home/home.gd" id="1_home"]
+[ext_resource type="PackedScene" path="res://features/courtyard/courtyard.tscn" id="2_courtyard"]
+[ext_resource type="PackedScene" path="res://features/actors/hero.tscn" id="3_hero"]
+[ext_resource type="Texture2D" path="res://features/home/crest.svg" id="4_crest"]
+[ext_resource type="PackedScene" path="res://features/equipment/equipment.tscn" id="5_equipment"]
+[ext_resource type="PackedScene" path="res://features/saves/saves.tscn" id="6_saves"]
+[ext_resource type="PackedScene" path="res://features/new_campaign/new_campaign.tscn" id="7_new"]
+[ext_resource type="PackedScene" path="res://features/sound_toggle/sound_toggle.tscn" id="8_mute"]
+
+[sub_resource type="Gradient" id="Shadow"]
+offsets = PackedFloat32Array(0, 0.18, 0.34, 0.46, 0.62, 0.8, 1)
+colors = PackedColorArray(0.018, 0.04, 0.065, 0.82, 0.025, 0.057, 0.08, 0.95, 0.027, 0.058, 0.078, 0.9, 0.025, 0.055, 0.075, 0.63, 0.02, 0.05, 0.07, 0.07, 0.018, 0.04, 0.065, 0, 0.018, 0.04, 0.065, 0.28)
+
+[sub_resource type="GradientTexture2D" id="Veil"]
+gradient = SubResource("Shadow")
+width = 1280
+height = 4
+
+[sub_resource type="SystemFont" id="Serif"]
+font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+
+[sub_resource type="StyleBoxFlat" id="Steel"]
+bg_color = Color(0.065, 0.112, 0.137, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.51, 0.453, 0.329, 1)
+
+[sub_resource type="StyleBoxFlat" id="SteelHover"]
+bg_color = Color(0.134, 0.204, 0.228, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.865, 0.706, 0.454, 1)
+
+[sub_resource type="StyleBoxFlat" id="Gold"]
+bg_color = Color(0.87, 0.691, 0.416, 1)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(1, 0.867, 0.59, 1)
+shadow_color = Color(0.01, 0.02, 0.03, 0.6)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="GoldHover"]
+bg_color = Color(0.956, 0.804, 0.544, 1)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(1, 0.928, 0.711, 1)
+
+[sub_resource type="StyleBoxFlat" id="Pressed"]
+bg_color = Color(0.313, 0.22, 0.158, 1)
+border_width_bottom = 2
+border_color = Color(0.795, 0.625, 0.35, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.896, 0.651, 1)
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[sub_resource type="Theme" id="MenuTheme"]
+default_font_size = 19
+Button/colors/font_color = Color(0.947, 0.87, 0.723, 1)
+Button/colors/font_focus_color = Color(1, 0.92, 0.747, 1)
+Button/colors/font_hover_color = Color(1, 0.96, 0.84, 1)
+Button/colors/font_pressed_color = Color(1, 0.927, 0.774, 1)
+Button/styles/normal = SubResource("Steel")
+Button/styles/hover = SubResource("SteelHover")
+Button/styles/disabled = SubResource("Steel")
+Button/styles/pressed = SubResource("Pressed")
+Button/styles/focus = SubResource("Focus")
+Primary/base_type = &"Button"
+Primary/colors/font_color = Color(0.131, 0.083, 0.052, 1)
+Primary/colors/font_focus_color = Color(0.131, 0.083, 0.052, 1)
+Primary/colors/font_hover_color = Color(0.131, 0.083, 0.052, 1)
+Primary/font_sizes/font_size = 25
+Primary/fonts/font = SubResource("Serif")
+Primary/styles/normal = SubResource("Gold")
+Primary/styles/hover = SubResource("GoldHover")
+
+[node name="Home" type="Control"]
+custom_minimum_size = Vector2(1280, 720)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_home")
+
+[node name="Content" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Menu" type="Control" parent="Content"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = SubResource("MenuTheme")
+
+[node name="Courtyard" parent="Content/Menu" instance=ExtResource("2_courtyard")]
+
+[node name="Shade" type="TextureRect" parent="Content/Menu"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("Veil")
+expand_mode = 1
+
+[node name="Hero" parent="Content/Menu" instance=ExtResource("3_hero")]
+visible = false
+position = Vector2(842, 434)
+scale = Vector2(2.8, 2.8)
+
+[node name="Crest" type="TextureRect" parent="Content/Menu"]
+layout_mode = 0
+offset_left = 108.0
+offset_top = 33.0
+offset_right = 532.0
+offset_bottom = 133.0
+mouse_filter = 2
+texture = ExtResource("4_crest")
+
+[node name="Title" type="Label" parent="Content/Menu"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 137.0
+offset_right = 616.0
+offset_bottom = 203.0
+theme_override_colors/font_color = Color(1, 0.87, 0.614, 1)
+theme_override_colors/font_shadow_color = Color(0, 0.01, 0.015, 0.9)
+theme_override_constants/shadow_offset_y = 3
+theme_override_constants/shadow_outline_size = 5
+theme_override_fonts/font = SubResource("Serif")
+theme_override_font_sizes/font_size = 52
+text = "Наследие гильдии"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Guild" type="Label" parent="Content/Menu"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+layout_mode = 0
+offset_left = 60.0
+offset_top = 221.0
+offset_right = 580.0
+offset_bottom = 263.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.98, 0.948, 0.854, 1)
+theme_override_fonts/font = SubResource("Serif")
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+text_overrun_behavior = 3
+clip_text = true
+max_lines_visible = 1
+
+[node name="Founder" type="Label" parent="Content/Menu"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+layout_mode = 0
+offset_left = 60.0
+offset_top = 266.0
+offset_right = 580.0
+offset_bottom = 296.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.922, 0.918, 0.865, 1)
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+text_overrun_behavior = 3
+clip_text = true
+max_lines_visible = 1
+
+[node name="Level" type="Label" parent="Content/Menu"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 60.0
+offset_top = 300.0
+offset_right = 580.0
+offset_bottom = 328.0
+theme_override_colors/font_color = Color(0.94, 0.777, 0.513, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+
+[node name="Weapon" type="Label" parent="Content/Menu"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+layout_mode = 0
+offset_left = 60.0
+offset_top = 332.0
+offset_right = 580.0
+offset_bottom = 362.0
+theme_override_colors/font_color = Color(0.762, 0.832, 0.838, 1)
+horizontal_alignment = 1
+text_overrun_behavior = 3
+clip_text = true
+max_lines_visible = 1
+
+[node name="Battle" type="Button" parent="Content/Menu"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 110.0
+offset_top = 390.0
+offset_right = 530.0
+offset_bottom = 454.0
+focus_neighbor_bottom = NodePath("../Gear")
+theme_type_variation = &"Primary"
+disabled = true
+text = "В подземелье"
+
+[node name="Gear" type="Button" parent="Content/Menu"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 110.0
+offset_top = 473.0
+offset_right = 311.0
+offset_bottom = 527.0
+focus_neighbor_top = NodePath("../Battle")
+focus_neighbor_right = NodePath("../Campaigns")
+focus_neighbor_bottom = NodePath("../CreateCampaign")
+disabled = true
+text = "Снаряжение"
+
+[node name="Campaigns" type="Button" parent="Content/Menu"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 329.0
+offset_top = 473.0
+offset_right = 530.0
+offset_bottom = 527.0
+focus_neighbor_top = NodePath("../Battle")
+focus_neighbor_left = NodePath("../Gear")
+focus_neighbor_bottom = NodePath("../CreateCampaign")
+disabled = true
+text = "Сохранения"
+
+[node name="CreateCampaign" type="Button" parent="Content/Menu"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 110.0
+offset_top = 545.0
+offset_right = 530.0
+offset_bottom = 591.0
+focus_neighbor_top = NodePath("../Campaigns")
+theme_override_colors/font_color = Color(0.87, 0.732, 0.51, 1)
+theme_override_font_sizes/font_size = 18
+disabled = true
+text = "Новая кампания"
+flat = true
+
+[node name="Notice" type="Label" parent="Content/Menu"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 60.0
+offset_top = 606.0
+offset_right = 580.0
+offset_bottom = 698.0
+theme_override_colors/font_color = Color(1, 0.797, 0.651, 1)
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Mute" parent="Content/Menu" instance=ExtResource("8_mute")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -216.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = 68.0
+grow_horizontal = 0
+
+[node name="Zoom" type="HBoxContainer" parent="Content/Menu"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -172.0
+offset_top = -60.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 8
+
+[node name="ZoomOut" type="Button" parent="Content/Menu/Zoom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+tooltip_text = "Отдалить двор"
+text = "−"
+
+[node name="ZoomReset" type="Button" parent="Content/Menu/Zoom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 36)
+layout_mode = 2
+tooltip_text = "Вернуть масштаб 100%"
+theme_override_font_sizes/font_size = 16
+text = "100%"
+
+[node name="ZoomIn" type="Button" parent="Content/Menu/Zoom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+tooltip_text = "Приблизить двор"
+text = "+"
+
+[node name="Equipment" parent="Content" instance=ExtResource("5_equipment")]
+visible = false
+layout_mode = 1
+
+[node name="Saves" parent="Content" instance=ExtResource("6_saves")]
+visible = false
+layout_mode = 1
+
+[node name="NewCampaign" parent="Content" instance=ExtResource("7_new")]
+visible = false
+layout_mode = 1
+
+[node name="Working" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_default_cursor_shape = 5
+
+[node name="File" type="FileDialog" parent="."]
+transient = true
+exclusive = true
+access = 2
+file_mode = 0
+filters = PackedStringArray("*.glsave ; Сохранения гильдии")
+disable_overwrite_warning = true
+
+[node name="Receipt" type="AcceptDialog" parent="."]
+title = "Сохранения"
+transient = true
+exclusive = true
+dialog_text = "Кампания экспортирована в новый файл .glsave."

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="84" viewBox="0 0 24 42">
+  <defs>
+    <linearGradient id="steel" x2="1" y2=".16">
+      <stop offset="0.000" stop-color="#131a29"/><stop offset="0.125" stop-color="#4b6278"/><stop offset="0.250" stop-color="#9bb2bf"/><stop offset="0.375" stop-color="#dfeae3"/><stop offset="0.500" stop-color="#819099"/><stop offset="0.625" stop-color="#394252"/><stop offset="0.750" stop-color="#192536"/><stop offset="0.875" stop-color="#212738"/><stop offset="1.000" stop-color="#785142"/>
+    </linearGradient>
+    <linearGradient id="gilt" x2="1" y2=".16">
+      <stop offset="0.000" stop-color="#7b401f"/><stop offset="0.167" stop-color="#d79346"/><stop offset="0.333" stop-color="#fff1b1"/><stop offset="0.500" stop-color="#d69c51"/><stop offset="0.667" stop-color="#9e5524"/><stop offset="0.833" stop-color="#492826"/><stop offset="1.000" stop-color="#d6a356"/>
+    </linearGradient>
+    <linearGradient id="giltD" x2=".2" y2="1">
+      <stop offset="0.000" stop-color="#fff6b8"/><stop offset="0.250" stop-color="#d19952"/><stop offset="0.500" stop-color="#834724"/><stop offset="0.750" stop-color="#4a2422"/><stop offset="1.000" stop-color="#bd8150"/>
+    </linearGradient>
+    <radialGradient id="bowl" cx=".24" cy=".2" r=".78">
+      <stop offset="0.000" stop-color="#fcfff1"/><stop offset="0.167" stop-color="#aec5cb"/><stop offset="0.333" stop-color="#61778b"/><stop offset="0.500" stop-color="#32445a"/><stop offset="0.667" stop-color="#1d2535"/><stop offset="0.833" stop-color="#161a26"/><stop offset="1.000" stop-color="#51373a"/>
+    </radialGradient>
+    <linearGradient id="leather" x2="0" y2="1">
+      <stop offset="0.000" stop-color="#b26f43"/><stop offset="0.333" stop-color="#7a3d26"/><stop offset="0.667" stop-color="#512226"/><stop offset="1.000" stop-color="#241620"/>
+    </linearGradient>
+  </defs>
+
+  <path fill="#111522" d="M1 10 4 4 12 1 20 4 23 11 21 18 19 34 21 38 15 41 4 39 5 35 3 19Z"/>
+  <path fill="url(#leather)" d="M4 13 20 12 18 38 7 39Z"/>
+  <path fill="url(#steel)" d="M3 12 21 12 18 32 13 36 6 33Z"/>
+  <path fill="#1e2432" d="M6 14 12 20 10 33 8 30Z"/>
+  <path fill="#60768b" d="M9 18 14 21 11 32Z"/>
+  <path fill="#101728" d="M3 13 20 10 20 17 14 23 4 19Z"/>
+  <path fill="url(#gilt)" d="M4 14 20 13 19 17 14 21 5 18Z"/>
+  <path fill="#0b101e" d="M2 9 9 4 20 8 21 14 14 19 3 16Z"/>
+  <path fill="url(#bowl)" d="M2 10 5 5 12 2 19 5 22 11 14 17 4 14Z"/>
+  <path fill="#e8ece1" d="M3 10 5 5 12 2 8 6Z"/>
+  <path fill="#8ca7b5" d="M6 13 12 8 21 11 14 10 13 16Z"/>
+  <path fill="#e6c690" d="M4 16 14 20 19 16 14 21Z"/>
+  <path fill="#c1d9e3" d="M4 20 7 21 7 31ZM13 23 17 19 13 30Z"/>
+  <path fill="#101522" d="M5 30 12 32 19 29 20 36 14 40 5 37Z"/>
+  <path fill="url(#gilt)" d="M6 32 12 34 18 31 19 35 14 38 6 36Z"/>
+  <path fill="#fff3c9" d="M6 32 12 34 14 33 12 35 6 34Z"/>
+  <circle cx="6" cy="12" r="1.6" fill="url(#giltD)"/>
+  <path fill="none" stroke="#edfcfa" stroke-width=".6" d="M9 9 13 5M6 23 8 20M15 28 17 24"/>
+</svg>

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["studio", "studio/adapter"]
 default-members = ["crates/sdk", "crates/core", "crates/profiles", "crates/local"]
 
 [workspace.package]

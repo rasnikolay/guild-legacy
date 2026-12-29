@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="ore" x2=".6" y2="1"><stop stop-color="#98dee1"/><stop offset=".23" stop-color="#559898"/><stop offset=".68" stop-color="#255564"/><stop offset="1" stop-color="#162138"/></linearGradient>
+<linearGradient id="rust" x2=".8" y2=".84"><stop stop-color="#ffebae"/><stop offset=".3" stop-color="#efac58"/><stop offset=".55" stop-color="#ae562f"/><stop offset=".84" stop-color="#712b22"/><stop offset="1" stop-color="#421f28"/></linearGradient>
+</defs>
+<path fill="#0f1822" d="M1 2L22 11L31 2L40 10L63 1L58 23L45 42L33 51L17 43L5 24Z"/>
+<path fill="url(#ore)" d="M3 5L28 17L25 40L9 25ZM60 5L37 16L38 39L55 24Z"/>
+<path fill="#243540" d="M6 11L28 23L21 23L13 19L24 36L9 24ZM58 10L38 21L53 17L39 35L54 23Z"/>
+<path fill="#a0ebde" d="M4 5L22 13L23 16L7 9L10 19ZM60 5L55 16L56 10L40 15Z"/>
+<path fill="#546779" stroke="#131926" stroke-width="2" d="M19 11L31 3L44 12L33 46Z"/>
+<path fill="#273544" d="M32 6L41 13L33 41Z"/>
+<path fill="#c5e0e7" d="M22 12L30 6L32 32L27 12ZM9 24L21 31L23 35Z"/>
+<path fill="#6ec2bd" d="M23 39L31 45L42 37L33 49Z"/>
+</svg>

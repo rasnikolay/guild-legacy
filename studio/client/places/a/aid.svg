@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="216" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="canvas" x2=".28" y2="1">
+      <stop stop-color="#fff5ce"/><stop offset=".37" stop-color="#c5b88d"/>
+      <stop offset=".7" stop-color="#988770"/><stop offset="1" stop-color="#574439"/>
+    </linearGradient>
+    <linearGradient id="wood" x2=".96" y2=".11">
+      <stop stop-color="#33252a"/><stop offset=".28" stop-color="#bf8251"/>
+      <stop offset=".55" stop-color="#8c5639"/><stop offset="1" stop-color="#41262a"/>
+    </linearGradient>
+    <linearGradient id="green" x2=".17" y2="1">
+      <stop stop-color="#8bc598"/><stop offset=".5" stop-color="#306659"/><stop offset="1" stop-color="#162c34"/>
+    </linearGradient>
+  </defs>
+  <path d="M3 92L19 79 74 77 104 89 87 101 34 106Z" fill="#141725" opacity=".58"/>
+  <g stroke="#191d26" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M21 43L68 32 91 45 93 86 55 96 17 89Z" fill="#2a2123"/>
+    <path d="M21 39L67 28 62 77 18 86Z" fill="#49332e"/>
+    <path d="M18 45L61 48 52 93 13 85Z" fill="url(#canvas)"/>
+    <path d="M80 43L94 48 98 88 81 92 87 76Z" fill="url(#canvas)"/>
+    <path d="M22 30H28V88H21ZM61 7H66V95H60ZM89 36H94V89H88Z" fill="url(#wood)"/>
+    <path d="M34 22L63 12 103 48 57 59 5 49Z" fill="url(#canvas)"/>
+    <path d="M63 12L103 48 58 57Z" fill="url(#green)"/>
+    <path d="M6 48L58 57 102 47 100 54 59 64 6 55Z" fill="url(#wood)"/>
+    <path d="M18 68L45 71 44 91 16 87Z" fill="url(#wood)"/>
+    <path d="M10 64L47 67 52 72 9 69Z" fill="#996b4d"/>
+  </g>
+  <path d="M37 24L60 16 49 24 30 48 18 46Z" fill="#faf2cb"/>
+  <path d="M52 24L43 52 48 53ZM29 55L36 68H26Z" fill="#604539"/>
+  <path d="M62 15L59 55 65 51 65 26Z" fill="#c7c089"/>
+  <path d="M7 49L57 58 103 48" stroke="#e9b474" stroke-width="2" fill="none"/>
+  <path d="M76 28L91 42 74 49 61 39Z" fill="#152931"/>
+  <path d="M75 45Q64 44 65 37Q75 37 75 45ZM75 41Q74 33 83 34Q84 41 75 41Z" fill="#bcffcb"/>
+  <path d="M75 33V47" stroke="#efffc3" stroke-width="2.5"/>
+  <path d="M23 56V60Q33 69 17 66Q14 62 19 60V56ZM36 59V62Q45 70 30 67Q29 65 33 62V59Z" fill="#83d1ba" stroke="#203433" stroke-width="2"/>
+  <path d="M15 77L44 79M15 83L44 85" stroke="#422b26" stroke-width="2"/>
+  <path d="M54 91L85 86 94 91 63 98Z" fill="#7e624e" stroke="#382426" stroke-width="2"/>
+  <path d="M67 68H81V81H67Z" fill="#573e30"/>
+  <path d="M69 70H79V78H69Z" fill="#ffb751"/>
+  <path d="M74 65V83M66 74H83" stroke="#442927" stroke-width="2"/>
+  <path d="M72 68V61M77 68V60" stroke="#bb8c52" stroke-width="1.6"/>
+</svg>

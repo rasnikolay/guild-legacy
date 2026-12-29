@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="160" viewBox="0 0 300 160">
+  <defs>
+    <linearGradient id="paper" x2=".28" y2="1">
+      <stop stop-color="#fff0bd"/><stop offset="1" stop-color="#ce9353"/>
+    </linearGradient>
+    <linearGradient id="cover" x2=".3" y2="1">
+      <stop stop-color="#477270"/><stop offset="1" stop-color="#1b3642"/>
+    </linearGradient>
+    <linearGradient id="wax" x2=".5" y2="1">
+      <stop stop-color="#dc8152"/><stop offset="1" stop-color="#842d25"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="#71877e" stroke-width="1" opacity=".58">
+    <circle cx="150" cy="80" r="73"/><circle cx="150" cy="80" r="67"/>
+    <path d="M7 80H90M210 80H293M30 74H68M232 74H270"/>
+  </g>
+  <path fill="#edc780" d="M0 80l5-3 5 3-5 3zm290 0 5-3 5 3-5 3zM150 0l4 7-4 7-4-7z"/>
+  <g transform="rotate(-12 135 85)" stroke-linejoin="round">
+    <rect x="73" y="38" width="124" height="95" rx="6" fill="#09171c" stroke="#09171c" stroke-width="4"/>
+    <rect x="73" y="33" width="124" height="95" rx="5" fill="#804927" stroke="#c38952" stroke-width="2"/>
+    <rect x="78" y="37" width="117" height="87" rx="3" fill="url(#paper)"/>
+    <path d="M79 120H195M79 117H195" stroke="#99643d"/>
+    <rect x="73" y="28" width="124" height="86" rx="4" fill="url(#cover)" stroke="#d6aa66" stroke-width="2"/>
+    <path d="M89 29V114M94 34H191V108H94Z" fill="none" stroke="#d6aa66"/>
+    <path d="M72 40H89V48H72ZM72 94H89V102H72Z" fill="#ac713e" stroke="#efc787"/>
+  </g>
+  <g transform="rotate(9 165 90)" stroke-linejoin="round">
+    <rect x="108" y="55" width="116" height="76" rx="3" fill="#09171c" opacity=".7"/>
+    <rect x="108" y="50" width="116" height="76" rx="3" fill="url(#paper)" stroke="#9e673d" stroke-width="2"/>
+    <path d="M109 124L166 75 223 124" fill="#e1ae6d" stroke="#ae7444" stroke-width="2"/>
+    <path d="M108 53L165 103 224 53" fill="#935932"/>
+    <path d="M109 51L165 99 223 51Z" fill="url(#paper)" stroke="#ffedba" stroke-width="2"/>
+    <path d="M157 92L151 139 162 131 170 142 175 91Z" fill="#913a2d" stroke="#59271f" stroke-width="2"/>
+    <circle cx="166" cy="94" r="19" fill="url(#wax)" stroke="#6b2821" stroke-width="2"/>
+    <circle cx="166" cy="93" r="14" fill="#98382b" stroke="#ed9160" stroke-width="1.5"/>
+    <path d="M166 81L169 90 177 93 169 96 166 105 163 96 155 93 163 90Z" fill="#ffdc8c"/>
+  </g>
+</svg>

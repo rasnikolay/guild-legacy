@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 22 22">
+  <defs>
+    <radialGradient id="stone" cx=".28" cy=".21" r=".72">
+      <stop stop-color="#a8bdbe"/><stop offset=".46" stop-color="#5a6e83"/>
+      <stop offset=".82" stop-color="#373b4d"/><stop offset="1" stop-color="#211f2c"/>
+    </radialGradient>
+  </defs>
+  <path fill="#101321" d="M1 6 6 2 14 0 20 4 22 11 19 17 13 22 4 19 0 13Z"/>
+  <path fill="url(#stone)" d="M2 7 6 3 14 1 19 5 21 11 18 16 13 20 5 18 1 13Z"/>
+  <path fill="#242536" d="M2 11 10 5 13 7 17 4 14 9 10 8 6 12 7 16 3 15ZM11 20 10 13 18 10 16 14Z"/>
+  <path fill="#94acb1" d="M2 9 6 4 13 2 11 4 7 6ZM6 12 10 8 13 9 10 10ZM12 14 15 11 17 11Z"/>
+  <path fill="#eff3db" d="M1 10 2 6 7 3 13 1 10 3 5 5ZM8 10 10 8 12 8Z"/>
+  <path fill="#55667a" d="M8 4 11 3 10 5ZM14 2 18 5 16 6ZM4 12 5 13 5 15Z"/>
+  <path fill="#b46b47" d="M3 16 7 17 10 15 10 18 13 20 8 19ZM18 11 19 7 20 11 17 16Z"/>
+  <path fill="#ebaf68" d="M3 15 7 16 10 15 8 17 5 17ZM18 11 19 8 19 12Z"/>
+  <path fill="#718797" d="M8 14 9 12 10 13ZM16 9 19 6 17 9ZM13 17 16 15 15 17Z"/>
+</svg>

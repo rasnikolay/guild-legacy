@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <radialGradient id="slate" cx="30%" cy="20%" r="80%">
+      <stop stop-color="#324b53"/><stop offset=".62" stop-color="#172832"/><stop offset="1" stop-color="#091119"/>
+    </radialGradient>
+    <linearGradient id="leaf" x2="0" y2="1">
+      <stop stop-color="#202f36"/><stop offset=".54" stop-color="#15252f"/><stop offset="1" stop-color="#101c25"/>
+    </linearGradient>
+    <linearGradient id="gold">
+      <stop stop-color="#916949"/><stop offset=".42" stop-color="#f8d69c"/><stop offset=".74" stop-color="#b68e59"/><stop offset="1" stop-color="#765139"/>
+    </linearGradient>
+    <linearGradient id="fray">
+      <stop stop-color="#ac8a5d" stop-opacity=".2"/><stop offset=".45" stop-color="#c1a173"/><stop offset="1" stop-color="#a5865a" stop-opacity=".2"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#17242a"/><stop offset="1" stop-color="#070f14"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#slate)"/>
+  <path d="M0 112 377 0H212L0 41Zm0 160L640 0H477L0 150Zm0 76L761 0H681L0 309ZM24 703 725 0h62L314 692Z" fill="#c6ecff" opacity=".024"/>
+  <path d="M39 88H1241M39 607H1241" stroke="#050d13" stroke-width="2"/>
+  <path d="M40 87H1240M40 606H1240" stroke="url(#fray)"/>
+  <path d="M38 87 44 84 50 87 44 90ZM1230 87l6 -3 6 3 -6 3ZM625 606l15 -4 15 4 -15 4Z" fill="#caa36c"/>
+  <g transform="translate(68 48)">
+    <path d="M-19 -15 -10 -13 0 -21 10 -13 19 -15 15 6 0 22 -15 6Z" fill="url(#shade)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M0 -15 3 -4 13 -7 5 1 8 8 0 4 -8 8 -5 1 -13 -7 -3 -4ZM-4 9 0 15 4 9 0 7Z" fill="url(#gold)"/>
+    <path d="M0 -10 1 -2 6 -3 0 2Z" fill="#fff3c9"/>
+  </g>
+  <path d="M48 113H788V591H48ZM812 113H1232V591H812Z" fill="#010809" opacity=".55"/>
+  <path d="M48 106H788V584H48ZM812 106H1232V584H812Z" fill="url(#leaf)" stroke="#967c55"/>
+  <path d="M44 145v-44h42m661 0h45v44m16 0v-44h42m340 0h46v44M44 544v44h42m661 0h45v-44m16 0v44h42m340 0h46v-44" fill="none" stroke="#8a7254"/>
+  <path d="M44 122v-21h21l-7 3H47v10Zm748 0v-21h-21l7 3h11v10Zm16 0v-21h21l-7 3h-11v10Zm428 0v-21h-21l7 3h11v10ZM44 567v21h21l-7 -3H47v-10Zm748 0v21h-21l7 -3h11v-10Zm16 0v21h21l-7 -3h-11v-10Zm428 0v21h-21l7 -3h11v-10Z" fill="#e1bd81"/>
+  <path d="M49 246H787M840 438H1204" stroke="url(#fray)"/>
+  <path d="M49 247H787M840 439H1204" stroke="#060e15"/>
+  <path d="M1013 438l9 -3 9 3 -9 3Z" fill="#cfad78"/>
+</svg>

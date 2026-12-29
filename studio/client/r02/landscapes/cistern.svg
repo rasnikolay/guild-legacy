@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="106" viewBox="0 0 196 106">
+<defs>
+ <linearGradient id="rock" x2=".35" y2="1"><stop stop-color="#899288"/><stop offset=".38" stop-color="#57575a"/><stop offset="1" stop-color="#222b37"/></linearGradient>
+ <linearGradient id="pool" x2="1" y2=".3"><stop stop-color="#182530"/><stop offset=".35" stop-color="#295361"/><stop offset=".75" stop-color="#233644"/><stop offset="1" stop-color="#121e2c"/></linearGradient>
+ <linearGradient id="rim" x2=".85" y2=".15"><stop stop-color="#637f7e"/><stop offset=".48" stop-color="#cea66a"/><stop offset="1" stop-color="#81533e"/></linearGradient>
+</defs>
+<path fill="#101827" opacity=".56" d="M0 25L95 16L144 32L121 60L189 75L157 95L56 104L0 90Z"/>
+<path fill="#172333" d="M0 19L39 6L101 12L138 29L135 49L110 62L77 74L28 70L0 56Z"/>
+<path fill="url(#rock)" d="M0 18L40 4L102 9L137 27L128 38L92 52L24 52L0 43Z"/>
+<path fill="#18202c" d="M0 24L36 11L94 15L123 28L104 41L74 49L23 45L0 38Z"/>
+<path fill="url(#pool)" d="M0 30L34 16L93 20L119 29L101 40L84 44L105 61L159 71L112 79L73 68L64 46L30 46L0 38Z"/>
+<path fill="#345461" d="M32 21L57 23L45 29L91 28L65 32L20 32ZM78 37L106 31L94 37L82 39L92 46Z"/>
+<path fill="#c6e7d8" opacity=".7" d="M4 35L33 33L17 36ZM59 19L95 22L74 23ZM68 41L94 38L78 41L82 45Z"/>
+<path fill="url(#rock)" d="M0 39L26 45L63 47L69 56L64 67L25 63L0 53ZM93 48L108 42L132 32L130 47L102 59Z"/>
+<path fill="none" stroke="#151e29" stroke-width="3" d="M29 46L26 63M49 8L50 14M93 9L89 16M118 39L119 52M58 48L55 52L59 59L54 66"/>
+<path fill="none" stroke="url(#rim)" stroke-width="3" d="M1 39L29 46L63 48L68 55M94 46L111 41L133 31M3 19L40 6L79 9"/>
+<path fill="none" stroke="#88bdb6" stroke-width="2" d="M67 46L77 64L104 73M81 47L98 64L132 71M112 77L137 76"/>
+<path fill="#1e3038" d="M21 68L31 64L43 66L56 79L44 88L18 82ZM139 48L149 40L173 42L181 54L154 61Z"/>
+<path fill="url(#rock)" d="M21 68L34 63L46 67L51 75L33 76ZM139 48L149 39L173 42L162 48L148 51Z"/>
+<path fill="#96a493" d="M22 68L35 63L43 66L32 66ZM140 48L149 40L168 42L150 43Z"/>
+</svg>

@@ -1,0 +1,20 @@
+[package]
+name = "guild-systems"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.test]
+debug = 0
+
+[profile.release]
+overflow-checks = true

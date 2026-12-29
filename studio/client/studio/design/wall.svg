@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="180" height="180" viewBox="-32 -32 64 64">
+<defs>
+<linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fffad4"/><stop offset=".26" stop-color="#d6a553"/><stop offset=".48" stop-color="#875432"/><stop offset=".65" stop-color="#ffe7a4"/><stop offset="1" stop-color="#a56c38"/></linearGradient>
+<path id="shield" d="M0 -24Q10 -17 22 -17L19 4Q17 18 0 27Q-17 18 -19 4L-22 -17Q-10 -17 0 -24Z"/>
+<linearGradient id="gem" x2=".15" y2="1"><stop stop-color="#fff"/><stop offset=".35" stop-color="#fff0d1"/><stop offset="1" stop-color="#fff0d1" stop-opacity=".48"/></linearGradient>
+</defs>
+<use xlink:href="#shield" fill="url(#gold)"/><use xlink:href="#shield" transform="scale(.82)" fill="#112735"/><path fill="url(#gem)" d="M0 -16L4 -1L15 2L4 5L0 19L-4 5L-15 2L-4 -1Z"/><path fill="#fff0d1" d="M-14 -9L-4 -14L-7 -5L-12 -2ZM14 -9L4 -14L7 -5L12 -2Z"/>
+</svg>
