@@ -5,6 +5,8 @@ extends Control
 const ItemUI := preload("item_ui.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://r02/gear/art.gd")
+const GearMenu := preload("gear_menu.gd")
+var _dialog := StyleBoxFlat.new()
 var sheet := Panel.new()
 var heading := Label.new()
 var scroll := ScrollContainer.new()
@@ -19,6 +21,7 @@ var _window_size: Vector2i
 var _zoom: float
 var _invalid := false
 var _moving := false
+var _resizing := false
 var _prefix := ""
 var _typed_at := 0
 
@@ -28,14 +31,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	add_child(sheet)
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("0d222e")
-	frame.border_color = Art.GOLD
-	frame.set_border_width_all(1)
-	frame.set_corner_radius_all(8)
-	frame.corner_radius_top_left = 36
-	frame.corner_radius_bottom_right = 36
-	sheet.add_theme_stylebox_override("panel",frame)
+	_dialog.bg_color = Color("0d222e")
+	_dialog.border_color = Art.GOLD
+	_dialog.set_border_width_all(1)
+	_dialog.set_corner_radius_all(8)
+	_dialog.corner_radius_top_left = 36
+	_dialog.corner_radius_bottom_right = 36
+	sheet.add_theme_stylebox_override("panel",_dialog)
+	visibility_changed.connect(_mark_source)
 	sheet.add_child(heading)
 	heading.position = Vector2(26,18)
 	UI.label(heading,"title")
@@ -53,7 +56,13 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("01070ce0"))
+	if not source is GearMenu.Field:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("01070ce0"))
+
+
+func _mark_source() -> void:
+	if source is GearMenu.Opener:
+		source.expanded = is_visible_in_tree()
 
 
 func _open(anchor: Button, title: String, extent: Vector2, accept: Callable, reject: Callable) -> void:
@@ -71,11 +80,28 @@ func _open(anchor: Button, title: String, extent: Vector2, accept: Callable, rej
 	_reset_press()
 	_prefix = ""
 	heading.text = title
-	sheet.size = extent
-	sheet.position = (size - extent) / 2
-	scroll.size = extent - Vector2(48,94)
+	var dropdown := source is GearMenu.Field
+	heading.visible = not dropdown
+	sheet.accessibility_name = title if dropdown else ""
+	list.add_theme_constant_override("separation",0 if dropdown else 7)
+	if dropdown:
+		ItemUI.Design.frame_panel(sheet,14)
+		scroll.theme = ItemUI.Design.theme_for()
+		# При смене списка минимум прошлого содержимого может ещё
+		# учитывать полосу прокрутки. Размер задаёт текущее меню.
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	else:
+		sheet.material = null
+		sheet.add_theme_stylebox_override("panel",_dialog)
+		sheet.size = extent
+		sheet.position = (size - extent) / 2
+		scroll.theme = null
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.position = Vector2(24,70)
+		scroll.size = extent - Vector2(48,94)
 	scroll.scroll_vertical = 0
 	show()
+	queue_redraw()
 
 
 func _button(parent: Control, title: String, index: int, primary := false) -> Button:
@@ -136,6 +162,13 @@ func show_fit() -> void:
 func choose(anchor: Button, title: String, values: Array, current: int, action: Callable) -> void:
 	_open(anchor,title,Vector2(402,mini(610,94+56*values.size())),action,Callable())
 	for i in values.size():
+		if anchor is GearMenu.Field:
+			var option := GearMenu.Option.new(anchor.kind,i,values[i],i == current)
+			list.add_child(option)
+			option.pressed.connect(finish.bind(i))
+			buttons.append(option)
+			if i == 0: list.add_child(GearMenu.separator())
+			continue
 		var button := _button(list,("  ✓   " if i == current else "       ")+values[i],i)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.clip_text = true
@@ -145,6 +178,8 @@ func choose(anchor: Button, title: String, values: Array, current: int, action: 
 		button.accessibility_name = values[i] + (" · выбрано" if i == current else "")
 		if i == current:
 			button.add_theme_color_override("font_color",Art.GOLD)
+	if anchor is GearMenu.Field:
+		reposition()
 	buttons[current].grab_focus()
 	_reveal.call_deferred()
 
@@ -164,7 +199,7 @@ func _reveal() -> void:
 
 func _scrolled(top: float) -> void:
 	if _press != null: _invalid = true
-	if _moving or not is_visible_in_tree() or buttons.is_empty() or buttons[0].get_parent() != list: return
+	if _moving or _resizing or not is_visible_in_tree() or buttons.is_empty() or buttons[0].get_parent() != list: return
 	var owner := get_viewport().gui_get_focus_owner()
 	if not owner is Button or owner not in buttons: return
 	# Колесо и полоса прокрутки могут убрать текущий пункт за край.
@@ -221,7 +256,19 @@ func _reset_press() -> void:
 func reposition() -> void:
 	# Пока мышь нажата, уехавшая строка не становится новым выбором.
 	if _press != null: _invalid = true
+	if source is GearMenu.Field:
+		# При уменьшении высоты строк полоса меняет предел раньше,
+		# чем VBox разложит новые строки. Сохраняем фокус до раскладки.
+		_resizing = true
+		GearMenu.arrange(source,sheet,scroll,buttons)
+		_positioned.call_deferred()
+		return
 	sheet.position = (size - sheet.size) / 2
+
+
+func _positioned() -> void:
+	_resizing = false
+	_reveal()
 
 
 func _at(point: Vector2) -> Button:

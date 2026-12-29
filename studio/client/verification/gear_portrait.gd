@@ -4,6 +4,7 @@ extends "res://verification/wardrobe.gd"
 # берём из отдельного снимка двора, как при обычном входе в снаряжение.
 const Residents := preload("res://places/a/residents.gd")
 const Portrait := preload("res://r02/progress/portrait.gd")
+const GearMenu := preload("res://r02/gear/gear_menu.gd")
 var yard := Residents.new()
 var development := Portrait.new(true,false,true)
 
@@ -69,7 +70,8 @@ func _long_names() -> bool:
 	var picker: Button = gear.heroes
 	if not _check(gear._catalog.held == id and long_name in card.tooltip_text
 			and long_name in gear._rows[0].accessibility_name and long_name in picker.accessibility_name
-			and picker.text.begins_with("№5") and picker.text.ends_with("▾")
+			and picker.text.begins_with("№5") and picker is GearMenu.Opener and "▾" not in picker.text
+			and picker.get_theme_stylebox("normal").get_margin(SIDE_RIGHT) >= GearMenu.Opener.RIGHT
 			and _visible(gear._equip) and _visible(picker),
 			"Длинные имена должны сохраняться в описании, номер и кнопки должны оставаться видны"): return false
 	if not _tap(picker): return false

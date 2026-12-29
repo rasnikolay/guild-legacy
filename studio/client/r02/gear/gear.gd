@@ -3,9 +3,10 @@ extends Control
 const Faces := preload("res://actors/portraits/portraits.gd")
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
+const GearMenu := preload("gear_menu.gd")
 const Nav := preload("res://studio/navigation.gd")
 # Используем тот же подтверждённый снимок, что и выбор героя.
-class GearPicker extends ItemUI.Action:
+class GearPicker extends GearMenu.Opener:
 
 	var portrait_data := {}
 	var selected := -1
@@ -35,7 +36,7 @@ class GearPicker extends ItemUI.Action:
 	func fit_caption() -> void:
 		if selected < 0: return
 		var hero: Dictionary = portrait_data.heroes[selected]
-		var suffix := " · ур. %s ▾" % hero.level
+		var suffix := " · ур. %s" % hero.level
 		var caption := Portrait.display_name(hero,portrait_data.heroes)
 		var room := size.x - get_theme_stylebox("normal").get_minimum_size().x
 		if icon != null: room -= get_theme_constant("icon_max_width")+4
@@ -113,7 +114,7 @@ var _layout := preload("res://r02/gear/layout.gd").new()
 const Choice := preload("res://r02/gear/choice.gd")
 var _choice := Choice.new()
 var _fitting := Choice.new()
-var _fit_menu: Button
+var _fit_menu := GearMenu.Opener.new()
 var _party: Array[Button] = []
 var _rings: Array[Button] = []
 var _inventory_tab: Button
@@ -122,11 +123,11 @@ var _from_grid := false
 # На широком экране стартовый фокус принадлежит первой вещи. Сам по себе
 # он не означает, что при сужении окна человек уже листал сумку.
 var _browsing := false
-var _filter: Button
-var _quality: Button
-var _sort: Button
+var _filter := GearMenu.Field.new("filter")
+var _quality := GearMenu.Field.new("quality")
+var _sort := GearMenu.Field.new("sort")
 var _reset: Button
-var _goal: Button
+var _goal := GearMenu.Opener.new()
 var _fit: Button
 var _others: Button
 var _undo: Button
@@ -170,6 +171,7 @@ func _ready() -> void:
 	heroes.hide()
 	heroes.expand_icon = true
 	ItemUI.style(heroes,"normal")
+	heroes.reserve_arrow()
 	heroes.clip_text = true
 	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heroes.add_theme_font_size_override("font_size",17)
@@ -190,17 +192,21 @@ func _ready() -> void:
 		_rings.append(_action(Board.SLOTS[12+i],Rect2(),_choose_ring.bind(12+i)))
 	_inventory_tab = _action("Сумка",Rect2(),_show_inventory.bind(true))
 	_compare_tab = _action("Сравнение",Rect2(),_show_inventory.bind(false))
-	_filter = _action("",Rect2(),_menu.bind("filter"))
-	_quality = _action("",Rect2(),_menu.bind("quality"))
-	_sort = _action("",Rect2(),_menu.bind("sort"))
+	for field: GearMenu.Field in [_filter,_quality,_sort]:
+		_setup(field,Rect2(),_menu.bind(field.kind))
 	_reset = _action("Сбросить",Rect2(),_reset_filters)
 	_reset.accessibility_name = "Сбросить фильтры"
 	_reset.tooltip_text = "Сбросить фильтры, сохранив сортировку"
 	ItemUI.style(_reset,"plain")
 	_reset.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
-	_fit_menu = _action("Подбор ▾",Rect2(),_open_fitting)
+	_setup(_fit_menu,Rect2(),_open_fitting)
+	_setup(_goal,Rect2(),_menu.bind("goal"))
+	for opener: GearMenu.Opener in [_fit_menu,_goal]:
+		opener.set_meta("guild_role","secondary")
+		ItemUI.style(opener,"normal")
+		opener.reserve_arrow()
+	_fit_menu.text = "Подбор"
 	_fit_menu.accessibility_name = "Подбор снаряжения"
-	_goal = _action("",Rect2(),_menu.bind("goal"))
 	_fit = _action("Герою",Rect2(),_fit_preview.bind(false),true)
 	_others = _action("Остальным",Rect2(),_fit_preview.bind(true))
 	_others.tooltip_text = "Только свободные участники строя по очереди, кроме выбранного героя"
@@ -893,18 +899,15 @@ func _controls() -> void:
 	_hold.disabled = busy or not _stock
 	_hold.text = "Отпустить" if not _catalog.held.is_empty() else "Удержать"
 	_hold.tooltip_text = "Выбрано №" + _catalog.held if not _catalog.held.is_empty() else "Оставить сравнение при наведении на другие вещи"
-	_filter.text = Stock.FILTERS[_catalog.filter] + " ▾"
-	_quality.text = Stock.QUALITIES[_catalog.quality] + " ▾"
-	_sort.text = ("Новые" if not _board.narrow and _catalog.sort == 0 else Stock.SORTS[_catalog.sort]) + " ▾"
+	_filter.present(Stock.FILTERS[_catalog.filter],_catalog.filter != 0)
+	_quality.present(Stock.QUALITIES[_catalog.quality],_catalog.quality != 0)
+	_sort.present(Stock.SORTS[_catalog.sort],false)
 	_filter.accessibility_name = "Фильтр вещей · " + Stock.FILTERS[_catalog.filter]
 	_quality.accessibility_name = "Редкость · " + Stock.QUALITIES[_catalog.quality]
 	_sort.accessibility_name = "Сортировка · " + Stock.SORTS[_catalog.sort]
-	ItemUI.style(_filter,"selected" if _catalog.filter else "normal")
-	ItemUI.style(_quality,"selected" if _catalog.quality else "normal")
-	_goal.text = Stock.GOALS[_catalog.goal] + " ▾"
+	_goal.text = Stock.GOALS[_catalog.goal]
 	for button in [_filter,_quality,_sort]:
 		button.disabled = busy or not _catalog.full
-		button.tooltip_text = button.accessibility_name
 	_reset.disabled = busy or not _catalog.full or not _catalog.filtered()
 	_goal.disabled = busy
 	_fit.disabled = busy or unavailable or _fit_key.is_empty() or not _origin.is_empty()
