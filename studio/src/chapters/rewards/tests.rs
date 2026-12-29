@@ -117,3 +117,27 @@ fn нехватка_номеров_на_три_вещи_не_должна_час
     assert!(state.earn_road(stage).is_err());
     assert_eq!(state, before);
 }
+
+#[test]
+fn замена_находок_должна_сохранить_срабатывания_строк_первой_главы() {
+    // Контроль до замены, кампании 1–8, по двадцать повторов каждого рубежа.
+    for (n, expected) in [
+        (10, [19, 51, 30]),
+        (20, [31, 40, 32]),
+        (30, [16, 58, 28]),
+        (40, [31, 45, 35]),
+    ] {
+        let stage = Stage::new(n).unwrap();
+        let counts = table(stage).map(|row| {
+            (1..=8)
+                .map(|id| {
+                    let campaign = NonZeroU128::new(id).unwrap();
+                    (2..=21)
+                        .filter(|&win| row.awarded(campaign, stage, win))
+                        .count()
+                })
+                .sum::<usize>()
+        });
+        assert_eq!(counts, expected);
+    }
+}

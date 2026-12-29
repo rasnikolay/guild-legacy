@@ -36,6 +36,35 @@ impl Stage {
     }
 }
 
+// Только третья строка. Условия и база принадлежат описанию вещи с момента
+// выдачи. Номер экземпляра, счётчик побед и порядок просмотра их не меняют.
+fn repeat_find(stage: Stage, fallback: ItemSpec) -> ItemSpec {
+    use ItemDef::*;
+    use Property::{Group, Shield};
+    use Quality::{Blue, Green};
+
+    let (def, base, quality, property) = match stage.number() {
+        10 => (Gloves, 2, Green, None),
+        20 => (Blade, 7, Green, Some(Group(3))),
+        30 => (Blade, 8, Blue, Some(Shield(4))),
+        40 => (Amulet, 3, Blue, None),
+        50 => (Blade, 8, Blue, Some(Group(3))),
+        60 => (Bracers, 3, Blue, None),
+        70 => (Shoulders, 3, Blue, None),
+        80 => (Brooch, 3, Blue, None),
+        // К концу III все места можно заполнить одними повторами глав.
+        90 => (Chest, 4, Green, None),
+        100 => (Boots, 4, Green, None),
+        _ => return fallback,
+    };
+    ItemSpec {
+        def,
+        base,
+        quality,
+        property,
+    }
+}
+
 fn table(stage: Stage) -> [Drop; 3] {
     use ItemDef::*;
     use Property::{Group, Shield};
@@ -89,7 +118,7 @@ fn table(stage: Stage) -> [Drop; 3] {
         },
         Drop {
             line: Line::Other,
-            spec: side(other),
+            spec: repeat_find(stage, side(other)),
             first_pct: 0,
             repeat_pct: 20,
         },
