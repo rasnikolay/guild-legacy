@@ -1343,7 +1343,7 @@ impl Session {
     pub(super) fn decline_bonus(&mut self, id: u64) -> Result<Value, String> {
         let mut next = self.live.snapshot(&self.state)?;
         super::orders::finish_bonus(&mut next, id, false)?;
-        next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+        next.finish_batch().map_err(explain)?;
         self.persist(next)?;
         self.live.fleet.remove(id);
         self.report(id)

@@ -395,7 +395,13 @@ fn незакрытый_бонус_не_должен_исчезнуть_без_�
         room(&mut s);
     }
     // Условный контракт. Содержимое читает только адаптер.
-    s.trails.company.contracts.insert(attempt, vec![1]);
+    s.trails.company.contracts.insert(
+        attempt,
+        guild_systems::campaign::company::Contract {
+            bytes: vec![1],
+            may_continue: true,
+        },
+    );
     s.trails.company.bonuses.insert(
         attempt,
         Bonus {

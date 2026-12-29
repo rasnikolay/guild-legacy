@@ -21,14 +21,17 @@ fn get(s: &State, n: u64) -> Result<Option<Contract>, &'static str> {
         .company
         .contracts
         .get(&n)
-        .map(|b| serde_json::from_slice(b).map_err(|_| BAD))
+        .map(|b| serde_json::from_slice(&b.bytes).map_err(|_| BAD))
         .transpose()
 }
 fn put(s: &mut State, n: u64, c: Contract) -> Result<(), &'static str> {
-    s.trails
-        .company
-        .contracts
-        .insert(n, serde_json::to_vec(&c).map_err(|_| BAD)?);
+    s.trails.company.contracts.insert(
+        n,
+        guild_systems::campaign::company::Contract {
+            bytes: serde_json::to_vec(&c).map_err(|_| BAD)?,
+            may_continue: c.original == Order::Blueprint,
+        },
+    );
     Ok(())
 }
 fn capacity(s: &State) -> Result<(), &'static str> {
@@ -56,6 +59,8 @@ pub(crate) fn begin(s: &mut State, original: Order) -> Result<(), &'static str> 
             failed: false,
         },
     )?;
+    s.check_remaining_writes()
+        .map_err(|_| "Не хватает номеров для записи результата.")?;
     capacity(s)
 }
 pub(crate) fn choice(s: &State, n: u64) -> Result<Option<Order>, &'static str> {

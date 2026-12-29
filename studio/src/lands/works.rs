@@ -212,14 +212,7 @@ impl State {
         let mut lands = self.trails.lands;
         lands.advance(now);
         let stock = lands.stock().unwrap_or_default();
-        let writable = self.revision.checked_add(1).is_some_and(|r| {
-            self.run_ids().into_iter().all(|id| {
-                self.context(id)
-                    .and_then(|c| c.point.remaining_writes())
-                    .and_then(|n| r.checked_add(n))
-                    .is_some()
-            })
-        });
+        let writable = self.can_write_beside_runs();
         std::array::from_fn(|i| {
             let plan = &PLANS[i];
             let work = lands.works[i];

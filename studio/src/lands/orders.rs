@@ -208,14 +208,7 @@ impl State {
         lands.advance(now);
         let stock = lands.stock().unwrap_or_default();
         // На границе счётчика сохраняем место на завершение активных походов.
-        let can_write = self.revision.checked_add(1).is_some_and(|revision| {
-            self.run_ids().into_iter().all(|id| {
-                self.context(id)
-                    .and_then(|c| c.point.remaining_writes())
-                    .and_then(|n| revision.checked_add(n))
-                    .is_some()
-            })
-        });
+        let can_write = self.can_write_beside_runs();
         std::array::from_fn(|index| {
             let recipe = &RECIPES[index];
             let deficit = recipe.deficit(stock);

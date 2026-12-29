@@ -193,15 +193,7 @@ fn выдача_перед_добавкой_должна_пережить_чте
 #[test]
 fn добавка_не_должна_повторить_опыт_владение_вещь_и_рекорд() {
     let s = pending();
-    let n = s.last.unwrap().attempt;
-    let mut live = Live::restore(&s).unwrap();
-    let sample = add(recruited(), 1, "mining", false);
-    let mut row = results(&sample).pending.pop().unwrap();
-    row.room = 4;
-    row.run_id = n;
-    row.checkpoint = live.fleet.get(n).unwrap().checkpoint();
-    live.pending.push(row);
-    let next = copy(&live.settle(&s).unwrap());
+    let next = finish_extra(&s);
     assert_eq!(next.inventory, s.inventory);
     assert_eq!(next.treasury, s.treasury);
     assert_eq!(next.skills, s.skills);
@@ -415,4 +407,58 @@ fn лишний_номер_в_полном_составе_не_должен_чи
     s.trails.company.bonuses.clear();
     saved[0][4].as_array_mut().unwrap().push(json!("1"));
     assert!(crate::bonus::restore(&mut s, serde_json::from_value(saved).unwrap()).is_err());
+}
+
+fn finish_extra(s: &State) -> State {
+    let n = s.last.unwrap().attempt;
+    let mut live = Live::restore(s).unwrap();
+    let sample = add(recruited(), 1, "mining", false);
+    let mut row = results(&sample).pending.pop().unwrap();
+    row.room = 4;
+    row.run_id = n;
+    row.checkpoint = live.fleet.get(n).unwrap().checkpoint();
+    live.pending.push(row);
+
+    copy(&live.settle(s).unwrap())
+}
+
+#[test]
+fn заказ_должен_оставить_место_для_дополнительной_записи() {
+    let mut s = recruited();
+    s.revision = u64::MAX - 4;
+    let mut next = route(s, 4, false);
+    assert!(orders::begin(&mut next, Order::Blueprint).is_err());
+}
+
+fn decline(s: &State) -> Result<State, String> {
+    let dir = tempfile::tempdir().unwrap();
+    let library = crate::library::Library::open(dir.path()).unwrap();
+    library.insert_next("next-1", s).unwrap();
+    library.select("next-1").unwrap();
+    let mut session = Session::open(dir.path()).unwrap();
+    session.decline_bonus(*s.trails.company.bonuses.keys().next().unwrap())?;
+    Ok(Session::open(dir.path()).unwrap().state)
+}
+
+#[test]
+fn пяти_ревизий_должно_хватить_на_завершение_или_отказ() {
+    let mut s = recruited();
+    s.revision = u64::MAX - 5;
+    let s = cleared(add(s, 1, "blueprint", false));
+    assert_eq!(s.revision, u64::MAX - 1);
+    for end in [decline(&s).unwrap(), finish_extra(&s)] {
+        assert_eq!(end.revision, u64::MAX);
+        assert!(end.trails.company.bonuses.is_empty());
+        assert_eq!(end.treasury, s.treasury);
+    }
+}
+
+#[test]
+fn отказ_не_должен_забирать_ревизию_другой_группы() {
+    let mut s = pending();
+    s.revision = u64::MAX - 4;
+    assert!(s.apply(s.revision, assignment(&s, 2)).is_err());
+    let mut old = assign(pending(), 2);
+    old.revision = u64::MAX - 3;
+    assert!(decline(&copy(&old)).is_err());
 }

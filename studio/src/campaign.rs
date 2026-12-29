@@ -723,16 +723,28 @@ impl State {
         self.finish_batch()
     }
 
-    pub(crate) fn check_remaining_writes(&self) -> Result<(), Error> {
+    pub fn check_remaining_writes(&self) -> Result<(), Error> {
         self.check_remaining_at(self.revision)
     }
+    pub(crate) fn can_write_beside_runs(&self) -> bool {
+        self.revision
+            .checked_add(1)
+            .is_some_and(|revision| self.check_remaining_at(revision).is_ok())
+    }
     fn check_remaining_at(&self, mut revision: u64) -> Result<(), Error> {
+        let c = &self.trails.company;
+        revision = revision
+            .checked_add(c.bonuses.len() as u64)
+            .ok_or(Error::Overflow)?;
         // Каждая группа может закончить зал в отдельный момент.
         // Совместная запись экономит ревизии, но её нельзя обещать при старте.
         for id in self.run_ids() {
             let point = self.context(id).ok_or(Error::StaleResult)?.point;
             let remaining = point.remaining_writes().ok_or(Error::StaleResult)?;
-            revision = revision.checked_add(remaining).ok_or(Error::Overflow)?;
+            let extra = c.contracts.get(&id).is_some_and(|order| order.may_continue);
+            revision = revision
+                .checked_add(remaining + u64::from(extra))
+                .ok_or(Error::Overflow)?;
         }
         Ok(())
     }

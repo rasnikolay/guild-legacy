@@ -35,6 +35,14 @@ pub struct Bonus {
     pub tick: u64,
     pub stamp: Vec<u8>,
 }
+/// Адаптер восстанавливает требование к резерву из прежней записи.
+/// Для кампании внутренние поля заказа остаются непрозрачными.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Contract {
+    pub bytes: Vec<u8>,
+    pub may_continue: bool,
+}
+
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
     pub storage_hold: bool,
@@ -42,7 +50,7 @@ pub struct Company {
     pub bonuses: BTreeMap<u64, Bonus>,
     // Версионные этапы принадлежат адаптеру. Кампания управляет сроком
     // хранения по номеру попытки и не зависит от устройства боевой арены.
-    pub contracts: BTreeMap<u64, Vec<u8>>,
+    pub contracts: BTreeMap<u64, Contract>,
     pub focus: Option<crate::skills::focus::Research>,
     pub tracking: Option<Vec<u8>>,
     pub workshop: crate::forge::workshop::Workshop,
