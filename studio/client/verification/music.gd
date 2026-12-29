@@ -1,6 +1,8 @@
 extends SceneTree
 
-# В изолированном снимке клиента: godot --headless --audio-driver Dummy -s verification/music.gd
+# В изолированном снимке клиента выполнить с --fixed-fps 60 и без него:
+# godot --headless --audio-driver Dummy -s verification/music.gd
+# Dummy, положение Vorbis и finished идут по реальным часам в обоих режимах.
 const Ambience := preload("res://features/ambience/ambience.gd")
 const Mixer := preload("res://features/sound/mixer.gd")
 const Queue := preload("res://features/ambience/music_queue.gd")
@@ -17,6 +19,13 @@ func _initialize() -> void:
 func _require(ok: bool, message: String) -> void:
 	if not ok:
 		failures.append(message)
+
+
+func _until(condition: Callable, timeout_ms: int) -> void:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while not condition.call() and Time.get_ticks_msec() < deadline:
+		OS.delay_msec(2)
+		await process_frame
 
 
 func _yard() -> void:
@@ -112,7 +121,7 @@ func _levels() -> void:
 	var speed := Engine.time_scale
 	Engine.time_scale = 4.0
 	var start := Time.get_ticks_msec()
-	await create_timer(0.45, true, false, true).timeout
+	await _until(func(): return Time.get_ticks_msec() - start >= 450, 1000)
 	Engine.time_scale = speed
 	var elapsed := (Time.get_ticks_msec() - start) / 1000.0
 	_require(absf(track.get_playback_position() - 15.0 - elapsed) < 0.3,
@@ -144,6 +153,25 @@ func _levels() -> void:
 	sound.set_place("silent")
 
 
+func _repeat_pause() -> void:
+	sound.set_place("home")
+	sound.set_place("dungeon")
+	music._advance(2.0)
+	var inactive := music._previous
+	var current := music._current
+	var playback := current.get_stream_playback()
+	for i in 2:
+		sound.set_paused(true)
+		sound.set_muted(true)
+		sound.set_paused(false)
+		_require(not inactive.has_stream_playback() and not inactive.stream_paused,
+			"Повторная пауза не должна затрагивать свободный канал")
+		sound.set_muted(false)
+		_require(not inactive.playing and inactive.stream == null and current.playing and current.get_stream_playback() == playback,
+			"Возобновиться должна только текущая запись")
+	sound.set_place("silent")
+
+
 func _endings() -> void:
 	sound.set_place("home")
 	var first := music._current
@@ -151,10 +179,12 @@ func _endings() -> void:
 	var alternatives := not music._queue._bag.is_empty()
 	first.finished.connect(func(): finished_count += 1, CONNECT_ONE_SHOT)
 	first.seek(first.stream.get_length() - 0.8)
-	await create_timer(0.4).timeout
+	await _until(func(): return first == music._previous and music._blend > 0.25, 1000)
 	_require(first == music._previous and music._current.playing and first.playing, "Следующая запись должна вступить до конца текущей")
-	await create_timer(0.8).timeout
+	var next_playback := music._current.get_stream_playback()
+	await _until(func(): return finished_count == 1 and music._blend == 1.0, 1500)
 	_require(finished_count == 1 and first.stream == null and music._current.playing
+		and music._current.get_stream_playback() == next_playback
 		and (not alternatives or music._current.stream.resource_path != path),
 		"Завершение хвоста не должно переключить очередь второй раз")
 	# Пропущен кадр у конца записи. Плеер по-прежнему присылает finished.
@@ -162,9 +192,37 @@ func _endings() -> void:
 	var current := music._current
 	current.seek(current.stream.get_length() - 0.16)
 	var playback := current.get_stream_playback()
-	await create_timer(0.55).timeout
+	await _until(func(): return current.playing and current.get_stream_playback() != playback, 1200)
 	_require(current.playing and current.get_stream_playback() != playback and music._previous.stream == null,
 		"После пропуска перехода finished должен продолжить очередь")
+	sound.set_place("silent")
+
+
+func _detach() -> void:
+	sound.set_place("home")
+	sound.set_place("dungeon")
+	music._advance(0.45)
+	var first: WeakRef = weakref(music._previous.get_stream_playback())
+	var second: WeakRef = weakref(music._current.get_stream_playback())
+	sound.set_muted(true)
+	root.remove_child(sound)
+	for layer in [music._current, music._previous]:
+		_require(not layer.has_stream_playback() and layer.stream == null,
+			"Снятая сцена должна отпустить обе записи даже на паузе")
+	root.add_child(sound)
+	sound.set_muted(false)
+	_require(not music.is_processing() and not music._current.playing and not music._previous.playing,
+		"Возвращение сцены в дерево не должно запустить прежнюю очередь")
+	sound.set_place("home")
+	sound._process(0.7)
+	var last: WeakRef = weakref(music._current.get_stream_playback())
+	var bed: WeakRef = weakref(sound._home.get_stream_playback())
+	_require(music._current.playing and not music._previous.playing, "Новый вход должен запустить одну запись")
+	sound.set_place("silent")
+	sound.queue_free()
+	var released := func(): return first.get_ref() == null and second.get_ref() == null and last.get_ref() == null and bed.get_ref() == null
+	await _until(released, 2000)
+	_require(released.call(), "После смены сцены и остановки микшер должен освободить все потоки")
 
 
 func _run() -> void:
@@ -178,10 +236,9 @@ func _run() -> void:
 	_places()
 	_transitions()
 	await _levels()
+	_repeat_pause()
 	await _endings()
-	sound.set_place("silent")
-	sound.queue_free()
-	await create_timer(0.5).timeout
+	await _detach()
 	if failures.is_empty():
 		print("GL_STUDIO_MUSIC_OK")
 		quit(0)

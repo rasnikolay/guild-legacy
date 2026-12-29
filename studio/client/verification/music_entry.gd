@@ -2,6 +2,18 @@ extends "res://verification/desktop_click.gd"
 
 # Тот же новый каталог с .gl-test, что у desktop_entry. Только Dummy.
 var sound: Node
+var _playbacks := {}
+
+
+func _remember_playbacks() -> void:
+	for player in [sound._music._current, sound._music._previous, sound._home, sound._rain, sound._dungeon, sound._detail]:
+		if player.has_stream_playback():
+			var playback: AudioStreamPlayback = player.get_stream_playback()
+			_playbacks[playback.get_instance_id()] = weakref(playback)
+
+
+func _released() -> bool:
+	return _playbacks.values().all(func(ref): return ref.get_ref() == null)
 
 
 func _place(theme: String, background := "home") -> bool:
@@ -35,9 +47,14 @@ func _chapter(home: Control, page: Control) -> bool:
 	if not _place("chapter_02"): return false
 	_key(KEY_HOME)
 	if not _place("chapter_01"): return false
-	# Дать закончиться переходу после быстрого переключения.
-	await create_timer(2.0).timeout
+	# Переход идёт по реальным часам, даже с --fixed-fps.
+	var until := Time.get_ticks_msec() + 2500
+	while sound._music._blend < 1.0 and Time.get_ticks_msec() < until:
+		OS.delay_msec(2)
+		await process_frame
 	var track = sound._music._current
+	if not _check(track.playing and sound._music._blend == 1.0 and not sound._music._previous.has_stream_playback(),
+			"после смены кампании и навигации должна остаться одна запись"): return false
 	var playing = track.get_stream_playback()
 	if not _check(playing != null and track.theme == "chapter_01", "должна начаться выбранная запись"): return false
 	_click(page.labels.get_node("Lessons"))
@@ -65,6 +82,7 @@ func _run() -> void:
 	# В headless у узла сцены отключено даже создание потока. Шины остаются заглушены.
 	sound._silent_scene = false
 	sound.set_muted(false)
+	process_frame.connect(_remember_playbacks)
 	if not _place("home") or not _menu(home) or not await _lands(home): return
 	if not await _prepare(home, page) or not await _chapter(home, page): return
 	_key(KEY_ESCAPE)
@@ -75,8 +93,15 @@ func _run() -> void:
 	if not await _page("fight") or not _place("chapter_01", "dungeon"): return
 	_key(KEY_ESCAPE)
 	if not await _page("home") or not _place("home"): return
+	process_frame.disconnect(_remember_playbacks)
+	_remember_playbacks()
 	sound.set_place("silent")
 	game.queue_free()
-	await create_timer(0.5).timeout
+	var until := Time.get_ticks_msec() + 2000
+	while (is_instance_valid(game) or not _released()) and Time.get_ticks_msec() < until:
+		OS.delay_msec(2)
+		await process_frame
+	if not _check(not is_instance_valid(game) and not _playbacks.is_empty() and _released(),
+			"при выходе сцена и все её звуковые потоки должны освободиться"): return
 	print("GL_MUSIC_ENTRY_OK")
 	quit()

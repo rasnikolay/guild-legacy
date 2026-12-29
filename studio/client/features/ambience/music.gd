@@ -70,6 +70,9 @@ func _start(seconds := FADE_SECONDS) -> void:
 
 
 func _finished(layer: Layer) -> void:
+	# Завершение старого потока не должно прерывать уже занятый канал.
+	if layer.theme.is_empty() or layer.has_stream_playback():
+		return
 	var gain := layer.volume_linear
 	layer.release_track()
 	if _muted or _target == "silent":
@@ -88,6 +91,8 @@ func _process(_delta: float) -> void:
 
 
 func _advance(delta: float) -> void:
+	if _muted or _target == "silent":
+		return
 	var gain := move_toward(_gain, PAUSE_GAIN if _paused else 1.0, delta * 4.0)
 	var changing := _blend < 1.0
 	if changing:

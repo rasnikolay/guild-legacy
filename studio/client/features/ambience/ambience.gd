@@ -39,6 +39,12 @@ func _ready() -> void:
 	_switch_background()
 
 
+func _exit_tree() -> void:
+	# При снятии сцены Godot ставит плееры на паузу. Старая сцена
+	# не должна удерживать дорожки или возобновлять их при возврате в дерево.
+	set_place("silent")
+
+
 func set_place(place: String) -> void:
 	if place == "dungeon":
 		place = "dungeon_01"
@@ -88,7 +94,7 @@ func set_paused(value: bool) -> void:
 		_music.set_paused(value)
 		if _paused:
 			_detail.stop()
-		set_process(not _muted)
+		set_process(not _muted and _place != "silent")
 
 
 func step() -> void:
@@ -108,7 +114,7 @@ func equipped(sharpened := false) -> void:
 
 
 func _switch_background() -> void:
-	if not _detail.is_inside_tree():
+	if not _detail.is_inside_tree() and _place != "silent":
 		return
 	_music.play_place(_theme, _muted)
 	_detail.stop()
