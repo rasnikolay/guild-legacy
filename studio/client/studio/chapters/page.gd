@@ -902,10 +902,14 @@ func _open(which: String,source := "",focus := "") -> void:
 		modal.seal(focus,list.get_children() if list else [],_party_focus if restored else -1)
 		if list:
 			var scroll := list.get_parent() as ScrollContainer
-			scroll.set_deferred("scroll_vertical",_party_scroll if restored else 0)
+			# До раскладки координаты кнопки ещё не учитывают прокрутку.
+			# Восстанавливаем одно смещение сразу в координатах списка.
+			var offset := _party_scroll if restored else 0
 			var selected_button := get_viewport().gui_get_focus_owner()
-			if selected_button and list.is_ancestor_of(selected_button):
-				scroll.ensure_control_visible.call_deferred(selected_button)
+			if selected_button and selected_button.get_parent()==list:
+				var row := selected_button.get_rect()
+				offset=clampi(offset,ceili(row.end.y-scroll.size.y),floori(row.position.y))
+			scroll.set_deferred("scroll_vertical",offset)
 
 func _training() -> void:
 	var p := modal.sheet

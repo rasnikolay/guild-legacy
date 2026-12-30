@@ -60,18 +60,21 @@ func _center() -> void:
 
 func seal(target := "", rows: Array = [], previous := -1) -> void:
 	focusables.clear()
-	for b in sheet.get_children():
-		if b is Button and not b.disabled and b.visible:
-			focusables.append(b)
-	for b in rows:
-		if b is Button and not b.disabled and b.visible:
-			focusables.append(b)
-	Nav.link([focusables])
+	# После смены занятости прежний индекс может указывать на чужую строку.
+	# У отключённого действия сначала ищем соседа в текущем порядке кнопок.
+	var buttons := sheet.get_children() as Array
+	buttons.append_array(rows)
 	var next: Control
-	for b in focusables:
-		if str(b.name)==target:
-			next=b
-			break
+	var fallback: Control
+	for b in buttons:
+		if not b is Button: continue
+		if not b.disabled and b.visible:
+			focusables.append(b)
+			if str(b.name)==target: next=b
+		elif str(b.name)==target and focusables.size()>1:
+			fallback=focusables.back()
+	Nav.link([focusables])
+	if not next: next=fallback
 	if not next and previous>0:
 		next=focusables[mini(previous,focusables.size()-1)]
 	if next not in focusables:
