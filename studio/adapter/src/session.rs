@@ -42,6 +42,12 @@ const STALE: &str = "Экран изменился. Откройте дейст�
 const DEMO: &[u8] = include_bytes!("../tests/fixtures/equipped-v3.json");
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 
+enum WriteKind {
+    Regular,
+    FarmBatch,
+    PaidRecall,
+}
+
 fn surplus_scope(
     scope_key: Option<String>,
     ids: Option<Vec<String>>,
@@ -1250,6 +1256,9 @@ impl Session {
         reply["home"]["storage_hold"] = self.live.storage_hold.into();
         if let Some(reason) = self.live.farm_hold {
             reply["home"]["farm_hold"] = true.into();
+            if let Some(until) = self.recall_deadline() {
+                reply["home"]["farm_recall_before_ms"] = until.into();
+            }
             reply["home"]["farm_hold_reason"] = match reason {
                 chapters::farms::Hold::Space => "space",
                 chapters::farms::Hold::ItemIds => "item_ids",
@@ -1500,16 +1509,16 @@ impl Session {
         self.persist(next)
     }
     fn persist_checkpoint(&mut self, next: State) -> Result<bool, String> {
-        self.persist_inner(next, self.live.resumed_attempt, false)
+        self.persist_inner(next, self.live.resumed_attempt, WriteKind::Regular)
     }
     fn persist(&mut self, next: State) -> Result<bool, String> {
-        self.persist_inner(next, None, false)
+        self.persist_inner(next, None, WriteKind::Regular)
     }
     fn persist_inner(
         &mut self,
         mut next: State,
         resumed: Option<u64>,
-        farm: bool,
+        kind: WriteKind,
     ) -> Result<bool, String> {
         self.profiles.check_compatibility(&self.state, &next)?;
         // selected получен из проверенного каталога. Версии пройденных
@@ -1524,14 +1533,28 @@ impl Session {
         }
         // Фоновый бой не расходует резерв, из которого ещё нужно
         // сохранить итоги походов. Учитываем также личный прогресс.
-        if !farm && !self.live.storage_hold {
-            chapters::farms::check_space(&self.state, &next, legacy)?;
-        }
-        if farm && storage::tight(&next)? {
-            self.live.farm_hold = Some(chapters::farms::Hold::Space);
-            return Ok(false);
-        }
         let source = self.profiles.version.ok_or(STALE)?;
+        match kind {
+            WriteKind::Regular if !self.live.storage_hold => {
+                chapters::farms::check_space(&self.state, &next, legacy)?;
+            }
+            WriteKind::FarmBatch if storage::tight(&next)? => {
+                self.live.farm_hold = Some(chapters::farms::Hold::Space);
+                return Ok(false);
+            }
+            WriteKind::PaidRecall => {
+                // Проверяем окончательный размер после обновления журнала.
+                // Основание сверяется ещё раз под блокировкой в commit_with_hold.
+                let before = wire::encode(&self.state)?;
+                if crate::store::version_of(&before) != source {
+                    return Err(STALE.into());
+                }
+                if wire::encode(&next)?.len() > before.len() {
+                    return Err(crate::store::NO_SPACE.into());
+                }
+            }
+            _ => {}
+        }
         match self.store.commit_with_hold(
             &self.state,
             &next,

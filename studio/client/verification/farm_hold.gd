@@ -37,5 +37,17 @@ func _run() -> void:
 		if not stop.disabled or ("номеров" in timer.text)!=ids or ("номеров" in message)!=ids or ("сумке" in message)==ids:
 			quit(1)
 			return
+	page.home.forge=false
+	page.home.farm_hold_reason="space"
+	var now:=floori(Time.get_unix_time_from_system()*1000.0)
+	var dispatch:=Dispatch.new()
+	for until in [now+60000,now]:
+		page.home.farm_recall_before_ms=until
+		dispatch._clock=-1
+		dispatch.tick(page)
+		var message:=dispatch.hold_note(page.home)
+		if stop.disabled!=(until==now) or ("отзыве" in message)!=(until>now) or ("экспорт" in message)!=(until==now):
+			quit(1)
+			return
 	print("GL_FARM_HOLD_OK")
 	quit(0)

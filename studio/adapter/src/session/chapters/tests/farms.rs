@@ -440,3 +440,114 @@ fn изменение_профиля_не_должно_занять_резерв
     stop(&mut game, 1);
     assert!(game.state.trails.chapters.farms.is_empty());
 }
+
+fn overdue(periods: u64) -> (State, u64) {
+    use guild_systems::chapters::FARM_INTERVAL_MS;
+    let now = super::super::farms::clock_ms().unwrap();
+    let mut s = ready();
+    super::super::farms::start(
+        &mut s,
+        Stage::new(1).unwrap(),
+        [Some(FOUNDER), None, None, None, None],
+        now - periods * FARM_INTERVAL_MS,
+    )
+    .unwrap();
+    (s, now)
+}
+
+#[test]
+fn прежний_долг_должен_погаситься_при_отзыве_без_роста_записи() {
+    for (periods, margin) in [(1, 1024), (12, 2048)] {
+        let (mut s, now) = overdue(periods);
+        let (_control, mut normal) = open(&s);
+        assert!(normal.settle_farms(now).unwrap());
+        assert_eq!(normal.state.trails.chapters.farms[0].attempts, periods);
+        stop(&mut normal, 1);
+        let mut expected = normal.state.clone();
+        fill_with_margin(&mut s, margin);
+        expected.inventory = s.inventory.clone();
+        expected.revision = s.revision + 1;
+        let size = crate::wire::encode(&s).unwrap().len();
+        let wanted = crate::wire::encode(&expected).unwrap().len();
+        assert!(wanted <= size);
+        let (dir, mut game) = open(&s);
+        assert!(!game.settle_farms(now).unwrap());
+        let until = game.request(json!({"op":"chapters"}))["home"]["farm_recall_before_ms"]
+            .as_u64()
+            .unwrap();
+        assert_eq!(
+            until,
+            now + (13 - periods) * guild_systems::chapters::FARM_INTERVAL_MS
+        );
+        let reply = send(&mut game, json!({"kind":"stop_farm","hero":1}));
+        assert_eq!(reply["ok"], true);
+        assert!(game.state == expected);
+        assert!(game.store.backup().unwrap().unwrap() == s);
+        let mut opened = Session::open(dir.path()).unwrap();
+        assert!(opened.state == expected);
+        assert!(!opened.settle_farms(now).unwrap());
+    }
+}
+
+#[test]
+fn прежний_долг_сверх_порции_не_должен_списываться_частично() {
+    let (mut s, now) = overdue(13);
+    fill_to_limit(&mut s);
+    let (dir, mut game) = open(&s);
+    assert!(!game.settle_farms(now).unwrap());
+    assert_eq!(game.recall_deadline(), Some(now));
+    assert_eq!(
+        send(&mut game, json!({"kind":"stop_farm","hero":1}))["ok"],
+        false
+    );
+    check_held(&s, &game, dir.path());
+}
+
+fn check_held(s: &State, game: &Session, root: &std::path::Path) {
+    assert!(&game.state == s);
+    let restored = Session::open(root).unwrap();
+    assert!(&restored.state == s);
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("held.glstudio");
+    crate::transfer::export_new(&path, &restored.state).unwrap();
+    assert!(&crate::transfer::preview(&path).unwrap().0 == s);
+}
+
+#[test]
+fn прежний_долг_с_ростом_итога_должен_сохраниться_для_экспорта() {
+    let mut s = ready();
+    let stage = Stage::new(10).unwrap();
+    s.earn_road(stage).unwrap();
+    let now = super::super::farms::clock_ms().unwrap();
+    super::super::farms::start(
+        &mut s,
+        stage,
+        [Some(FOUNDER), None, None, None, None],
+        now - 4 * guild_systems::chapters::FARM_INTERVAL_MS,
+    )
+    .unwrap();
+    fill_to_limit(&mut s);
+    let (dir, mut game) = open(&s);
+    assert!(!game.settle_farms(now).unwrap());
+    assert!(game.recall_deadline().unwrap() > now);
+    let answer = send(&mut game, json!({"kind":"stop_farm","hero":1}));
+    assert_eq!(answer["ok"], false);
+    assert_eq!(answer["error"], crate::store::NO_SPACE);
+    check_held(&s, &game, dir.path());
+}
+
+#[test]
+fn прежний_долг_не_должен_перезаписать_сменившееся_основание() {
+    let (mut s, now) = overdue(1);
+    fill_to_limit(&mut s);
+    let (dir, mut game) = open(&s);
+    assert!(!game.settle_farms(now).unwrap());
+    let mut other = s.clone();
+    other.finish_batch().unwrap();
+    game.store.commit(&s, &other).unwrap();
+    assert_eq!(
+        send(&mut game, json!({"kind":"stop_farm","hero":1}))["ok"],
+        false
+    );
+    assert!(Session::open(dir.path()).unwrap().state == other);
+}
