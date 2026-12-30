@@ -558,8 +558,13 @@ impl Issue {
     }
 }
 
-// В v8 первые четыре бита сохраняют прежние значения заточки и отметок.
+// В прежних файлах для уровня есть только два младших бита. Расширить
+// шкалу в этом писателе нельзя: +4 прочитается как закрепление уровня 0.
+const LEVEL_MASK: u8 = 3;
+const PINNED: u8 = 4;
+const REFORGED: u8 = 8;
 const SECOND_RING: u8 = 16;
+const _: () = assert!(guild_systems::inventory::MAX_LEVEL <= LEVEL_MASK);
 
 impl From<&Item> for SavedItem {
     fn from(item: &Item) -> Self {
@@ -575,8 +580,8 @@ impl From<&Item> for SavedItem {
         Self::Ranked(
             issued.into(),
             item.level()
-                + 4 * u8::from(item.pinned())
-                + 8 * u8::from(item.reforged())
+                + PINNED * u8::from(item.pinned())
+                + REFORGED * u8::from(item.reforged())
                 + SECOND_RING * u8::from(item.slot() == Slot::Ring2),
         )
     }
@@ -603,9 +608,9 @@ impl SavedItem {
             Self::Ranked(issue, code @ 0..=31) => {
                 let item = Item::restore_with_reforge(
                     issue.restore()?,
-                    code % 4,
-                    code & 4 != 0,
-                    code & 8 != 0,
+                    code & LEVEL_MASK,
+                    code & PINNED != 0,
+                    code & REFORGED != 0,
                 );
                 if code & SECOND_RING != 0 {
                     item.and_then(|i| i.at_slot(Slot::Ring2))
