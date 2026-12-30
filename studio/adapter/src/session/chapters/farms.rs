@@ -125,13 +125,37 @@ fn due(s: &State, now_ms: u64) -> Option<usize> {
         .map(|(index, _)| index)
 }
 
-fn settle_batch(mut next: State, now_ms: u64) -> Result<State, String> {
+fn pay_due(next: &mut State, now_ms: u64) -> Result<(), String> {
     for _ in 0..BATCH {
-        let Some(index) = due(&next, now_ms) else {
+        let Some(index) = due(next, now_ms) else {
             break;
         };
-        tick(&mut next, index, now_ms)?;
+        tick(next, index, now_ms)?;
     }
+    Ok(())
+}
+
+// В старом заполненном профиле обычная выплата могла не оставить резерв.
+// При явном отзыве единственного назначения место займёт меньший итог.
+// Пока остаётся хотя бы один срок, stop отклоняет весь черновик.
+pub(super) fn recall(
+    session: &Session,
+    next: &mut State,
+    hero: HeroId,
+    at_ms: u64,
+) -> Result<bool, String> {
+    let paying = session.recall_deadline().is_some_and(|until| at_ms < until)
+        && matches!(next.trails.chapters.farms.as_slice(), [f] if f.slots.contains(&Some(hero)))
+        && due(next, at_ms).is_some();
+    if paying {
+        pay_due(next, at_ms)?;
+    }
+    stop(next, hero, at_ms)?;
+    Ok(paying)
+}
+
+fn settle_batch(mut next: State, now_ms: u64) -> Result<State, String> {
+    pay_due(&mut next, now_ms)?;
     next.finish_road_change().map_err(super::super::explain)?;
     Ok(next)
 }
@@ -187,6 +211,25 @@ pub(in crate::session) fn check_space(
 }
 
 impl Session {
+    // До этой границы все наступившие сроки ещё помещаются в одну порцию.
+    // Это только право запросить расчёт. Размер проверяется перед записью.
+    pub(in crate::session) fn recall_deadline(&self) -> Option<u64> {
+        let s = &self.state;
+        let [farm] = s.trails.chapters.farms.as_slice() else {
+            return None;
+        };
+        if self.live.farm_hold != Some(Hold::Space)
+            || self.live.storage_hold
+            || s.treasury.progress().forge_unlocked()
+            || !s.run_ids().is_empty()
+            || !s.trails.company.bonuses.is_empty()
+        {
+            return None;
+        }
+        farm.next_at_ms
+            .checked_add(BATCH as u64 * guild_systems::chapters::FARM_INTERVAL_MS)
+    }
+
     pub(in crate::session) fn settle_farms(&mut self, now_ms: u64) -> Result<bool, String> {
         if self.live.farm_hold.is_some()
             || self.live.storage_hold
@@ -202,6 +245,6 @@ impl Session {
             }
             result => result?,
         };
-        self.persist_inner(next, None, true)
+        self.persist_inner(next, None, super::super::WriteKind::FarmBatch)
     }
 }

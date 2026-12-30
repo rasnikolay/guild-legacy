@@ -426,3 +426,157 @@ fn один_снимок_должен_различать_отряд_и_кара�
 
 mod orders;
 mod works;
+
+// Проверяем отдельно разрешение на действие с вещью и примерку выбранному герою.
+fn funded_stock() -> State {
+    use guild_systems::treasury::{Amount, Treasury};
+    let mut s = initial();
+    s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+    for _ in 0..3 {
+        s = s
+            .apply(
+                s.revision,
+                Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 30,
+                },
+            )
+            .unwrap()
+            .unwrap();
+    }
+    s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 4 }, s.treasury.wins());
+    s.trails.company.workshop.alloy = 2;
+    s.apply(
+        s.revision,
+        Command::Company(Change::Join(companion("2").unwrap())),
+    )
+    .unwrap()
+    .unwrap()
+}
+
+fn inspect_item(game: &mut Session, page: &str, hero: &str, owner: &str) -> (Value, Value) {
+    let shown = game.request(json!({"op":"select_hero","id":hero,"page":page}));
+    assert_eq!(shown["ok"], true);
+    let view = &shown["view"];
+    let item = if page == "gear" && !owner.is_empty() {
+        &view["slots"][0]["worn"]
+    } else {
+        view["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| page == "gear" || row["owner_id"] == owner)
+            .unwrap()
+    };
+    let offer = game.request(json!({"op":"forge","key":item["key"]}));
+    assert_eq!(offer["ok"], true);
+    (item.clone(), offer["view"].clone())
+}
+
+fn stock_states() -> [State; 3] {
+    let base = funded_stock();
+    let owner = companion("2").unwrap();
+    let now = away::now().unwrap();
+    let active = base
+        .apply_land(base.revision, now, Action::Assign(3, owner))
+        .unwrap()
+        .unwrap();
+    let back = active
+        .apply_land(active.revision, now, Action::Recall(3))
+        .unwrap()
+        .unwrap();
+    [base, active, back]
+}
+
+#[test]
+fn цены_должны_сохранить_свои_условия_при_смене_занятости_владельца() {
+    use guild_systems::inventory::Slot;
+    let [base, active, back] = stock_states();
+    let owner = companion("2").unwrap();
+    let worn = base
+        .inventory
+        .equipped(owner)
+        .unwrap()
+        .get(Slot::Blade)
+        .unwrap()
+        .id();
+    for s in [&base, &active, &back] {
+        let locks = s.locks().unwrap();
+        for (page, hero) in [("gear", "2"), ("bag", "2"), ("bag", "1")] {
+            let (_dir, mut game) = open(s);
+            let (item, v) = inspect_item(&mut game, page, hero, "2");
+            assert_eq!(item["id"], worn.get().to_string());
+            let item_free = locks.guard(&s.inventory, None, &[worn]).is_ok();
+            let owner_free = locks.guard(&s.inventory, Some(owner), &[worn]).is_ok();
+            assert_eq!(
+                item["can_forge"],
+                if page == "gear" {
+                    owner_free
+                } else {
+                    item_free
+                }
+            );
+            assert_eq!(v["sharpen"]["allowed"], item_free);
+            assert_eq!(v["alloy_sharpen"]["allowed"], owner_free);
+            assert_eq!(v["sharpen"]["resources"][0][2], "3");
+            assert_eq!(v["sharpen"]["resources"][1][2], "2");
+            if owner_free {
+                assert_eq!(v["alloy_sharpen"]["metal"], 1);
+                assert_eq!(v["alloy_sharpen"]["alloy_cost"], 1);
+            }
+            assert!(item.get("can_forge_from_stock").is_none());
+            assert!(game.store.read().unwrap().as_ref() == Some(s));
+        }
+    }
+}
+
+#[test]
+fn занятый_выбор_не_должен_скрывать_цену_свободной_вещи() {
+    for s in &stock_states() {
+        let stock = s.last.unwrap().reward.unwrap().id;
+        let locks = s.locks().unwrap();
+        for (page, hero) in [("gear", "1"), ("bag", "1"), ("gear", "2"), ("bag", "2")] {
+            let (_dir, mut game) = open(s);
+            let (row, v) = inspect_item(&mut game, page, hero, "");
+            assert_eq!(row["id"], stock.get().to_string());
+            assert_eq!(row["can_forge"], true);
+            if hero == "2" && locks.busy_reason(companion(hero).unwrap()).is_some() {
+                assert_eq!(row["can_equip"], false);
+                assert_eq!(row["can_forge_from_stock"], true);
+            }
+            assert_eq!(v["sharpen"]["allowed"], true);
+            assert_eq!(v["alloy_sharpen"]["allowed"], true);
+            assert_eq!(v["sharpen"]["resources"][1][2], "2");
+            assert_eq!(v["alloy_sharpen"]["metal"], 1);
+            assert_eq!(game.store.read().unwrap().as_ref(), Some(s));
+        }
+    }
+}
+
+#[test]
+fn смена_занятости_между_предложением_и_оплатой_должна_отменить_старый_ключ() {
+    for special in [false, true] {
+        let (dir, mut first) = open(&funded_stock());
+        let (_, v) = inspect_item(&mut first, "bag", "1", "2");
+        let key = if special {
+            let preview =
+                first.request(json!({"op":"reforge_preview","key":v["alloy_sharpen"]["key"]}));
+            preview["view"]["reforge_offer"]["key"].clone()
+        } else {
+            v["sharpen"]["token"].clone()
+        };
+        assert!(key.is_string());
+        let mut second = Session::open(dir.path()).unwrap();
+        let data = panel(&mut second);
+        send(
+            &mut second,
+            &data,
+            json!({"action":"assign","index":3,"id":"2"}),
+        );
+        let confirm = json!({"op":"confirm","key":key});
+        assert_eq!(first.request(confirm.clone())["ok"], false);
+        assert_eq!(first.request(confirm)["ok"], false);
+        assert!(first.store.read().unwrap().as_ref() == Some(&second.state));
+    }
+}

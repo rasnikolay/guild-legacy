@@ -44,13 +44,25 @@ static func complete_area(index: int, maps: Dictionary = Panorama.Maps.MAPS) -> 
 		return false
 	if not maps.has(index):
 		return index<Trail.STOPS.size() and Trail.STOPS[index].size()==10
+	if not maps[index] is Dictionary: return false
 	var map: Dictionary=maps[index]
 	if not map.get("path") is String or not ResourceLoader.exists(map.path,"Texture2D"): return false
-	if not map.get("pixels") is Vector2 or map.pixels.x<=0 or map.pixels.y<=0: return false
-	if map.get("stops",[]).size()!=10 or map.get("edges",[]).size()!=2: return false
-	var knots: Array=map.get("knots",[])
+	if not map.get("pixels") is Vector2 or not map.pixels.is_finite() or map.pixels.x<=0 or map.pixels.y<=0: return false
+	if not map.get("stops") is Array or map.stops.size()!=10 or not map.get("knots") is Array: return false
+	for knot in map.knots:
+		if not knot is Vector2 or not knot.is_finite(): return false
+	var previous := -1
 	for stop in map.stops:
-		if not stop is int or stop<0 or stop>=knots.size() or not knots[stop] is Vector2: return false
+		if not stop is int or stop<=previous or stop>=map.knots.size(): return false
+		previous=stop
+	if not map.get("edges") is Array or map.edges.size()!=2: return false
+	for axis in map.edges:
+		if not axis is Array: return false
+		for pair in axis:
+			if not pair is Array or pair.size()!=2: return false
+			for i in pair:
+				if not i is int or i<0 or i>=map.stops.size(): return false
+			if pair[0]==pair[1]: return false
 	return true
 
 

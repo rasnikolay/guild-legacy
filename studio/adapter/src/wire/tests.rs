@@ -282,6 +282,28 @@ fn envelope() -> Envelope {
 }
 
 #[test]
+fn прежняя_запись_должна_различать_уровень_и_закрепление_без_пересчёта() {
+    let inv = Inventory::new(FOUNDER);
+    let issued = inv.items().next().unwrap().issued();
+    assert_eq!(issued.spec.quality, Quality::Gray);
+    for code in 0..=7 {
+        let saved = SavedItem::Ranked(issued.into(), code);
+        let bytes = serde_json::to_vec(&saved).unwrap();
+        let item = serde_json::from_slice::<SavedItem>(&bytes)
+            .unwrap()
+            .restore()
+            .unwrap();
+        assert_eq!((item.level(), item.pinned()), (code % 4, code >= 4));
+        assert_eq!(serde_json::to_vec(&SavedItem::from(&item)).unwrap(), bytes);
+        if item.level() < 3 {
+            let next = item.sharpened().unwrap();
+            assert_eq!(next.level(), item.level() + 1);
+            assert_eq!(next.pinned(), item.pinned());
+        }
+    }
+}
+
+#[test]
 fn кодировщик_не_должен_увеличивать_запись_при_снятии_закрепления() {
     let mut s = v3(won());
     let id = s.last.unwrap().reward.unwrap().id;

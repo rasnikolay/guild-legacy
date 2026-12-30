@@ -28,7 +28,11 @@ struct Parties {
 }
 
 // Только профиль текущих версий. Новая шкала требует своего писателя.
-const FILE_END: u16 = 200;
+const FILE_LENGTH: u8 = 40;
+const FILE_CHAPTERS: u8 = 5;
+const FILE_END: u16 = FILE_LENGTH as u16 * FILE_CHAPTERS as u16;
+// Даже при прежнем общем числе строк другой размер раздела изменит адрес победы.
+const _: () = assert!(guild_systems::chapters::LENGTH == FILE_LENGTH);
 const _: () = assert!(guild_systems::chapters::END <= FILE_END);
 fn saved_stage(n: u16) -> Result<Stage, &'static str> {
     if n > FILE_END {
@@ -124,6 +128,9 @@ impl Saved {
         })
     }
     pub fn restore(self) -> Result<Road, &'static str> {
+        if self.0 > FILE_CHAPTERS || self.1.len() > usize::from(FILE_END) {
+            return Err(INVALID);
+        }
         let mut road = Road {
             entered: self.0,
             wins: self.1,
@@ -217,6 +224,51 @@ mod tests {
         s.trails.chapters.farms.clear();
         s.finish_road_change().unwrap();
         assert_eq!(decode(&encode(&s).unwrap()).unwrap(), s);
+    }
+
+    #[test]
+    fn запись_должна_восстановить_номер_и_адрес_занятой_строки() {
+        let bytes = include_bytes!("../../tests/fixtures/route.json");
+        for n in [1, 40, 41, 200] {
+            let mut s = decode(bytes).unwrap();
+            let slots = [Some(FOUNDER), None, None, None, None];
+            let stage = saved_stage(n).unwrap();
+            s.trails
+                .chapters
+                .farms
+                .push(Farm::new(stage, slots, 100_000).unwrap());
+            s.finish_road_change().unwrap();
+            let prior = encode(&s).unwrap();
+            let restored = decode(&prior).unwrap();
+            let read = restored.trails.chapters.farms[0].stage;
+            assert_eq!(read.number(), n);
+            assert_eq!(read.index(), usize::from(n - 1));
+            assert_eq!(encode(&restored).unwrap(), prior);
+        }
+    }
+
+    #[test]
+    fn прежняя_запись_не_должна_принимать_лишний_номер_ни_в_одном_источнике() {
+        let s = joined();
+        let data = &s.trails.chapters;
+        let saved = || Saved::capture(data).unwrap();
+        let mut extra = saved();
+        extra.1.resize(201, 1);
+        assert!(extra.restore().is_err());
+        let mut extra = saved();
+        extra.5.away.push((201, vec![2], 1));
+        assert!(extra.restore().is_err());
+        let mut s = joined();
+        let slots = [Some(FOUNDER), None, None, None, None];
+        s.trails
+            .chapters
+            .farms
+            .push(Farm::new(Stage::new(1).unwrap(), slots, 100_000).unwrap());
+        s.finish_road_change().unwrap();
+        let mut envelope: Envelope = serde_json::from_slice(&encode(&s).unwrap()).unwrap();
+        envelope.body.chapters.as_mut().unwrap().5.farms[0].stage = 201;
+        envelope.checksum = envelope.body.checksum().unwrap();
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap()).is_err());
     }
 
     #[test]

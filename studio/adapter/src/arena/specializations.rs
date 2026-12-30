@@ -50,9 +50,7 @@ impl Plan {
             }
         }
         self.specializations = Some(slots);
-        if self.rules_version != SUPPORT_RULES {
-            self.rules_version = SPECIALIZATION_RULES;
-        }
+        self.rules_version = specialized_version(self.rules_version == SUPPORT_RULES);
         Ok(self)
     }
 

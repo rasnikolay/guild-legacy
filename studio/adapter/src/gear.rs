@@ -3,6 +3,7 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     collections::{Bonus, Part},
     inventory::{Equipment, Item, ItemDef, Property, Quality, Slot, Source},
+    roster::company::Locks,
     stats::{Change, Stats, stats},
 };
 use serde_json::{Value, json};
@@ -126,7 +127,46 @@ pub(crate) fn color(quality: Quality) -> &'static str {
     }
 }
 
-pub(crate) fn lock_card(row: &mut Value) {
+pub(crate) enum CardPlace {
+    Stock,
+    Personal,
+    WornInBag,
+    Release,
+}
+
+pub(crate) fn reserved(locks: &Locks, item: &Item) -> bool {
+    locks.busy().items.contains(&item.id())
+}
+
+// Запрет примерки относится к выбранному герою. У свободной вещи
+// нет владельца, обе цены для неё проверяются снова при открытии.
+pub(crate) fn apply_locks(
+    row: &mut Value,
+    item: &Item,
+    locks: &Locks,
+    busy: Option<&str>,
+    place: CardPlace,
+) {
+    if reserved(locks, item) {
+        lock_card(row);
+        return;
+    }
+    let Some(reason) = busy else {
+        return;
+    };
+    row["can_equip"] = false.into();
+    match place {
+        CardPlace::Release => return,
+        CardPlace::Stock => row["can_forge_from_stock"] = row["can_forge"].clone(),
+        // Личная карточка учитывает занятость владельца. В общей описи
+        // прежнее разрешение зависит от брони самой вещи.
+        CardPlace::Personal => lock_card(row),
+        CardPlace::WornInBag => {}
+    }
+    row["busy_reason"] = reason.into();
+}
+
+fn lock_card(row: &mut Value) {
     for field in ["can_pin", "can_forge", "can_unequip", "can_equip"] {
         row[field] = false.into();
     }

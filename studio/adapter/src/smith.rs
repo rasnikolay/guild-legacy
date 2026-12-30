@@ -109,7 +109,7 @@ pub(crate) fn prepare_forge(
     } else {
         "Надето"
     };
-    let locked = s.locks().ok()?.busy().items.contains(&id);
+    let locked = crate::gear::reserved(&s.locks().ok()?, item);
     let reason_busy = if locked {
         "Вещь используется в походе."
     } else {

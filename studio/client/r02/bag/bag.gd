@@ -1215,7 +1215,7 @@ func _show_estimate(row: Dictionary) -> void:
 	if _held or not _offer.is_empty() or _prices.is_empty():
 		return
 	var reason := str(row.get("sharpen_blocked", ""))
-	if not str(row.get("busy_reason", "")).is_empty():
+	if not str(row.get("busy_reason", "")).is_empty() and row.get("can_forge_from_stock",false) != true:
 		reason = row.busy_reason
 	elif row.rank == _prices.get("limit"):
 		reason = "Заточка %s · достигнут предел" % row.rank

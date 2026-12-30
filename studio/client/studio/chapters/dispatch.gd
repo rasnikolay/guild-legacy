@@ -95,9 +95,18 @@ func stale(people: Array) -> bool:
 		if old.id!=current.id or old.busy!=current.busy or old.warning!=current.warning: return true
 	return false
 
+func _paid_recall(home: Dictionary, now: int) -> bool:
+	return home.get("farm_hold",false) and home.get("farm_hold_reason","")=="space" \
+		and home.get("farms",[]).size()==1 and int(home.get("farm_recall_before_ms",0))>now
+
+
 func hold_note(home: Dictionary) -> String:
 	if home.get("farm_hold_reason","") == "item_ids":
 		return "Не хватает свободных номеров вещей. Срок сохранён."
+	if _paid_recall(home,floori(Time.get_unix_time_from_system()*1000.0)):
+		return "При отзыве проверим, поместится ли весь расчёт."
+	if home.get("forge")==false:
+		return "Сроки сохранены. Доступен экспорт кампании."
 	return "Освободите место в сумке, чтобы продолжить фарм."
 
 
@@ -163,9 +172,10 @@ func tick(page: Control) -> void:
 		if not timer: continue
 		var stop: Button=page.modal.sheet.get_node("List/Rows/Stop"+str(int(f.hero)))
 		var ms:=int(f.next_at_ms)-now
-		# Пока отряд рассчитывает полные минуты, отзыв потерял бы остаток.
-		if ms<=0 and stop.has_focus(): page.modal.x_button.grab_focus()
-		UI.path_access(stop,ms>0)
+		# Только сеанс может предложить расчёт всех сроков вместе с отзывом.
+		var recover:=ms<=0 and _paid_recall(page.home,now)
+		if ms<=0 and not recover and stop.has_focus(): page.modal.x_button.grab_focus()
+		UI.path_access(stop,ms>0 or recover)
 		if page.home.get("farm_hold",false):
 			timer.text="Пауза · Нет номеров" if page.home.get("farm_hold_reason","")=="item_ids" else "Пауза · Не хватает места"
 		elif ms<=0:

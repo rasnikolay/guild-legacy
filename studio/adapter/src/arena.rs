@@ -138,6 +138,14 @@ struct Combat {
     tactical: bool,
 }
 
+pub(crate) fn specialized_version(support: bool) -> u8 {
+    if support {
+        SUPPORT_RULES
+    } else {
+        SPECIALIZATION_RULES
+    }
+}
+
 pub(crate) fn tactical_version(version: u8) -> bool {
     matches!(
         version,

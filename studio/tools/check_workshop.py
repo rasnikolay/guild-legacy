@@ -1,6 +1,8 @@
 """Сборка испытательной библиотеки и выборочные проверки сцен без запуска кампании."""
 
 import argparse
+import hashlib
+import tomllib
 import json
 import os
 from pathlib import Path
@@ -100,6 +102,65 @@ def build_native(*, studio=False):
     return artifact
 
 
+def fingerprint(files):
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+
+
+def native_inputs(root):
+    """Имена и содержимое локальных входов, в том числе перенесённых bind_basis."""
+    adapter = root / "adapter"
+    manifest = tomllib.loads((adapter / "Cargo.toml").read_text(encoding="utf-8"))
+    packages = {"adapter": adapter}
+    for name, spec in manifest["dependencies"].items():
+        if isinstance(spec, dict) and "path" in spec:
+            packages[name] = (adapter / spec["path"]).resolve()
+    files = {}
+    for name, folder in packages.items():
+        for pattern in ("Cargo.toml", "Cargo.lock", "build.rs", "src/**/*", "README.md",
+                        "tests/fixtures/**/*", ".cargo/config*", "rust-toolchain*"):
+            for path in folder.glob(pattern):
+                if path.is_file():
+                    files[name + "/" + path.relative_to(folder).as_posix()] = digest(path)
+        # Параметры базовых пакетов наследуются от рабочего пространства.
+        if folder.parent.name == "crates":
+            for entry in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
+                path = folder.parent.parent / entry
+                if path.is_file():
+                    files[name + "/workspace/" + entry] = digest(path)
+    return fingerprint(files)
+
+
+def remember(client, artifact, inputs):
+    record = dict(machine=artifact.target, profile=artifact.profile,
+                  features=sorted(artifact.features), library=artifact.digest,
+                  native=inputs, client=fingerprint(artifact.inputs))
+    folder = client / ".godot"
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        path = Path(temp) / "workshop.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        os.replace(path, folder / "workshop.json")
+
+
+def reuse_status(root, client, binary=None):
+    # Диагностика локального повтора, не свидетельство сборки этой ревизии.
+    try:
+        saved = json.loads((client / ".godot/workshop.json").read_text(encoding="utf-8"))
+        path = client / "native/bin" / (binary or library_name())
+        if not isinstance(saved, dict) or path.is_symlink():
+            return "UNVERIFIED"
+        if (saved.get("machine") != platform.machine() or saved.get("profile") != "debug"
+                or saved.get("features") != ["default", "engine", "prototypes"]
+                or saved.get("library") != digest(path)):
+            return "LIBRARY_CHANGED"
+        if saved.get("native") != native_inputs(root):
+            return "RUST_CHANGED"
+        if saved.get("client") != fingerprint(sources(client)):
+            return "CLIENT_CHANGED"
+        return "INPUTS_MATCH"
+    except (OSError, ValueError, KeyError):
+        return "UNVERIFIED"
+
+
 def register(directory):
     # Указываем расширение до первого импорта в чистом проекте Godot 4.8.
     registry = directory / ".godot/extension_list.cfg"
@@ -155,10 +216,17 @@ def main():
     with client_lock(CLIENT):
         artifact = None
         if options.prepare:
+            inputs = native_inputs(ROOT)
             artifact = build_native()
             verify_output(run([godot, "--headless", "--path", CLIENT, "--import"]))
             artifact = artifact.after_import(CLIENT)
+            if inputs != native_inputs(ROOT):
+                raise ValueError("Исходники Rust изменились во время подготовки.")
+            remember(CLIENT, artifact, inputs)
             print("GL_WORKSHOP_PREPARED")
+        else:
+            status = reuse_status(ROOT, CLIENT)
+            print("GL_WORKSHOP_REUSE_" + status, "Проверка имеющегося комплекта без сборки ревизии.")
         for test in dict.fromkeys(options.tests):
             verify_scene(godot, test)
             if artifact:

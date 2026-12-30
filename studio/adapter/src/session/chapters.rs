@@ -311,6 +311,7 @@ impl Session {
         }
         let mut next = self.live.snapshot(&self.state)?;
         let mut recalled = false;
+        let mut paid_recall = false;
         let (mut receipt, mut issued) = (Value::Null, Vec::new());
         match order {
             Continue => return Err(STALE.into()),
@@ -388,7 +389,8 @@ impl Session {
                 }
             }
             StopFarm { hero } => {
-                farms::stop(
+                paid_recall = farms::recall(
+                    self,
                     &mut next,
                     HeroId::new(hero).ok_or(INVALID)?,
                     farms::clock_ms()?,
@@ -400,7 +402,11 @@ impl Session {
         if recalled || self.state.trails.chapters != next.trails.chapters {
             next.finish_road_change().map_err(explain)?;
             let active = recalled.then(|| super::runs::ids(&self.state));
-            self.persist(next)?;
+            if paid_recall {
+                self.persist_inner(next, None, super::WriteKind::PaidRecall)?;
+            } else {
+                self.persist(next)?;
+            }
             if let Some(ids) = active {
                 self.live.forget_departed(&ids, &self.state);
             }

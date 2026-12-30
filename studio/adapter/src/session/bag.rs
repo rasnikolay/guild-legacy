@@ -13,6 +13,15 @@ use guild_systems::{
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
 
+// Новый запрос выдаёт до четырёх экранов. Полная опись и её порядок остаются
+// у прежнего входа, в том числе для общих фильтров и массового выбора.
+const PAGE_SIZE: usize = 32;
+
+struct Window {
+    after: Option<ItemId>,
+    restarted: bool,
+}
+
 // Владелец dispatch включает вместе с Request::SurplusPreview.
 pub(super) const SURPLUS_ENABLED: bool = true;
 // Включается вместе с полями scope_key и ids в dispatch.
@@ -160,6 +169,29 @@ impl Session {
         self.show_bag("ready", "", None)
     }
 
+    pub(super) fn bag_page(&mut self, after: Option<&str>) -> Result<Value, String> {
+        let mut window = Window {
+            after: None,
+            restarted: false,
+        };
+        if let Some(key) = after {
+            if self.page != Page::Bag {
+                return Err(STALE.into());
+            }
+            let last = self.visible_item_key(key)?;
+            if self.visible_items.iter().max() != Some(&last) {
+                return Err(STALE.into());
+            }
+            if self.prefix.ends_with(&format!(":{}", self.state.revision)) {
+                window.after = Some(last);
+            } else {
+                // Нельзя приклеивать продолжение к предыдущей ревизии.
+                window.restarted = true;
+            }
+        }
+        self.render_bag("ready", "", None, Some(window))
+    }
+
     pub(super) fn salvage_preview(&mut self, ids: Vec<String>) -> Result<Value, String> {
         if self.page != Page::Bag {
             return Err(STALE.into());
@@ -255,6 +287,16 @@ impl Session {
         message: &str,
         review: Option<Review>,
     ) -> Result<Value, String> {
+        self.render_bag(code, message, review, None)
+    }
+
+    fn render_bag(
+        &mut self,
+        code: &str,
+        message: &str,
+        review: Option<Review>,
+        window: Option<Window>,
+    ) -> Result<Value, String> {
         self.open_page(Page::Bag)?;
         let state = &self.state;
         let roster = state.roster()?;
@@ -286,7 +328,26 @@ impl Session {
         } else {
             HashSet::new()
         };
-        for (item, price) in bag.prices() {
+        let mut partial = Vec::new();
+        let mut more = false;
+        let mut prices = bag.prices();
+        let entries: &mut dyn Iterator<Item = _> = if let Some(page) = &window {
+            partial.extend(
+                prices
+                    .by_ref()
+                    .filter(|(item, _)| page.after.is_none_or(|id| item.id() > id)),
+            );
+            more = partial.len() > PAGE_SIZE;
+            if more {
+                partial.select_nth_unstable_by_key(PAGE_SIZE, |(item, _)| item.id());
+                partial.truncate(PAGE_SIZE);
+            }
+            partial.sort_unstable_by_key(|(item, _)| item.id());
+            &mut partial.into_iter()
+        } else {
+            &mut prices
+        };
+        for (item, price) in entries {
             let id = item.id();
             self.visible_items.insert(id);
             let owner = owners.get(&id).copied();
@@ -311,17 +372,14 @@ impl Session {
                 && self.sort_offer.is_none()
                 && owner.is_none_or(|hero| hero == self.selected_hero))
             .into();
-            if let Some(reason) = busy {
-                row["can_equip"] = false.into();
-                // Занятость выбранного героя запрещает примерку. Отдельное
-                // разрешение снять закрепление относится к самой вещи.
-                if !releases.contains(&id) {
-                    row["busy_reason"] = reason.into();
-                }
-            }
-            if locks.busy().items.contains(&id) {
-                gear::lock_card(&mut row);
-            }
+            let place = if releases.contains(&id) {
+                gear::CardPlace::Release
+            } else if owner.is_some() {
+                gear::CardPlace::WornInBag
+            } else {
+                gear::CardPlace::Stock
+            };
+            gear::apply_locks(&mut row, item, &locks, busy, place);
             row["slot"] = (item.slot() as usize).into();
             if item.level() < MAX_LEVEL && item.sharpened().is_err() {
                 row["sharpen_blocked"] = "Характеристику больше нельзя повысить.".into();
@@ -361,7 +419,15 @@ impl Session {
         });
         let mut view = json!({"surplus_enabled":SURPLUS_ENABLED,"metal":state.treasury.balance().metal.to_string(),
             "salvage_count":salvage_count,"revision":state.revision.to_string(),"code":code,"message":message,"offer":offer});
-        if FILTERED_ENABLED && SURPLUS_ENABLED {
+        if let Some(page) = window {
+            view["surplus_enabled"] = false.into();
+            view["restarted"] = page.restarted.into();
+            view["next"] = if more {
+                rows.last().ok_or(STALE)?["key"].clone()
+            } else {
+                Value::Null
+            };
+        } else if FILTERED_ENABLED && SURPLUS_ENABLED {
             view["scope_key"] = scope_key(&self.prefix).into();
         }
         view["sharpen_prices"] = sharpen_prices();
@@ -476,6 +542,118 @@ mod tests {
         assert_eq!(s.inventory.item(id).unwrap().level(), 2);
         assert_eq!(references(&s.loadouts, id).count(), 2);
         assert!(Review::new(&s, &[id]).is_err());
+    }
+
+    fn stock_session(n: usize) -> (tempfile::TempDir, Session) {
+        use guild_systems::{inventory::Slot, loadouts::Preset};
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        for _ in 0..n {
+            s.inventory
+                .issue(ItemSpec {
+                    def: ItemDef::Gloves,
+                    base: 3,
+                    quality: Quality::Gray,
+                    property: None,
+                })
+                .unwrap();
+        }
+        if n > 0 {
+            let mut set = s.loadouts[0].get(Preset::First).clone();
+            set.slots[Slot::Gloves as usize] = Some(s.inventory.last_item_id());
+            s.loadouts[0]
+                .save(Preset::First, set, &s.inventory)
+                .unwrap();
+        }
+        opened(&s)
+    }
+
+    #[test]
+    fn порции_должны_сохранить_состав_цены_и_защиту_в_порядке_номеров() {
+        for n in [0, 1, 1000] {
+            let (_dir, mut game) = stock_session(n);
+            let full = game.request(json!({"op":"bag"}));
+            let original = full["view"]["rows"].as_array().unwrap();
+            assert_eq!(original.len(), n + 1);
+            let mut sorted = original.iter().collect::<Vec<_>>();
+            sorted.sort_by_key(|row| row["id"].as_str().unwrap().parse::<u128>().unwrap());
+            let mut request = json!({"op":"bag_page"});
+            let mut seen = 0;
+            loop {
+                let page = game.request(request);
+                let view = &page["view"];
+                let rows = view["rows"].as_array().unwrap();
+                if n == 1000 && seen == 0 {
+                    let bytes = serde_json::to_vec(&page).unwrap();
+                    assert!(bytes.len() * 10 < serde_json::to_vec(&full).unwrap().len());
+                }
+                assert_eq!(rows.len(), PAGE_SIZE.min(sorted.len() - seen));
+                assert_eq!(view["restarted"], false);
+                for row in rows {
+                    let mut expected = sorted[seen].clone();
+                    expected["key"] = row["key"].clone();
+                    assert!(*row == expected);
+                    let id = game.visible_item_key(row["key"].as_str().unwrap()).unwrap();
+                    assert_eq!(
+                        row["protected_by"].as_array().unwrap().len(),
+                        guild_systems::loadouts::references(&game.state.loadouts, id).count()
+                    );
+                    seen += 1;
+                }
+                if view["next"].is_null() {
+                    break;
+                }
+                request = json!({"op":"bag_page","after":view["next"]});
+            }
+            assert_eq!(seen, sorted.len());
+        }
+    }
+
+    #[test]
+    fn порция_должна_совпасть_с_ценой_отдельного_действия() {
+        let (_dir, mut game) = stock_session(2);
+        game.state.treasury = Treasury::from_validated(Amount { gold: 6, metal: 1 }, 1);
+        let page = game.request(json!({"op":"bag_page"}));
+        let rows = page["view"]["rows"].as_array().unwrap();
+        let id = game
+            .visible_item_key(rows[1]["key"].as_str().unwrap())
+            .unwrap();
+        let price = Review::new(&game.state, &[id]).unwrap().metal();
+        assert!(price > 0);
+        assert_eq!(rows[1]["metal"], price);
+        assert_eq!(rows[2]["can_salvage"], false);
+        assert_eq!(rows[2]["metal"], 0);
+    }
+
+    #[test]
+    fn порция_должна_отклонять_пропуск_строк_и_устаревшие_ключи() {
+        let (_dir, mut game) = stock_session(PAGE_SIZE);
+        let page = game.request(json!({"op":"bag_page"}));
+        let first = &page["view"]["rows"][0]["key"];
+        assert_eq!(
+            game.request(json!({"op":"bag_page","after":first}))["ok"],
+            false
+        );
+        assert_eq!(
+            game.request(json!({"op":"bag_page","after":page["view"]["next"]}))["ok"],
+            true
+        );
+        assert!(game.visible_item_key(first.as_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn продолжение_сумки_должно_начинаться_заново_после_изменения_ревизии() {
+        let (_dir, mut game) = stock_session(PAGE_SIZE);
+        let first = game.request(json!({"op":"bag_page"}));
+        let next = json!({"op":"bag_page","after":first["view"]["next"]});
+        game.commit(Command::RenameFounder("Б".into())).unwrap();
+        let current = game.request(next.clone());
+        assert_eq!(current["view"]["restarted"], true);
+        assert_ne!(current["view"]["revision"], first["view"]["revision"]);
+        assert_eq!(
+            current["view"]["rows"][0]["id"],
+            first["view"]["rows"][0]["id"]
+        );
+        assert_eq!(game.request(next)["ok"], false);
     }
 
     fn held_stock() -> (State, ItemId) {

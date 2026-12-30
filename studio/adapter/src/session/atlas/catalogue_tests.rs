@@ -1025,6 +1025,75 @@ mod specialties {
     }
 
     #[test]
+    fn каждая_граница_должна_сохранить_события_и_байты_вплоть_до_повторного_итога() {
+        use crate::{library::Library, session::Session};
+        let initial = ready();
+        let open = || {
+            let root = tempfile::tempdir().unwrap();
+            let library = Library::open(root.path()).unwrap();
+            library.insert_next("next-1", &initial).unwrap();
+            library.select("next-1").unwrap();
+            let game = Session::open(root.path()).unwrap();
+            (root, game)
+        };
+        let (_live, mut live) = open();
+        let (root, mut replay) = open();
+        for _ in 0..2 {
+            let begin = |game: &mut Session| {
+                let map = game.request(json!({"op":"map"}));
+                let row = map["view"]["routes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["id"] == 0 && r["difficulty"] == 0)
+                    .unwrap();
+                let result =
+                    game.request(json!({"op":"depart","key":row["key"],"background":true}));
+                assert_eq!(result["ok"], true);
+                game.state.active.unwrap().attempt
+            };
+            let id = begin(&mut live);
+            assert_eq!(begin(&mut replay), id);
+            let before = live.state.treasury.wins();
+            let mut events = 0;
+            for room in 1..=3 {
+                replay = Session::open(root.path()).unwrap();
+                assert!(live.state == replay.state);
+                assert_eq!(replay.state.active.unwrap().encounter, room);
+                let observe = json!({"op":"observe","run_id":id.to_string()});
+                let a = live.request(observe.clone());
+                let b = replay.request(observe);
+                assert_eq!(a["view"]["rules_version"], 7);
+                assert!(a["view"] == b["view"]);
+                assert!((0..6000).any(|_| {
+                    let a = live.pulse(1).unwrap();
+                    let b = replay.pulse(1).unwrap();
+                    assert!(a == b);
+                    events += a["events"].as_array().unwrap().len();
+                    a["settle"] == true
+                }));
+                for (session, key) in [(&mut live, &a["key"]), (&mut replay, &b["key"])] {
+                    assert_eq!(session.request(json!({"op":"settle"}))["page"], "run_ack");
+                    assert_eq!(
+                        session.request(json!({"op":"finish","key":key}))["ok"],
+                        true
+                    );
+                }
+                assert!(encode(&live.state).unwrap() == encode(&replay.state).unwrap());
+            }
+            assert!(events > 0);
+            assert_eq!(live.state.treasury.wins(), before + 1);
+            replay = Session::open(root.path()).unwrap();
+            assert!(live.state == replay.state);
+            assert!(
+                views::archived(&live.state, id).unwrap()
+                    == views::archived(&replay.state, id).unwrap()
+            );
+            assert_eq!(live.request(json!({"op":"home"}))["ok"], true);
+        }
+    }
+
+    #[test]
     fn последняя_запись_должна_принимать_тактические_версии_при_перезапуске() {
         let end = settle_all(send(&ready(), 0, 0, false), 7);
         assert!(end.last.unwrap().reward.is_some());
