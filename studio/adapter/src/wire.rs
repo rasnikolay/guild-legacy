@@ -56,6 +56,13 @@ pub(crate) mod limits {
     pub const TEAM_ITEMS: usize = TEAM * super::Slot::COUNT;
     pub const RUNS: usize = 3;
     pub const HISTORY: usize = 3;
+
+    // Писатель текущей версии не должен создавать данные, которые её
+    // читатель уже отклоняет. Каждый предел пересматривается отдельно.
+    const _: () = assert!(guild_systems::roster::MAX_MEMBERS <= MEMBERS);
+    const _: () = assert!(guild_systems::formation::MAX_PARTICIPANTS <= TEAM);
+    const _: () = assert!(guild_systems::campaign::runs::MAX_CONCURRENT <= RUNS);
+    const _: () = assert!(guild_systems::campaign::runs::HISTORY_DEPTH <= HISTORY);
 }
 pub(crate) mod policy;
 pub(crate) const KIND: &str = "guild-r02-lab";

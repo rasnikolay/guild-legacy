@@ -753,6 +753,31 @@ mod groups {
         s
     }
     #[test]
+    fn предел_одновременных_назначений_должен_сохраниться_после_открытия() {
+        let s = three();
+        let ids = s.run_ids();
+        assert_eq!(ids.len(), 3);
+        assert!(!s.can_dispatch());
+        let dir = tempfile::tempdir().unwrap();
+        let library = crate::library::Library::open(dir.path()).unwrap();
+        library.insert_next("next-1", &s).unwrap();
+        library.select("next-1").unwrap();
+        drop(library);
+        let reopened = Session::open(dir.path()).unwrap();
+        let restored = &reopened.state;
+        assert_eq!(restored.run_ids(), ids);
+        assert!(!restored.can_dispatch());
+        for id in ids {
+            assert_eq!(restored.context(id), s.context(id));
+            assert_eq!(
+                restored.trails.company.runs[&id].formation,
+                s.trails.company.runs[&id].formation
+            );
+        }
+        assert_eq!(encode(restored).unwrap(), encode(&s).unwrap());
+    }
+
+    #[test]
     fn камера_не_должна_переносить_темп_между_назначениями() {
         let s = three();
         let mut live = Live::restore(&s).unwrap();
