@@ -117,6 +117,10 @@ enum Request {
     },
     CancelCopy,
     Bag,
+    BagPage {
+        #[serde(default, deserialize_with = "supplied")]
+        after: Option<String>,
+    },
     SortPreview {
         automatic: bool,
         gray: u8,
@@ -662,6 +666,9 @@ impl Session {
                 self.report(run_id.parse().map_err(|_| STALE)?)
             }
             Bag => self.bag(),
+            BagPage { after } if matches!(self.page, Page::Home | Page::Bag) => {
+                self.bag_page(after.as_deref())
+            }
             SortPreview {
                 automatic,
                 gray,
