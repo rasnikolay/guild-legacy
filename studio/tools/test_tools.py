@@ -64,6 +64,55 @@ class Привязка(unittest.TestCase):
         self.assertEqual(original, path.read_bytes())
 
 
+class ПовторКомплекта(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.client = self.root / "client"
+        (self.client / ".godot").mkdir(parents=True)
+        self.lib = self.client / "native/bin/test.dll"
+        self.lib.parent.mkdir(parents=True)
+        self.lib.write_bytes(b"first")
+        self.script = self.client / "test.gd"
+        self.script.write_text("before")
+        adapter = self.root / "adapter"
+        adapter.mkdir()
+        (adapter / "Cargo.toml").write_text('[dependencies]\nguild-systems = { path = ".." }')
+        self.source = self.root / "src/lib.rs"
+        self.source.parent.mkdir()
+        self.source.write_text("before")
+
+    def prepare(self):
+        w = check_workshop
+        artifact = w.NativeArtifact(self.lib, w.platform.machine(), "debug",
+                                    frozenset(["engine", "default", "prototypes"]),
+                                    w.digest(self.lib), w.sources(self.client))
+        w.remember(self.client, artifact, w.native_inputs(self.root))
+
+    def status(self):
+        return check_workshop.reuse_status(self.root, self.client, self.lib.name)
+
+    def test_повтор_должен_отличить_старую_библиотеку_от_новой_подготовки(self):
+        self.assertEqual(self.status(), "UNVERIFIED")
+        self.prepare()
+        self.assertEqual(self.status(), "INPUTS_MATCH")
+        self.source.write_text("after")
+        self.assertEqual(self.status(), "RUST_CHANGED")
+        self.lib.write_bytes(b"second")
+        self.assertEqual(self.status(), "LIBRARY_CHANGED")
+        self.prepare()
+        self.assertEqual(self.status(), "INPUTS_MATCH")
+
+    def test_изменение_сценария_должно_отличаться_от_изменения_библиотеки(self):
+        self.prepare()
+        self.script.write_text("changed")
+        self.assertEqual(self.status(), "CLIENT_CHANGED")
+
+    def test_повреждённая_метка_не_должна_подтверждать_сборку(self):
+        self.prepare()
+        (self.client / ".godot/workshop.json").write_text("{")
+        self.assertEqual(self.status(), "UNVERIFIED")
+
+
 class ВыборочнаяПроверка(unittest.TestCase):
     def test_реестр_должен_сохранить_другие_расширения_и_не_повторять_регистрацию(self):
         with tempfile.TemporaryDirectory() as folder:
