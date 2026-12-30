@@ -838,7 +838,8 @@ func _controls() -> void:
 	heroes.disabled = busy
 	_collections.disabled = busy
 	_open_sets.disabled = busy
-	var blocked: bool = busy or item.get("key", "") == "" or not item.get("busy_reason","").is_empty()
+	var unavailable_item: bool = busy or item.get("key", "") == ""
+	var blocked: bool = unavailable_item or not item.get("busy_reason","").is_empty()
 	var ring := _stock and _slot in [12,13]
 	var select_ring := ring and not _catalog.explicit_ring
 	var unavailable := not _busy.is_empty()
@@ -848,10 +849,11 @@ func _controls() -> void:
 	_trial.visible = _board.shows_trial()
 	_trial.disabled = blocked or unavailable or select_ring or not _trial.visible
 	_pin.disabled = blocked or not item.get("can_pin", false)
-	_forge.disabled = blocked or conflict or not item.get("can_forge", false)
+	var free_stock: bool = _stock and item.get("can_forge_from_stock",false) == true
+	_forge.disabled = (unavailable_item if free_stock else blocked) or conflict or not item.get("can_forge", false)
 	_pin.tooltip_text = item.get("busy_reason", "")
 	_pin.icon = Art.material("pin") if _pin.tooltip_text.is_empty() else Art.material("guard")
-	_forge.tooltip_text = _pin.tooltip_text
+	_forge.tooltip_text = "" if free_stock else _pin.tooltip_text
 	var has_collection: bool = not _board.collection.get("families",[]).is_empty()
 	_more.disabled = busy or (item.is_empty() and _board.result.is_empty() and not has_collection)
 	_more.tooltip_text = "Свойства и комплекты героя" if has_collection else ""

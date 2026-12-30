@@ -372,17 +372,14 @@ impl Session {
                 && self.sort_offer.is_none()
                 && owner.is_none_or(|hero| hero == self.selected_hero))
             .into();
-            if let Some(reason) = busy {
-                row["can_equip"] = false.into();
-                // Занятость выбранного героя запрещает примерку. Отдельное
-                // разрешение снять закрепление относится к самой вещи.
-                if !releases.contains(&id) {
-                    row["busy_reason"] = reason.into();
-                }
-            }
-            if locks.busy().items.contains(&id) {
-                gear::lock_card(&mut row);
-            }
+            let place = if releases.contains(&id) {
+                gear::CardPlace::Release
+            } else if owner.is_some() {
+                gear::CardPlace::WornInBag
+            } else {
+                gear::CardPlace::Stock
+            };
+            gear::apply_locks(&mut row, item, &locks, busy, place);
             row["slot"] = (item.slot() as usize).into();
             if item.level() < MAX_LEVEL && item.sharpened().is_err() {
                 row["sharpen_blocked"] = "Характеристику больше нельзя повысить.".into();

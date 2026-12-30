@@ -124,16 +124,12 @@ fn build(
         if !protection.is_empty() {
             row["protected_by"] = json!(protection);
         }
-        if let Some(reason) = busy {
-            row["can_equip"] = false.into();
-            if !stored {
-                crate::gear::lock_card(&mut row);
-            }
-            // Вещи караульного не входят в бронь похода.
-            if stored || !locks.busy().items.contains(&item.id()) {
-                row["busy_reason"] = reason.into();
-            }
-        }
+        let place = if stored {
+            gear::CardPlace::Stock
+        } else {
+            gear::CardPlace::Personal
+        };
+        gear::apply_locks(&mut row, item, &locks, busy, place);
         row
     };
     let slots = SLOTS.map(|slot| {
