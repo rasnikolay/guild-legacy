@@ -423,6 +423,18 @@ fn plan(room: u8) -> Plan {
 }
 
 #[test]
+fn неизвестный_номер_не_должен_запустить_или_восстановить_план() {
+    for version in [0, 9, u8::MAX] {
+        let mut bad = plan(1);
+        bad.rules_version = version;
+        let checkpoint = bad.checkpoint(0);
+        assert!(plan(1).restore(&checkpoint).is_err());
+        assert!(bad.start().is_err());
+        assert!(bad.restore(&checkpoint).is_err());
+    }
+}
+
+#[test]
 fn разбиение_шагов_не_должно_менять_события_и_итог_зала() {
     let plan = plan(2);
     let whole = advance(&plan, plan.start().unwrap(), u64::MAX).unwrap();

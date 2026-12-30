@@ -22,7 +22,7 @@ pub(super) fn capture(s: &State) -> Option<Saved> {
         .map(|(&n, modes)| {
             Plan(
                 n,
-                if s.support_run(n) { 8 } else { 7 },
+                crate::arena::specialized_version(s.support_run(n)),
                 modes.iter().map(|(id, m)| (id.get(), *m as u8)).collect(),
             )
         })
@@ -54,7 +54,10 @@ pub(super) fn restore(s: &mut State, saved: Option<Saved>) -> Result<(), &'stati
     }
     s.skills.validate_roster(&s.loadouts, &s.roster()?)?;
     for Plan(n, version, rows) in plans {
-        if version != (if s.support_run(n) { 8 } else { 7 }) || rows.is_empty() || rows.len() > 3 {
+        if version != crate::arena::specialized_version(s.support_run(n))
+            || rows.is_empty()
+            || rows.len() > super::limits::TEAM
+        {
             return Err(INVALID);
         }
         let mut modes = Vec::new();
